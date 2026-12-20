@@ -1,0 +1,4 @@
+com/example/cafe/gateway/route/RouteCoverageTest.class
+com/example/cafe/gateway/filter/FeatureUnavailableFilterTest.class
+com/example/cafe/gateway/filter/JwtAuthFilterTest.class
+com/example/cafe/gateway/controller/SystemFeaturesControllerTest.class

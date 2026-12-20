@@ -1,0 +1,15 @@
+=== Load Balancing Test (S2 / Lab 5): 100 requests to GET /api/products ===
+--- Bước 1: Cả product-service-1 và product-service-2 đều chạy (100 req) ---
+     50 product-service:4249ab9cf6e243cf6793e13348781afd
+     50 product-service:eafbf20fc718bc6e11df72d6cb5f35a7
+Errors: 0/100
+
+--- Bước 2: Dừng product-service-2, chờ 22 giây cho Eureka & LoadBalancer cập nhật ---
+Chạy 40 request khi chỉ còn product-service-1:
+     37 product-service:eafbf20fc718bc6e11df72d6cb5f35a7
+Errors: 3/40
+
+--- Bước 3: Bật lại product-service-2, chờ healthy và kiểm tra lại (40 req) ---
+     20 product-service:1846fdf760ed3ae57faef76f9c908a56
+     20 product-service:eafbf20fc718bc6e11df72d6cb5f35a7
+Errors: 0/40

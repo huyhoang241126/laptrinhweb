@@ -1,0 +1,364 @@
+name: cafe
+
+x-app: &app
+  restart: unless-stopped
+  stop_grace_period: 30s
+  mem_limit: 512m
+  networks: [cafe-net]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+x-app-env: &app-env
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+  APP_TIER: ${APP_TIER:-1}
+  APP_SEED: ${APP_SEED:-true}
+  DEMO_ENDPOINTS: ${DEMO_ENDPOINTS:-false}
+  PAYMENT_MOCK_ENABLED: ${PAYMENT_MOCK_ENABLED:-false}
+  JWT_SECRET: ${JWT_SECRET:?chạy scripts/init-env.sh trước}
+  INTERNAL_SECRET: ${INTERNAL_SECRET:?chạy scripts/init-env.sh trước}
+  TZ: Asia/Ho_Chi_Minh
+  JAVA_OPTS: -Xmx256m -Duser.timezone=Asia/Ho_Chi_Minh
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: 'true'
+  EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: '5'
+  EUREKA_INSTANCE_LEASE_EXPIRATION_DURATION_IN_SECONDS: '15'
+  SPRING_CLOUD_LOADBALANCER_CACHE_TTL: 5s
+  SPRING_DATA_REDIS_HOST: redis
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+x-health: &health
+  test: ['CMD-SHELL', 'curl -fsS http://localhost:$${SERVER_PORT}/actuator/health/readiness || exit 1']
+  interval: 10s
+  timeout: 3s
+  retries: 12
+  start_period: 60s
+
+x-std-depends: &std-depends
+  eureka-server: { condition: service_healthy }
+  mysql: { condition: service_healthy }
+  redis: { condition: service_healthy }
+  kafka-init: { condition: service_completed_successfully }
+
+x-product-env: &product-env
+  <<: *app-env
+  SERVER_PORT: 8810
+  SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/product_db
+  SPRING_DATASOURCE_USERNAME: product_user
+  SPRING_DATASOURCE_PASSWORD: ${PRODUCT_DB_PASSWORD:?}
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    mem_limit: 768m
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_0900_ai_ci
+      --skip-log-bin
+      --performance-schema=OFF
+      --innodb-buffer-pool-size=128M
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?}
+      STORE_DB_PASSWORD: ${STORE_DB_PASSWORD:?}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      RECOMMENDATION_DB_PASSWORD: ${RECOMMENDATION_DB_PASSWORD:?}
+      REPORT_MIGRATOR_PASSWORD: ${REPORT_MIGRATOR_PASSWORD:?}
+      REPORT_APP_PASSWORD: ${REPORT_APP_PASSWORD:?}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?}
+      MARKETING_DB_PASSWORD: ${MARKETING_DB_PASSWORD:?}
+      HR_DB_PASSWORD: ${HR_DB_PASSWORD:?}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./deploy/mysql/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      - ./deploy/mysql/init.sql:/templates/init.sql:ro
+    networks: [cafe-net]
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h localhost -u root -p"$${MYSQL_ROOT_PASSWORD}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    mem_limit: 300m
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-lru
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - redis-data:/data
+    networks: [cafe-net]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+  kafka:
+    image: apache/kafka:3.8.1
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx384m -Xms256m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks: [cafe-net]
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+  kafka-init:
+    image: apache/kafka:3.8.1
+    restart: 'no'
+    networks: [cafe-net]
+    volumes:
+      - ./deploy/kafka/create-topics.sh:/create-topics.sh:ro
+    entrypoint: ['/bin/bash', '/create-topics.sh']
+    depends_on:
+      kafka: { condition: service_healthy }
+
+  eureka-server:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: eureka-server } }
+    ports: ['8761:8761']
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      SERVER_PORT: 8761
+      TZ: Asia/Ho_Chi_Minh
+      JAVA_OPTS: -Xmx256m -Duser.timezone=Asia/Ho_Chi_Minh
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:8761/actuator/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+
+  api-gateway:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: api-gateway } }
+    ports: ['8900:8900']
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8900
+      INSTANCE_ID: gateway-1
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:8900/actuator/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 45s
+    depends_on:
+      eureka-server: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  user-service:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: user-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8811
+      INSTANCE_ID: user-1
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/user_db
+      SPRING_DATASOURCE_USERNAME: user_user
+      SPRING_DATASOURCE_PASSWORD: ${USER_DB_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  store-service:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: store-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8815
+      INSTANCE_ID: store-1
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/store_db
+      SPRING_DATASOURCE_USERNAME: store_user
+      SPRING_DATASOURCE_PASSWORD: ${STORE_DB_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  product-service-1: &product
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: product-service } }
+    environment: { <<: *product-env, INSTANCE_ID: product-1 }
+    healthcheck: *health
+    depends_on: *std-depends
+
+  product-service-2:
+    <<: *product
+    environment: { <<: *product-env, INSTANCE_ID: product-2 }
+
+  order-service:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: order-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8813
+      INSTANCE_ID: order-1
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/order_db
+      SPRING_DATASOURCE_USERNAME: order_user
+      SPRING_DATASOURCE_PASSWORD: ${ORDER_DB_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  payment-service:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: payment-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8816
+      INSTANCE_ID: payment-1
+      PAYMENT_MOCK_SECRET: ${PAYMENT_MOCK_SECRET:?}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/payment_db
+      SPRING_DATASOURCE_USERNAME: payment_user
+      SPRING_DATASOURCE_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  notification-service:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: notification-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8814
+      INSTANCE_ID: notification-1
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/notification_db
+      SPRING_DATASOURCE_USERNAME: notification_user
+      SPRING_DATASOURCE_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  recommendation-service:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: recommendation-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8812
+      INSTANCE_ID: recommendation-1
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recommendation_db
+      SPRING_DATASOURCE_USERNAME: recommendation_user
+      SPRING_DATASOURCE_PASSWORD: ${RECOMMENDATION_DB_PASSWORD:?}
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:8812/actuator/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+    depends_on: *std-depends
+
+  report-service:
+    <<: *app
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: report-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8819
+      INSTANCE_ID: report-1
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/report_db
+      SPRING_DATASOURCE_USERNAME: report_app
+      SPRING_DATASOURCE_PASSWORD: ${REPORT_APP_PASSWORD:?}
+      SPRING_FLYWAY_USER: report_migrator
+      SPRING_FLYWAY_PASSWORD: ${REPORT_MIGRATOR_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  inventory-service:
+    <<: *app
+    profiles: [extended, full]
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: inventory-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8817
+      INSTANCE_ID: inventory-1
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/inventory_db
+      SPRING_DATASOURCE_USERNAME: inventory_user
+      SPRING_DATASOURCE_PASSWORD: ${INVENTORY_DB_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  marketing-service:
+    <<: *app
+    profiles: [extended, full]
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: marketing-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8818
+      INSTANCE_ID: marketing-1
+      REVIEW_PHOTO_DIR: /data/review-photos
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/marketing_db
+      SPRING_DATASOURCE_USERNAME: marketing_user
+      SPRING_DATASOURCE_PASSWORD: ${MARKETING_DB_PASSWORD:?}
+    volumes:
+      - review-photos:/data/review-photos
+    healthcheck: *health
+    depends_on: *std-depends
+
+  hr-service:
+    <<: *app
+    profiles: [full]
+    build: { context: ./backend, dockerfile: ../deploy/Dockerfile.service, args: { MODULE: hr-service } }
+    environment:
+      <<: *app-env
+      SERVER_PORT: 8820
+      INSTANCE_ID: hr-1
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/hr_db
+      SPRING_DATASOURCE_USERNAME: hr_user
+      SPRING_DATASOURCE_PASSWORD: ${HR_DB_PASSWORD:?}
+    healthcheck: *health
+    depends_on: *std-depends
+
+  frontend:
+    restart: unless-stopped
+    build:
+      context: ${FRONTEND_DIR:-./deploy/nginx}
+    ports: ['8080:8080']
+    networks: [cafe-net]
+    depends_on:
+      api-gateway: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+networks:
+  cafe-net: {}
+
+volumes:
+  mysql-data: {}
+  redis-data: {}
+  kafka-data: {}
+  review-photos: {}
+

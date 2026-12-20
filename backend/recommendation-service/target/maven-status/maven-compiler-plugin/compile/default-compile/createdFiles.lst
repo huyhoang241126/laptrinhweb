@@ -1,0 +1,17 @@
+com/example/cafe/recommendation/config/AppConfig.class
+com/example/cafe/recommendation/config/RecommendationExceptionHandler.class
+com/example/cafe/recommendation/client/ProductClient$SummariesRequest.class
+com/example/cafe/recommendation/controller/QuizController.class
+com/example/cafe/recommendation/service/RecommendationKafkaListener.class
+com/example/cafe/recommendation/service/RecommendationService$OrderItemQuantity.class
+com/example/cafe/recommendation/config/CacheConfig.class
+com/example/cafe/recommendation/controller/RecommendationController.class
+com/example/cafe/recommendation/RecommendationServiceApplication.class
+com/example/cafe/recommendation/client/ProductClient$ProductSummaryDto.class
+com/example/cafe/recommendation/client/FeignConfig.class
+com/example/cafe/recommendation/config/WebConfig.class
+com/example/cafe/recommendation/service/RecommendationService.class
+com/example/cafe/recommendation/config/EurekaMetadataConfig.class
+com/example/cafe/recommendation/config/KafkaConfig.class
+com/example/cafe/recommendation/client/ProductClient.class
+com/example/cafe/recommendation/service/RecommendationKafkaListener$1.class

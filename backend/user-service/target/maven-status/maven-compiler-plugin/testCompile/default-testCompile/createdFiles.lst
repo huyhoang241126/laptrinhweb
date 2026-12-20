@@ -1,0 +1,4 @@
+com/example/cafe/user/security/JwtServiceTest.class
+com/example/cafe/user/service/ApprovalServiceTest.class
+com/example/cafe/user/service/AuthServiceTest.class
+com/example/cafe/user/security/PermissionsTest.class

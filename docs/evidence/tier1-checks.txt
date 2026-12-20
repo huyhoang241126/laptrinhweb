@@ -1,0 +1,18 @@
+=== 1. Non-root user check (B12.6) ===
+uid=999(app) gid=999(app) groups=999(app)
+
+=== 2. Frontend container check (B2 #3, port 8080) ===
+GET http://localhost:8080 -> HTTP 200
+GET http://localhost:8080/api/system/features -> HTTP 200
+
+=== 3. DB Isolation & audit_log append-only check (I7, B2 #4) ===
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'orders'
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ERROR 1142 (42000) at line 1: UPDATE command denied to user 'report_app'@'localhost' for table 'audit_log'
+
+=== 4. Redis keys & TTL sample (B2 #5, B8) ===
+  evt:recommendation:52f6abb1-b3bd-405c-bc42-c11677feb4f4 (TTL=604551s)
+
+=== 5. Distributed traceId across services (S11, B2 #10) ===
+api-gateway-1  | {"@timestamp":"2026-12-20T17:21:26.032023581+07:00","@version":"1","message":"method=GET path=/api/products status=200 durationMs=44 correlationId=trace-demo-1797762085 userId=anon","logger_name":"com.example.cafe.gateway.filter.RequestLogFilter","thread_name":"reactor-http-epoll-7","level":"INFO","level_value":20000,"appName":"api-gateway","service":"api-gateway"}

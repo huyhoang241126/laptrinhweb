@@ -1,0 +1,12 @@
+=== Mộc Coffee Smoke Test (Tier 1, Gateway=http://localhost:8900) ===
+[PASS] 1. GET /api/system/features khớp Tier 1
+[PASS] 2. Đăng nhập đủ 4 vai trò mẫu và kiểm tra perms
+[PASS] 3. GET /api/products trả món #1 từ instance product-service:eafbf20fc718bc6e11df72d6cb5f35a7
+[PASS] 4. Khách quét bàn #1, tạo đơn #4 (29000 VND) & replay idempotent khớp
+[PASS] 5. Nhân viên nhận sự kiện SSE order.new
+[PASS] 6. KDS → READY → Thu tiền (HD-261220-0003) → COMPLETED
+[PASS] 7. Báo cáo tổng quan tăng doanh thu (29000 -> 58000 VND)
+[PASS] 8. Gating tầng 2 trả 503 FEATURE_UNAVAILABLE khi APP_TIER=1
+[PASS] 9. Đủ 10 topic nghiệp vụ và 10 topic .DLT khớp cafe-events/Topics.java
+
+=== SMOKE TEST TIER 1 HOÀN TẤT: 9 PASS, 0 FAIL ===

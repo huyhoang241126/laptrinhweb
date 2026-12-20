@@ -1,0 +1,4 @@
+=== Rate Limit Test (S6): 30 rapid login requests from same IP ===
+Lần #5: HTTP 429, Retry-After=300, body={"timestamp":"2026-12-20T17:18:50.538525813+07:00","status":429,"code":"RATE_LIMITED","message":"Đăng nhập sai quá 5 lần, tài khoản tạm khoá 5 phút","path":"/api/auth/login","traceId":"8329413a-982c-42de-af91-e91021bcaad4","fieldErrors":[],"details":{"retryAfterSeconds":300}}
+Tổng số phản hồi 429: 26/30
+=== [PASS] Rate-limit test S6 đạt ===
