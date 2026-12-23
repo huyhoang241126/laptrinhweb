@@ -1,0 +1,253 @@
+server:
+  port: ${SERVER_PORT:8900}
+  shutdown: graceful
+
+spring:
+  application:
+    name: api-gateway
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 1s
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 10s
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+            allowed-methods: "*"
+            allowed-headers: "Authorization, Content-Type, Idempotency-Key, X-Correlation-Id, X-Branch-Id, X-Participant-Token"
+            exposed-headers: "X-Correlation-Id, X-Instance-Id, X-RateLimit-Remaining, Retry-After, Idempotent-Replay"
+            allow-credentials: true
+      routes:
+        # SSE routes (specific before general; no timeout, no circuit breaker)
+        - id: order-group-stream
+          uri: lb://order-service
+          predicates:
+            - Path=/api/group-orders/*/stream
+          metadata:
+            response-timeout: -1
+
+        - id: realtime-stream
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/realtime/stream
+          metadata:
+            response-timeout: -1
+
+        # Group 1: Auth (IP-based strict rate limit)
+        - id: auth-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
+
+        # Group 2: Payments, Refunds, Shifts
+        - id: payment-service
+          uri: lb://payment-service
+          predicates:
+            - Path=/api/payments/**,/api/refunds/**,/api/shifts/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 15
+                redis-rate-limiter.burstCapacity: 30
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        # Group 3: Public Catalog, Recommendations, Store
+        - id: product-service
+          uri: lb://product-service
+          predicates:
+            - Path=/api/categories/**,/api/products/**,/api/option-groups/**,/api/options/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 40
+                redis-rate-limiter.burstCapacity: 80
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: recommendation-service
+          uri: lb://recommendation-service
+          predicates:
+            - Path=/api/recommendations/**,/api/quiz/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 40
+                redis-rate-limiter.burstCapacity: 80
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: store-service
+          uri: lb://store-service
+          predicates:
+            - Path=/api/store/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 40
+                redis-rate-limiter.burstCapacity: 80
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        # Group 4: Cart, Orders, Staff Orders, KDS, Group Orders
+        - id: order-service
+          uri: lb://order-service
+          predicates:
+            - Path=/api/cart/**,/api/orders/**,/api/staff/orders/**,/api/kds/**,/api/group-orders/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 30
+                redis-rate-limiter.burstCapacity: 60
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        # Group 5: Users, Staff, Admin, Approvals, Notifications
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/users/**,/api/staff/customers/**,/api/admin/staff/**,/api/admin/permissions/**,/api/admin/roles/**,/api/approvals/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 25
+                redis-rate-limiter.burstCapacity: 50
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notifications/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 25
+                redis-rate-limiter.burstCapacity: 50
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        # Group 6: Reports, Audit, Optional Services (Inventory, Marketing, HR)
+        - id: report-service
+          uri: lb://report-service
+          predicates:
+            - Path=/api/reports/**,/api/audit-logs/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: inventory-service
+          uri: lb://inventory-service
+          predicates:
+            - Path=/api/inventory/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: marketing-service
+          uri: lb://marketing-service
+          predicates:
+            - Path=/api/loyalty/**,/api/vouchers/**,/api/reviews/**,/api/crm/**,/api/admin/rewards/**,/api/admin/reviews/**,/api/admin/review-cases/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: hr-service
+          uri: lb://hr-service
+          predicates:
+            - Path=/api/hr/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${spring.application.instance_id:${random.value}}
+
+jwt:
+  secret: ${JWT_SECRET:}
+
+gateway:
+  internal-secret: ${INTERNAL_SECRET:dev-internal-secret-change-me}
+  public-paths:
+    - "GET /api/system/features"
+    - "POST /api/auth/register"
+    - "POST /api/auth/login"
+    - "POST /api/auth/guest"
+    - "POST /api/auth/refresh"
+    - "GET /api/categories"
+    - "GET /api/categories/**"
+    - "GET /api/products"
+    - "GET /api/products/**"
+    - "GET /api/recommendations/popular"
+    - "GET /api/recommendations/similar/**"
+    - "GET /api/quiz/questions"
+    - "POST /api/quiz/evaluate"
+    - "GET /api/store/branches"
+    - "GET /api/store/branches/**"
+    - "GET /api/store/pickup-slots"
+    - "GET /api/store/delivery-quote"
+    - "GET /api/store/tables/by-token/**"
+    - "GET /api/store/reservations/availability"
+    - "POST /api/payments/ewallet/callback"
+    - "POST /api/payments/mock/vietqr/**"
+    - "POST /api/payments/mock/ewallet/**"
+    - "GET /api/reviews"
+    - "GET /api/reviews/photos/**"
+    - "GET /api/group-orders/*"
+    - "POST /api/group-orders/*/join"
+    - "PUT /api/group-orders/*/items"
+    - "POST /api/group-orders/*/items"
+    - "PUT /api/group-orders/*/items/*"
+    - "DELETE /api/group-orders/*/items/*"
+    - "GET /api/group-orders/*/stream"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

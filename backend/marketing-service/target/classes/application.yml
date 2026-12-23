@@ -1,0 +1,90 @@
+server:
+  port: ${SERVER_PORT:8818}
+  shutdown: graceful
+
+spring:
+  application:
+    name: marketing-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 30MB
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql:3306/marketing_db}
+    username: ${SPRING_DATASOURCE_USERNAME:marketing_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:marketingpassword}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-timeout: 3000
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+    time-zone: Asia/Ho_Chi_Minh
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:redis}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 2s
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    consumer:
+      group-id: ${SPRING_KAFKA_CONSUMER_GROUP_ID:marketing-service}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    user: ${SPRING_FLYWAY_USER:${SPRING_DATASOURCE_USERNAME:marketing_user}}
+    password: ${SPRING_FLYWAY_PASSWORD:${SPRING_DATASOURCE_PASSWORD:marketingpassword}}
+
+internal:
+  secret: ${INTERNAL_SECRET:dev-internal-secret}
+
+app:
+  tier: ${APP_TIER:2}
+  review-photo-dir: ${REVIEW_PHOTO_DIR:/data/review-photos}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    instance-id: ${INSTANCE_ID:${spring.application.name}:${spring.application.instance_id:${random.value}}}
+    metadata-map:
+      features: ${MARKETING_FEATURES:loyalty,vouchers,reviews,crm}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  health:
+    probes:
+      enabled: true

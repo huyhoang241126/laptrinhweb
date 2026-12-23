@@ -1,0 +1,7 @@
+jwt:
+  secret: VGhpcy1pcy1hLXZlcnktc2VjdXJlLWFuZC1sb25nLXRlc3Qtc2VjcmV0LWtleS1mb3ItbW9jLWNhZmUtZ2F0ZXdheS0yMDI2
+
+eureka:
+  client:
+    enabled: false
+
