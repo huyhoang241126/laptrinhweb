@@ -5,9 +5,6 @@ import com.cafe.events.EventPayloads;
 import com.cafe.events.Topics;
 import com.example.cafe.notification.client.OrderClient;
 import com.example.cafe.notification.dto.NotificationDtos.NotificationType;
-import com.example.cafe.notification.entity.ProcessedEventEntity;
-import com.example.cafe.notification.entity.ProcessedEventId;
-import com.example.cafe.notification.repository.ProcessedEventRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,20 +12,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Consumer lắng nghe `order.events`, `table.events`, `menu.events`, `payment.events` (B5.8, B9, H7):
+ * Consumer lắng nghe `order.events`, `table.events`, `menu.events`, `payment.events`,
+ * `inventory.events`, `review.events`, `hr.events`, `campaign.events`:
  * - Đọc EventEnvelope JSON; đặt traceId vào MDC khi xử lý.
- * - Idempotent qua bảng `processed_event` (cùng eventId chỉ xử lý 1 lần; dọn dòng cũ > 7 ngày).
+ * - Idempotent cho thông báo nhờ partial unique index MongoDB `{eventId, userId, type}`
+ *   (khi trùng sự kiện, NotificationService bắt DuplicateKeyException và bỏ qua an toàn không cần transaction).
  * - Lỗi parse JSON / IllegalArgumentException ném thẳng ra DefaultErrorHandler để đẩy sang `.DLT`.
  */
 @Component
@@ -50,27 +45,19 @@ public class RealtimeKafkaConsumer {
             "CONFIRMED", "READY", "DELIVERING", "COMPLETED", "REJECTED", "CANCELLED"
     );
 
-    private static final Duration PROCESSED_EVENT_RETENTION = Duration.ofDays(7);
-
     private final ObjectMapper objectMapper;
     private final SseHub sseHub;
     private final NotificationService notificationService;
     private final OrderClient orderClient;
-    private final ProcessedEventRepository processedEventRepo;
-    private final Clock clock;
 
     public RealtimeKafkaConsumer(ObjectMapper objectMapper,
                                  SseHub sseHub,
                                  NotificationService notificationService,
-                                 OrderClient orderClient,
-                                 ProcessedEventRepository processedEventRepo,
-                                 Clock clock) {
+                                 OrderClient orderClient) {
         this.objectMapper = objectMapper;
         this.sseHub = sseHub;
         this.notificationService = notificationService;
         this.orderClient = orderClient;
-        this.processedEventRepo = processedEventRepo;
-        this.clock = clock;
     }
 
     @KafkaListener(
@@ -79,9 +66,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onOrderEvent(String message) throws Exception {
-        processEnvelope(message, ORDER_CONSUMER_ID, this::handleOrderEvent);
+        processEnvelope(message, this::handleOrderEvent);
     }
 
     @KafkaListener(
@@ -90,9 +76,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onTableEvent(String message) throws Exception {
-        processEnvelope(message, TABLE_CONSUMER_ID, this::handleTableEvent);
+        processEnvelope(message, this::handleTableEvent);
     }
 
     @KafkaListener(
@@ -101,9 +86,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onMenuEvent(String message) throws Exception {
-        processEnvelope(message, MENU_CONSUMER_ID, this::handleMenuEvent);
+        processEnvelope(message, this::handleMenuEvent);
     }
 
     @KafkaListener(
@@ -112,9 +96,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onPaymentEvent(String message) throws Exception {
-        processEnvelope(message, PAYMENT_CONSUMER_ID, this::handlePaymentEvent);
+        processEnvelope(message, this::handlePaymentEvent);
     }
 
     @KafkaListener(
@@ -123,9 +106,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onInventoryEvent(String message) throws Exception {
-        processEnvelope(message, INVENTORY_CONSUMER_ID, this::handleInventoryEvent);
+        processEnvelope(message, this::handleInventoryEvent);
     }
 
     @KafkaListener(
@@ -134,9 +116,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onReviewEvent(String message) throws Exception {
-        processEnvelope(message, REVIEW_CONSUMER_ID, this::handleReviewEvent);
+        processEnvelope(message, this::handleReviewEvent);
     }
 
     @KafkaListener(
@@ -145,9 +126,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onHrEvent(String message) throws Exception {
-        processEnvelope(message, HR_CONSUMER_ID, this::handleHrEvent);
+        processEnvelope(message, this::handleHrEvent);
     }
 
     @KafkaListener(
@@ -156,18 +136,8 @@ public class RealtimeKafkaConsumer {
             groupId = "${spring.kafka.consumer.group-id:notification-service}",
             containerFactory = "kafkaListenerContainerFactory"
     )
-    @Transactional
     public void onCampaignEvent(String message) throws Exception {
-        processEnvelope(message, CAMPAIGN_CONSUMER_ID, this::handleCampaignEvent);
-    }
-
-    @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Ho_Chi_Minh")
-    @Transactional
-    public void cleanupOldProcessedEvents() {
-        int deleted = processedEventRepo.deleteOlderThan(clock.instant().minus(PROCESSED_EVENT_RETENTION));
-        if (deleted > 0) {
-            log.info("Cleaned up {} processed_event rows older than 7 days", deleted);
-        }
+        processEnvelope(message, this::handleCampaignEvent);
     }
 
     @FunctionalInterface
@@ -175,7 +145,7 @@ public class RealtimeKafkaConsumer {
         void handle(EventEnvelope<JsonNode> envelope) throws Exception;
     }
 
-    private void processEnvelope(String message, String consumerName, EnvelopeHandler handler) throws Exception {
+    private void processEnvelope(String message, EnvelopeHandler handler) throws Exception {
         if (message == null || message.isBlank()) {
             throw new IllegalArgumentException("Empty Kafka message");
         }
@@ -194,15 +164,7 @@ public class RealtimeKafkaConsumer {
             if (envelope.traceId() != null && !envelope.traceId().isBlank()) {
                 MDC.put("traceId", envelope.traceId());
             }
-
-            ProcessedEventId pk = new ProcessedEventId(envelope.eventId(), consumerName);
-            if (processedEventRepo.existsById(pk)) {
-                log.debug("Duplicate event {} for consumer {} ignored", envelope.eventId(), consumerName);
-                return;
-            }
-
             handler.handle(envelope);
-            processedEventRepo.save(new ProcessedEventEntity(envelope.eventId(), consumerName, clock.instant()));
         } finally {
             if (previousTraceId != null) {
                 MDC.put("traceId", previousTraceId);
@@ -215,23 +177,38 @@ public class RealtimeKafkaConsumer {
     private void handleOrderEvent(EventEnvelope<JsonNode> envelope) throws Exception {
         JsonNode payload = envelope.payload();
         if (payload == null || payload.isNull()) return;
+        String eventId = envelope.eventId();
 
         switch (envelope.eventType()) {
             case EventPayloads.ORDER_CREATED -> {
                 String status = text(payload, "status");
                 Long orderId = longVal(payload, "id");
+                if (orderId == null) {
+                    orderId = longVal(payload, "orderId");
+                }
                 String code = text(payload, "code");
+                if (code == null) {
+                    code = text(payload, "orderCode");
+                }
                 String customerName = text(payload, "customerName");
 
                 // H7: order.new gửi ORDER_CONFIRM khi có đơn PENDING mới (đơn POS bắt đầu từ CONFIRMED không gửi order.new)
                 if ("PENDING".equals(status)) {
                     sseHub.publishOrderNew(payload);
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    if (orderId != null) data.put("orderId", orderId);
+                    if (code != null) data.put("orderCode", code);
+                    if (customerName != null) data.put("customerName", customerName);
+                    data.put("status", status);
+
                     notificationService.notifyPermissionHolders(
                             "ORDER_CONFIRM",
                             NotificationType.ORDER_NEW,
                             "Đơn hàng mới " + nonNull(code),
                             "Khách " + nonNull(customerName) + " vừa đặt đơn mới",
-                            orderId != null ? "/staff/orders/" + orderId : "/staff/orders"
+                            orderId != null ? "/staff/orders/" + orderId : "/staff/orders",
+                            eventId,
+                            data
                     );
                 } else if ("CONFIRMED".equals(status) && orderId != null) {
                     pushKdsTicket("ADD", orderId, code);
@@ -261,12 +238,20 @@ public class RealtimeKafkaConsumer {
 
                 // H7: AppNotification ORDER_STATUS chỉ tạo cho khách đăng nhập (không gửi GUEST -> customerId == null)
                 if (p.customerId() != null && p.customerId() > 0 && p.to() != null && NOTIFY_ORDER_STATUSES.contains(p.to())) {
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("orderId", p.orderId());
+                    if (p.code() != null) data.put("orderCode", p.code());
+                    data.put("status", p.to());
+                    if (p.paymentStatus() != null) data.put("paymentStatus", p.paymentStatus());
+
                     notificationService.createAndPush(
                             p.customerId(),
                             NotificationType.ORDER_STATUS,
                             "Cập nhật đơn " + nonNull(p.code()),
                             orderStatusBody(p.to(), p.code()),
-                            "/orders/" + p.orderId()
+                            "/orders/" + p.orderId(),
+                            eventId,
+                            data
                     );
                 }
             }
@@ -288,12 +273,19 @@ public class RealtimeKafkaConsumer {
                 String body = (p.reason() != null && !p.reason().isBlank())
                         ? "Lý do: " + p.reason()
                         : "Khách yêu cầu huỷ đơn";
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("orderId", p.orderId());
+                if (p.code() != null) data.put("orderCode", p.code());
+                if (p.reason() != null) data.put("reason", p.reason());
+
                 notificationService.notifyPermissionHolders(
                         "ORDER_CONFIRM",
                         NotificationType.CANCEL_REQUEST,
                         "Yêu cầu huỷ đơn " + nonNull(p.code()),
                         body,
-                        "/staff/orders/" + p.orderId()
+                        "/staff/orders/" + p.orderId(),
+                        eventId,
+                        data
                 );
             }
             default -> log.debug("Ignored order.events eventType={}", envelope.eventType());
@@ -314,12 +306,19 @@ public class RealtimeKafkaConsumer {
 
             if ("AWAITING_PAYMENT".equals(status)) {
                 String label = tableName != null ? tableName : (tableId != null ? String.valueOf(tableId) : "");
+                Map<String, Object> data = new LinkedHashMap<>();
+                if (tableId != null) data.put("tableId", tableId);
+                if (tableName != null) data.put("tableName", tableName);
+                data.put("status", status);
+
                 notificationService.notifyPermissionHolders(
                         "PAYMENT_TAKE",
                         NotificationType.SYSTEM,
                         "Yêu cầu thanh toán " + label,
                         "Bàn " + label + " yêu cầu tính tiền",
-                        "/staff/tables"
+                        "/staff/tables",
+                        envelope.eventId(),
+                        data
                 );
             }
         } else {
@@ -341,6 +340,7 @@ public class RealtimeKafkaConsumer {
     private void handlePaymentEvent(EventEnvelope<JsonNode> envelope) throws Exception {
         JsonNode payload = envelope.payload();
         if (payload == null || payload.isNull()) return;
+        String eventId = envelope.eventId();
 
         switch (envelope.eventType()) {
             case EventPayloads.PAYMENT_COMPLETED -> {
@@ -348,36 +348,58 @@ public class RealtimeKafkaConsumer {
                 Long orderId = longVal(payload, "orderId");
                 String orderCode = text(payload, "orderCode");
                 if (customerId != null && customerId > 0) {
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    if (orderId != null) data.put("orderId", orderId);
+                    if (orderCode != null) data.put("orderCode", orderCode);
+
                     notificationService.createAndPush(
                             customerId,
                             NotificationType.ORDER_STATUS,
                             "Thanh toán thành công " + nonNull(orderCode),
                             "Đơn hàng " + nonNull(orderCode) + " đã được thanh toán",
-                            orderId != null ? "/orders/" + orderId : "/orders"
+                            orderId != null ? "/orders/" + orderId : "/orders",
+                            eventId,
+                            data
                     );
                 }
             }
             case EventPayloads.REFUND_REQUESTED -> {
                 EventPayloads.RefundEventPayload p = objectMapper.treeToValue(
                         payload, EventPayloads.RefundEventPayload.class);
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("refundId", p.refundId());
+                data.put("orderId", p.orderId());
+                if (p.orderCode() != null) data.put("orderCode", p.orderCode());
+                data.put("amount", p.amount());
+
                 notificationService.notifyPermissionHolders(
                         "REFUND_EXECUTE",
                         NotificationType.REFUND,
                         "Yêu cầu hoàn tiền " + nonNull(p.orderCode()),
                         "Yêu cầu hoàn " + p.amount() + "đ cho đơn " + nonNull(p.orderCode()),
-                        "/staff/refunds"
+                        "/staff/refunds",
+                        eventId,
+                        data
                 );
             }
             case EventPayloads.REFUND_PROCESSED -> {
                 EventPayloads.RefundEventPayload p = objectMapper.treeToValue(
                         payload, EventPayloads.RefundEventPayload.class);
                 if (p.customerId() != null && p.customerId() > 0) {
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("refundId", p.refundId());
+                    data.put("orderId", p.orderId());
+                    if (p.orderCode() != null) data.put("orderCode", p.orderCode());
+                    data.put("amount", p.amount());
+
                     notificationService.createAndPush(
                             p.customerId(),
                             NotificationType.REFUND,
                             "Hoàn tiền thành công " + nonNull(p.orderCode()),
                             "Đã hoàn " + p.amount() + "đ cho đơn " + nonNull(p.orderCode()),
-                            "/orders/" + p.orderId()
+                            "/orders/" + p.orderId(),
+                            eventId,
+                            data
                     );
                 }
             }
@@ -385,12 +407,20 @@ public class RealtimeKafkaConsumer {
                 EventPayloads.RefundEventPayload p = objectMapper.treeToValue(
                         payload, EventPayloads.RefundEventPayload.class);
                 if (p.customerId() != null && p.customerId() > 0) {
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("refundId", p.refundId());
+                    data.put("orderId", p.orderId());
+                    if (p.orderCode() != null) data.put("orderCode", p.orderCode());
+                    data.put("amount", p.amount());
+
                     notificationService.createAndPush(
                             p.customerId(),
                             NotificationType.REFUND,
                             "Từ chối hoàn tiền " + nonNull(p.orderCode()),
                             "Yêu cầu hoàn tiền cho đơn " + nonNull(p.orderCode()) + " đã bị từ chối",
-                            "/orders/" + p.orderId()
+                            "/orders/" + p.orderId(),
+                            eventId,
+                            data
                     );
                 }
             }
@@ -398,12 +428,19 @@ public class RealtimeKafkaConsumer {
                 EventPayloads.ShiftEventPayload p = objectMapper.treeToValue(
                         payload, EventPayloads.ShiftEventPayload.class);
                 if (p.variance() != null && Math.abs(p.variance()) > SHIFT_VARIANCE_ALERT_THRESHOLD) {
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("shiftId", p.shiftId());
+                    data.put("variance", p.variance());
+                    if (p.cashierName() != null) data.put("cashierName", p.cashierName());
+
                     notificationService.notifyPermissionHolders(
                             "SHIFT_VIEW_ALL",
                             NotificationType.SHIFT,
                             "Lệch tiền ca thu ngân #" + p.shiftId(),
                             "Ca của " + nonNull(p.cashierName()) + " lệch " + p.variance() + "đ",
-                            "/staff/shifts/" + p.shiftId()
+                            "/staff/shifts/" + p.shiftId(),
+                            eventId,
+                            data
                     );
                 }
             }
@@ -422,13 +459,20 @@ public class RealtimeKafkaConsumer {
             String body = (p.message() != null && !p.message().isBlank())
                     ? p.message()
                     : "Nguyên liệu " + nonNull(p.ingredientName()) + " (" + nonNull(p.type()) + ")";
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("alertId", p.alertId());
+            data.put("ingredientId", p.ingredientId());
+            if (p.ingredientName() != null) data.put("ingredientName", p.ingredientName());
+            if (p.type() != null) data.put("alertType", p.type());
 
             notificationService.notifyPermissionHolders(
                     "INVENTORY_MANAGE",
                     NotificationType.LOW_STOCK,
                     title,
                     body,
-                    "/staff/inventory/alerts"
+                    "/staff/inventory/alerts",
+                    envelope.eventId(),
+                    data
             );
             sseHub.publishInventoryAlert(payload);
         } else {
@@ -447,13 +491,20 @@ public class RealtimeKafkaConsumer {
             String body = (p.comment() != null && !p.comment().isBlank())
                     ? p.comment()
                     : "Khách " + nonNull(p.customerName()) + " đánh giá " + p.rating() + " sao";
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("reviewId", p.reviewId());
+            data.put("orderId", p.orderId());
+            data.put("productId", p.productId());
+            data.put("rating", p.rating());
 
             notificationService.notifyPermissionHolders(
                     "REVIEW_MODERATE",
                     NotificationType.SYSTEM,
                     title,
                     body,
-                    "/staff/reviews"
+                    "/staff/reviews",
+                    envelope.eventId(),
+                    data
             );
         } else {
             log.debug("Ignored review.events eventType={}", envelope.eventType());
@@ -463,6 +514,7 @@ public class RealtimeKafkaConsumer {
     private void handleHrEvent(EventEnvelope<JsonNode> envelope) throws Exception {
         JsonNode payload = envelope.payload();
         if (payload == null || payload.isNull()) return;
+        String eventId = envelope.eventId();
 
         switch (envelope.eventType()) {
             case EventPayloads.SWAP_REQUESTED -> {
@@ -472,13 +524,21 @@ public class RealtimeKafkaConsumer {
                 String body = (p.reason() != null && !p.reason().isBlank())
                         ? "Lý do: " + p.reason()
                         : "Có yêu cầu đổi ca mới cần phản hồi";
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("swapRequestId", p.swapRequestId());
+                data.put("slotId", p.slotId());
+                data.put("fromUserId", p.fromUserId());
+                if (p.toUserId() != null) data.put("toUserId", p.toUserId());
+
                 if (p.toUserId() != null && p.toUserId() > 0) {
                     notificationService.createAndPush(
                             p.toUserId(),
                             NotificationType.SWAP,
                             title,
                             body,
-                            "/staff/schedule"
+                            "/staff/schedule",
+                            eventId,
+                            data
                     );
                 } else {
                     notificationService.notifyPermissionHolders(
@@ -486,7 +546,9 @@ public class RealtimeKafkaConsumer {
                             NotificationType.SWAP,
                             title,
                             body,
-                            "/staff/schedule"
+                            "/staff/schedule",
+                            eventId,
+                            data
                     );
                 }
             }
@@ -495,13 +557,19 @@ public class RealtimeKafkaConsumer {
                         payload, EventPayloads.HrSwapEventPayload.class);
                 String title = "Kết quả đổi ca #" + p.swapRequestId();
                 String body = "Yêu cầu đổi ca đã được cập nhật: " + nonNull(p.status());
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("swapRequestId", p.swapRequestId());
+                data.put("status", p.status());
+
                 if (p.fromUserId() > 0) {
                     notificationService.createAndPush(
                             p.fromUserId(),
                             NotificationType.SWAP,
                             title,
                             body,
-                            "/staff/schedule"
+                            "/staff/schedule",
+                            eventId,
+                            data
                     );
                 }
                 if (p.toUserId() != null && p.toUserId() > 0 && !p.toUserId().equals(p.fromUserId())) {
@@ -510,7 +578,9 @@ public class RealtimeKafkaConsumer {
                             NotificationType.SWAP,
                             title,
                             body,
-                            "/staff/schedule"
+                            "/staff/schedule",
+                            eventId,
+                            data
                     );
                 }
             }
@@ -529,12 +599,18 @@ public class RealtimeKafkaConsumer {
                 String title = (p.title() != null && !p.title().isBlank()) ? p.title() : "Ưu đãi mới dành cho bạn";
                 String body = nonNull(p.message());
                 String link = p.voucherId() != null ? "/vouchers" : "/notifications";
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("campaignId", p.campaignId());
+                if (p.voucherId() != null) data.put("voucherId", p.voucherId());
+
                 notificationService.createAndPush(
                         p.userId(),
                         NotificationType.PROMO,
                         title,
                         body,
-                        link
+                        link,
+                        envelope.eventId(),
+                        data
                 );
             }
         } else {

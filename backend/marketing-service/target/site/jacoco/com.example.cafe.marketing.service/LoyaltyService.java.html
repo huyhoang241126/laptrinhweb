@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoyaltyService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">LoyaltyService.java</span></div><h1>LoyaltyService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoyaltyService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">LoyaltyService.java</span></div><h1>LoyaltyService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -28,7 +28,7 @@ import java.util.UUID;
 @Service
 public class LoyaltyService {
 <span class="fc" id="L30">    private static final Logger log = LoggerFactory.getLogger(LoyaltyService.class);</span>
-    private static final String TIER_LOCK_KEY = &quot;lock:marketing:tiers&quot;;
+<span class="fc" id="L31">    private static final String TIER_LOCK_KEY = &quot;lock:marketing:tiers&quot;;</span>
 
     private final LoyaltyAccountRepository accountRepo;
     private final PointsLedgerRepository ledgerRepo;
@@ -41,7 +41,7 @@ public class LoyaltyService {
     private final StringRedisTemplate redisTemplate;
     private final Clock clock;
 
-    public LoyaltyService(LoyaltyAccountRepository accountRepo,
+<span class="nc" id="L44">    public LoyaltyService(LoyaltyAccountRepository accountRepo,</span>
                           PointsLedgerRepository ledgerRepo,
                           LoyaltyOrderRepository loyaltyOrderRepo,
                           RewardRepository rewardRepo,
@@ -50,7 +50,7 @@ public class LoyaltyService {
                           SettingsService settingsService,
                           LoyaltyCalculator calculator,
                           StringRedisTemplate redisTemplate,
-<span class="nc" id="L53">                          Clock clock) {</span>
+                          Clock clock) {
 <span class="nc" id="L54">        this.accountRepo = accountRepo;</span>
 <span class="nc" id="L55">        this.ledgerRepo = ledgerRepo;</span>
 <span class="nc" id="L56">        this.loyaltyOrderRepo = loyaltyOrderRepo;</span>
@@ -100,7 +100,7 @@ public class LoyaltyService {
 <span class="nc" id="L100">        MemberTier tier = acc.getTier();</span>
 <span class="nc" id="L101">        return new LoyaltyAccountDto(</span>
 <span class="nc" id="L102">                acc.getPoints(),</span>
-                tier,
+<span class="nc" id="L103">                tier,</span>
 <span class="nc" id="L104">                acc.getSpend12m(),</span>
 <span class="nc" id="L105">                calculator.nextTier(tier),</span>
 <span class="nc" id="L106">                calculator.amountToNextTier(acc.getSpend12m(), tier, settings),</span>
@@ -121,7 +121,7 @@ public class LoyaltyService {
 <span class="nc" id="L121">                        e.getOrderId(),</span>
 <span class="nc" id="L122">                        e.getBalanceAfter(),</span>
 <span class="nc" id="L123">                        TimeUtil.toVn(e.getCreatedAt())</span>
-                ))
+<span class="nc" id="L124">                ))</span>
 <span class="nc" id="L125">                .toList();</span>
 <span class="nc" id="L126">        return PageResponse.of(items, p.getNumber(), p.getSize(), p.getTotalElements());</span>
     }
@@ -331,17 +331,17 @@ public class LoyaltyService {
 <span class="nc" id="L331">        } catch (Exception e) {</span>
 <span class="nc" id="L332">            log.warn(&quot;Redis lock {} failed, skipping tier recalculation: {}&quot;, TIER_LOCK_KEY, e.getMessage());</span>
 <span class="nc" id="L333">            return;</span>
-<span class="nc" id="L334">        }</span>
+        }
 <span class="nc bnc" id="L335" title="All 2 branches missed.">        if (!Boolean.TRUE.equals(acquired)) {</span>
 <span class="nc" id="L336">            return;</span>
         }
         try {
 <span class="nc" id="L339">            recalculateAllTiers();</span>
-        } finally {
+<span class="nc" id="L340">        } finally {</span>
             try {
 <span class="nc" id="L342">                redisTemplate.delete(TIER_LOCK_KEY);</span>
 <span class="nc" id="L343">            } catch (Exception ignored) {</span>
-<span class="nc" id="L344">            }</span>
+            }
         }
 <span class="nc" id="L346">    }</span>
 
@@ -352,7 +352,7 @@ public class LoyaltyService {
 <span class="nc" id="L352">        List&lt;LoyaltyAccountEntity&gt; accounts = accountRepo.findAll();</span>
 <span class="nc bnc" id="L353" title="All 2 branches missed.">        for (LoyaltyAccountEntity acc : accounts) {</span>
 <span class="nc" id="L354">            refreshAccountStatsAndTier(acc, settings, now);</span>
-<span class="nc" id="L355">        }</span>
+        }
 <span class="nc" id="L356">    }</span>
 
     private void refreshAccountStatsAndTier(LoyaltyAccountEntity acc, MarketingSettingsDto settings, Instant now) {

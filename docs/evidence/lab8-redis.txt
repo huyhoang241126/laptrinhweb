@@ -1,0 +1,7 @@
+=== Lab 8: Kiểm tra Redis (Cart key + TTL với xác thực) ===
+Thời điểm: 2026-12-23T22:28:02+07:00
+1. Thêm món #1 vào giỏ hàng...
+{"itemCount":1,"subtotal":31000}
+2. Kiểm tra khóa cart:* trong Redis và TTL:
+   cart:u:6 (TTL=604800s)
+3. Kiểm tra không có khóa cache::* nào thiếu TTL (TTL = -1):

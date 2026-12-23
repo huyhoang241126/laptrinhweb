@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImageStorageService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.service</a> &gt; <span class="el_source">ImageStorageService.java</span></div><h1>ImageStorageService.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImageStorageService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.service</a> &gt; <span class="el_source">ImageStorageService.java</span></div><h1>ImageStorageService.java</h1><pre class="source lang-java linenums"><span class="nc" id="L1">package com.example.cafe.product.service;</span>
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -37,7 +37,7 @@ public class ImageStorageService {
 <span class="nc" id="L37">            bytes = file.getBytes();</span>
 <span class="nc" id="L38">        } catch (IOException e) {</span>
 <span class="nc" id="L39">            throw ApiException.validation(&quot;Không đọc được tệp ảnh&quot;);</span>
-<span class="nc" id="L40">        }</span>
+        }
 <span class="nc bnc" id="L41" title="All 2 branches missed.">        if (bytes.length &gt; MAX_BYTES) {</span>
 <span class="nc" id="L42">            throw new ApiException(ErrorCode.FILE_TOO_LARGE, &quot;Tệp vượt quá 2 MB&quot;);</span>
         }
@@ -56,7 +56,7 @@ public class ImageStorageService {
 <span class="nc" id="L56">            Files.write(target, bytes);</span>
 <span class="nc" id="L57">        } catch (IOException e) {</span>
 <span class="nc" id="L58">            throw new ApiException(ErrorCode.INTERNAL_ERROR, &quot;Không lưu được tệp ảnh&quot;);</span>
-<span class="nc" id="L59">        }</span>
+        }
 <span class="nc" id="L60">        return &quot;/api/products/images/&quot; + filename;</span>
     }
 
@@ -84,13 +84,13 @@ public class ImageStorageService {
 <span class="fc" id="L84">            return &quot;jpg&quot;;</span>
         }
         // PNG: 89 50 4E 47 0D 0A 1A 0A
-<span class="pc bpc" id="L87" title="7 of 16 branches missed.">        if ((b[0] &amp; 0xFF) == 0x89 &amp;&amp; b[1] == 0x50 &amp;&amp; b[2] == 0x4E &amp;&amp; b[3] == 0x47</span>
-                &amp;&amp; b[4] == 0x0D &amp;&amp; b[5] == 0x0A &amp;&amp; b[6] == 0x1A &amp;&amp; b[7] == 0x0A) {
+<span class="pc bpc" id="L87" title="3 of 8 branches missed.">        if ((b[0] &amp; 0xFF) == 0x89 &amp;&amp; b[1] == 0x50 &amp;&amp; b[2] == 0x4E &amp;&amp; b[3] == 0x47</span>
+<span class="pc bpc" id="L88" title="4 of 8 branches missed.">                &amp;&amp; b[4] == 0x0D &amp;&amp; b[5] == 0x0A &amp;&amp; b[6] == 0x1A &amp;&amp; b[7] == 0x0A) {</span>
 <span class="fc" id="L89">            return &quot;png&quot;;</span>
         }
         // WebP: RIFF....WEBP
-<span class="pc bpc" id="L92" title="7 of 16 branches missed.">        if (b[0] == 'R' &amp;&amp; b[1] == 'I' &amp;&amp; b[2] == 'F' &amp;&amp; b[3] == 'F'</span>
-                &amp;&amp; b[8] == 'W' &amp;&amp; b[9] == 'E' &amp;&amp; b[10] == 'B' &amp;&amp; b[11] == 'P') {
+<span class="pc bpc" id="L92" title="3 of 8 branches missed.">        if (b[0] == 'R' &amp;&amp; b[1] == 'I' &amp;&amp; b[2] == 'F' &amp;&amp; b[3] == 'F'</span>
+<span class="pc bpc" id="L93" title="4 of 8 branches missed.">                &amp;&amp; b[8] == 'W' &amp;&amp; b[9] == 'E' &amp;&amp; b[10] == 'B' &amp;&amp; b[11] == 'P') {</span>
 <span class="fc" id="L94">            return &quot;webp&quot;;</span>
         }
 <span class="fc" id="L96">        return null;</span>
@@ -103,6 +103,6 @@ public class ImageStorageService {
 <span class="nc" id="L103">        return MediaType.IMAGE_JPEG;</span>
     }
 
-<span class="nc" id="L106">    public record StoredImage(Resource resource, MediaType mediaType) {}</span>
+    public record StoredImage(Resource resource, MediaType mediaType) {}
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

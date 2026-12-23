@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BranchService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.service</a> &gt; <span class="el_source">BranchService.java</span></div><h1>BranchService.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BranchService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.service</a> &gt; <span class="el_source">BranchService.java</span></div><h1>BranchService.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.util.TimeUtil;
@@ -22,7 +22,7 @@ import java.util.function.Function;
 @Service
 public class BranchService {
 <span class="fc" id="L24">    public static final ZoneId VN_ZONE = TimeUtil.VN_ZONE;</span>
-    private static final double EARTH_RADIUS_KM = 6371.0;
+<span class="fc" id="L25">    private static final double EARTH_RADIUS_KM = 6371.0;</span>
 
     private final BranchRepository branchRepository;
     private final BranchConfigCache branchConfigCache;
@@ -31,12 +31,12 @@ public class BranchService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    public BranchService(BranchRepository branchRepository,
+<span class="fc" id="L34">    public BranchService(BranchRepository branchRepository,</span>
                          BranchConfigCache branchConfigCache,
                          OrderServiceGateway orderServiceGateway,
                          StoreEventPublisher eventPublisher,
                          ObjectMapper objectMapper,
-<span class="fc" id="L39">                         Clock clock) {</span>
+                         Clock clock) {
 <span class="fc" id="L40">        this.branchRepository = branchRepository;</span>
 <span class="fc" id="L41">        this.branchConfigCache = branchConfigCache;</span>
 <span class="fc" id="L42">        this.orderServiceGateway = orderServiceGateway;</span>
@@ -66,7 +66,7 @@ public class BranchService {
 <span class="fc" id="L66">        return new BranchOrderContext(</span>
 <span class="fc" id="L67">                cfg.id(),</span>
 <span class="fc" id="L68">                cfg.openingHours(),</span>
-                openNow,
+<span class="fc" id="L69">                openNow,</span>
 <span class="fc" id="L70">                cfg.pickup(),</span>
 <span class="fc" id="L71">                cfg.shipping(),</span>
 <span class="fc" id="L72">                cfg.acceptTimeoutMinutes()</span>
@@ -102,7 +102,7 @@ public class BranchService {
 
 <span class="nc" id="L103">        Map&lt;String, Object&gt; after = branchSnapshot(saved);</span>
 <span class="nc" id="L104">        eventPublisher.publishConfigAudit(actor, &quot;BRANCH&quot;, String.valueOf(saved.getId()),</span>
-                null, after, &quot;Tạo chi nhánh mới&quot;);
+<span class="nc" id="L105">                null, after, &quot;Tạo chi nhánh mới&quot;);</span>
 
 <span class="nc" id="L107">        return toDto(branchConfigCache.toCachedConfig(saved), ZonedDateTime.now(clock.withZone(VN_ZONE)));</span>
     }
@@ -128,7 +128,7 @@ public class BranchService {
 
 <span class="fc" id="L129">        Map&lt;String, Object&gt; after = branchSnapshot(saved);</span>
 <span class="fc" id="L130">        eventPublisher.publishConfigAudit(actor, &quot;BRANCH&quot;, String.valueOf(saved.getId()),</span>
-                before, after, &quot;Cập nhật cấu hình chi nhánh&quot;);
+<span class="fc" id="L131">                before, after, &quot;Cập nhật cấu hình chi nhánh&quot;);</span>
 
 <span class="fc" id="L133">        return toDto(branchConfigCache.toCachedConfig(saved), ZonedDateTime.now(clock.withZone(VN_ZONE)));</span>
     }
@@ -140,12 +140,12 @@ public class BranchService {
         LocalDate requestedDate;
 <span class="pc bpc" id="L141" title="2 of 4 branches missed.">        if (dateStr == null || dateStr.isBlank()) {</span>
 <span class="nc" id="L142">            requestedDate = nowVn.toLocalDate();</span>
-        } else {
+<span class="nc" id="L143">        } else {</span>
             try {
 <span class="fc" id="L145">                requestedDate = LocalDate.parse(dateStr.trim());</span>
-<span class="nc" id="L146">            } catch (DateTimeParseException e) {</span>
+<span class="pc" id="L146">            } catch (DateTimeParseException e) {</span>
 <span class="nc" id="L147">                throw ApiException.validation(&quot;Định dạng ngày phải là YYYY-MM-DD&quot;);</span>
-<span class="fc" id="L148">            }</span>
+            }
         }
 <span class="pc bpc" id="L150" title="1 of 2 branches missed.">        if (!requestedDate.equals(nowVn.toLocalDate())) {</span>
 <span class="nc" id="L151">            return List.of();</span>
@@ -156,7 +156,7 @@ public class BranchService {
 <span class="pc bpc" id="L156" title="2 of 4 branches missed.">            if (load != null &amp;&amp; load.slotStart() != null) {</span>
 <span class="fc" id="L157">                loadByEpoch.put(load.slotStart().toEpochSecond(), Math.max(0, load.bookedCount()));</span>
             }
-<span class="fc" id="L159">        }</span>
+        }
 <span class="fc" id="L160">        return generatePickupSlots(cfg.openingHours(), cfg.pickup(), nowVn, requestedDate,</span>
 <span class="fc" id="L161">                slotStart -&gt; loadByEpoch.getOrDefault(slotStart.toEpochSecond(), 0));</span>
     }
@@ -216,7 +216,7 @@ public class BranchService {
 <span class="fc" id="L216">                    matched = tier;</span>
 <span class="fc" id="L217">                    break;</span>
                 }
-<span class="fc" id="L219">            }</span>
+            }
         }
 <span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (matched == null) {</span>
 <span class="nc" id="L222">            return new DeliveryQuote(false, distanceKm, 0L, 0, false, false, &quot;OUT_OF_DELIVERY_RANGE&quot;);</span>
@@ -281,7 +281,7 @@ public class BranchService {
 <span class="fc bfc" id="L281" title="All 2 branches covered.">                slots.add(new PickupSlot(cursor, slotEnd, remaining, remaining &gt; 0));</span>
             }
 <span class="fc" id="L283">            cursor = slotEnd;</span>
-<span class="fc" id="L284">        }</span>
+        }
 <span class="fc" id="L285">        return slots;</span>
     }
 

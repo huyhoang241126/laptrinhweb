@@ -2,6 +2,7 @@ com/example/cafe/gateway/route/RouteCoverageTest.class
 com/example/cafe/gateway/GatewaySecurityAndTierIT.class
 com/example/cafe/gateway/filter/JwtAuthFilterTest.class
 com/example/cafe/gateway/controller/SystemFeaturesControllerTest.class
+com/example/cafe/gateway/route/GatewayRoutesTest.class
 com/example/cafe/gateway/PermissionMatrixTest.class
 com/example/cafe/gateway/config/RateLimiterConfigTest.class
 com/example/cafe/gateway/filter/FeatureUnavailableFilterTest.class

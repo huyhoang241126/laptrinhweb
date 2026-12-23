@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>KafkaConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.config</a> &gt; <span class="el_source">KafkaConfig.java</span></div><h1>KafkaConfig.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.config;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>KafkaConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.config</a> &gt; <span class="el_source">KafkaConfig.java</span></div><h1>KafkaConfig.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.config;
 
 import com.cafe.events.Topics;
 import org.apache.kafka.common.TopicPartition;
@@ -21,8 +21,8 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaTemplate&lt;String, String&gt; kafkaTemplate) {
 <span class="fc" id="L23">        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(</span>
-                kafkaTemplate,
-<span class="nc" id="L25">                (record, ex) -&gt; new TopicPartition(Topics.dlt(record.topic()), 0)</span>
+<span class="fc" id="L24">                kafkaTemplate,</span>
+<span class="pc" id="L25">                (record, ex) -&gt; new TopicPartition(Topics.dlt(record.topic()), 0)</span>
         );
 <span class="fc" id="L27">        ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(3);</span>
 <span class="fc" id="L28">        backOff.setInitialInterval(1000L);</span>
@@ -37,7 +37,7 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
             DefaultErrorHandler kafkaErrorHandler,
             @Value(&quot;${spring.kafka.listener.auto-startup:true}&quot;) boolean autoStartup) {
 <span class="fc" id="L39">        ConcurrentKafkaListenerContainerFactory&lt;String, String&gt; factory =</span>
-                new ConcurrentKafkaListenerContainerFactory&lt;&gt;();
+<span class="fc" id="L40">                new ConcurrentKafkaListenerContainerFactory&lt;&gt;();</span>
 <span class="fc" id="L41">        factory.setConsumerFactory(consumerFactory);</span>
 <span class="fc" id="L42">        factory.setCommonErrorHandler(kafkaErrorHandler);</span>
 <span class="fc" id="L43">        factory.setAutoStartup(autoStartup);</span>

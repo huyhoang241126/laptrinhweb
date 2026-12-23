@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReviewService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">ReviewService.java</span></div><h1>ReviewService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReviewService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">ReviewService.java</span></div><h1>ReviewService.java</h1><pre class="source lang-java linenums"><span class="nc" id="L1">package com.example.cafe.marketing.service;</span>
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -42,14 +42,14 @@ public class ReviewService {
     private final Clock clock;
     private final Path photoDir;
 
-    public ReviewService(ReviewRepository reviewRepo,
+<span class="nc" id="L45">    public ReviewService(ReviewRepository reviewRepo,</span>
                          ReviewPhotoRepository photoRepo,
                          ReviewCaseRepository caseRepo,
                          OrderClient orderClient,
                          ReviewPhotoValidator photoValidator,
                          OutboxPublisher outboxPublisher,
                          Clock clock,
-<span class="nc" id="L52">                         @Value(&quot;${app.review-photo-dir:/data/review-photos}&quot;) String photoDir) {</span>
+                         @Value(&quot;${app.review-photo-dir:/data/review-photos}&quot;) String photoDir) {
 <span class="nc" id="L53">        this.reviewRepo = reviewRepo;</span>
 <span class="nc" id="L54">        this.photoRepo = photoRepo;</span>
 <span class="nc" id="L55">        this.caseRepo = caseRepo;</span>
@@ -60,7 +60,7 @@ public class ReviewService {
 <span class="nc" id="L60">        this.photoDir = Path.of(photoDir);</span>
 <span class="nc" id="L61">    }</span>
 
-<span class="nc" id="L63">    public record LoadedPhoto(byte[] bytes, String contentType) {}</span>
+    public record LoadedPhoto(byte[] bytes, String contentType) {}
 
     @Transactional
     public ReviewDto createReview(Long userId,
@@ -93,7 +93,7 @@ public class ReviewService {
 <span class="nc" id="L93">            throw e;</span>
 <span class="nc" id="L94">        } catch (Exception e) {</span>
 <span class="nc" id="L95">            throw ApiException.serviceUnavailable(&quot;Không thể kiểm tra đơn hàng lúc này&quot;);</span>
-<span class="nc" id="L96">        }</span>
+        }
 
 <span class="nc" id="L98">        Instant now = clock.instant();</span>
 <span class="nc bnc" id="L99" title="All 2 branches missed.">        if (order == null</span>
@@ -101,12 +101,12 @@ public class ReviewService {
 <span class="nc bnc" id="L101" title="All 2 branches missed.">                || !order.customerId().equals(userId)</span>
 <span class="nc bnc" id="L102" title="All 2 branches missed.">                || !&quot;COMPLETED&quot;.equals(order.status())) {</span>
 <span class="nc" id="L103">            throw new ApiException(ErrorCode.REVIEW_NOT_ALLOWED,</span>
-                    &quot;Chỉ có thể đánh giá đơn hàng đã hoàn tất của chính bạn&quot;);
+<span class="nc" id="L104">                    &quot;Chỉ có thể đánh giá đơn hàng đã hoàn tất của chính bạn&quot;);</span>
         }
 <span class="nc bnc" id="L106" title="All 2 branches missed.">        Instant completedAt = order.completedAt() != null ? order.completedAt().toInstant() : null;</span>
 <span class="nc bnc" id="L107" title="All 4 branches missed.">        if (completedAt == null || completedAt.isBefore(now.minus(REVIEW_WINDOW_DAYS, ChronoUnit.DAYS))) {</span>
 <span class="nc" id="L108">            throw new ApiException(ErrorCode.REVIEW_NOT_ALLOWED,</span>
-                    &quot;Chỉ có thể đánh giá trong vòng 14 ngày kể từ khi đơn hoàn tất&quot;);
+<span class="nc" id="L109">                    &quot;Chỉ có thể đánh giá trong vòng 14 ngày kể từ khi đơn hoàn tất&quot;);</span>
         }
 
 <span class="nc bnc" id="L112" title="All 2 branches missed.">        List&lt;MultipartFile&gt; nonEmptyPhotos = photos == null ? List.of() : photos.stream()</span>
@@ -124,11 +124,11 @@ public class ReviewService {
 <span class="nc" id="L124">                bytes = file.getBytes();</span>
 <span class="nc" id="L125">            } catch (IOException e) {</span>
 <span class="nc" id="L126">                throw ApiException.validation(&quot;Không thể đọc tệp ảnh tải lên&quot;);</span>
-<span class="nc" id="L127">            }</span>
+            }
 <span class="nc" id="L128">            ReviewPhotoValidator.ValidatedImage validated = photoValidator.validateBytes(bytes);</span>
 <span class="nc" id="L129">            String filename = UUID.randomUUID() + &quot;.&quot; + validated.extension();</span>
 <span class="nc" id="L130">            preparedPhotos.add(new PreparedPhoto(filename, bytes));</span>
-<span class="nc" id="L131">        }</span>
+        }
 
         // Write validated photo files to disk
 <span class="nc" id="L134">        List&lt;Path&gt; writtenFiles = new ArrayList&lt;&gt;();</span>
@@ -140,13 +140,13 @@ public class ReviewService {
 <span class="nc" id="L140">                Path target = photoValidator.resolveSafePath(photoDir, p.filename());</span>
 <span class="nc" id="L141">                Files.write(target, p.bytes());</span>
 <span class="nc" id="L142">                writtenFiles.add(target);</span>
-<span class="nc" id="L143">            }</span>
+            }
 <span class="nc" id="L144">        } catch (IOException e) {</span>
 <span class="nc bnc" id="L145" title="All 2 branches missed.">            for (Path p : writtenFiles) {</span>
 <span class="nc" id="L146">                try { Files.deleteIfExists(p); } catch (IOException ignored) {}</span>
-<span class="nc" id="L147">            }</span>
+            }
 <span class="nc" id="L148">            throw new ApiException(ErrorCode.INTERNAL_ERROR, &quot;Không thể lưu ảnh đánh giá&quot;);</span>
-<span class="nc" id="L149">        }</span>
+        }
 
 <span class="nc" id="L151">        Long resolvedProductId = productId;</span>
 <span class="nc bnc" id="L152" title="All 6 branches missed.">        if (resolvedProductId == null &amp;&amp; order.items() != null &amp;&amp; !order.items().isEmpty()) {</span>
@@ -293,7 +293,7 @@ public class ReviewService {
 <span class="nc" id="L293">                ReviewCaseStatus.valueOf(normalized);</span>
 <span class="nc" id="L294">            } catch (IllegalArgumentException e) {</span>
 <span class="nc" id="L295">                throw ApiException.validation(&quot;Trạng thái xử lý không hợp lệ: &quot; + req.status());</span>
-<span class="nc" id="L296">            }</span>
+            }
 <span class="nc" id="L297">            c.setStatus(normalized);</span>
         }
 <span class="nc bnc" id="L299" title="All 2 branches missed.">        if (req.assigneeName() != null) {</span>
@@ -330,7 +330,7 @@ public class ReviewService {
 <span class="nc bnc" id="L330" title="All 2 branches missed.">        for (ReviewPhotoEntity pe : photoRepo.findByReviewIdInOrderByReviewIdAscSortOrderAscIdAsc(ids)) {</span>
 <span class="nc" id="L331">            photosByReview.computeIfAbsent(pe.getReviewId(), k -&gt; new ArrayList&lt;&gt;())</span>
 <span class="nc" id="L332">                    .add(&quot;/api/reviews/photos/&quot; + pe.getFilename());</span>
-<span class="nc" id="L333">        }</span>
+        }
 <span class="nc" id="L334">        List&lt;ReviewDto&gt; dtos = content.stream()</span>
 <span class="nc" id="L335">                .map(r -&gt; toDto(r, photosByReview.getOrDefault(r.getId(), List.of())))</span>
 <span class="nc" id="L336">                .toList();</span>
@@ -351,7 +351,7 @@ public class ReviewService {
 <span class="nc" id="L351">                r.getUserName(),</span>
 <span class="nc" id="L352">                r.getRating(),</span>
 <span class="nc" id="L353">                r.getComment(),</span>
-                photoUrls,
+<span class="nc" id="L354">                photoUrls,</span>
 <span class="nc" id="L355">                r.getOwnerReply(),</span>
 <span class="nc" id="L356">                TimeUtil.toVn(r.getRepliedAt()),</span>
 <span class="nc" id="L357">                r.isHidden(),</span>
@@ -374,6 +374,6 @@ public class ReviewService {
         );
     }
 
-<span class="nc" id="L377">    private record PreparedPhoto(String filename, byte[] bytes) {}</span>
+    private record PreparedPhoto(String filename, byte[] bytes) {}
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

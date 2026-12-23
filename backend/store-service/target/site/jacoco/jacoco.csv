@@ -1,10 +1,10 @@
 GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
 store-service,com.example.cafe.store.client,OrderServiceGateway.CachedSummary,0,9,0,0,0,1,0,1,0,1
 store-service,com.example.cafe.store.client,FeignConfig,9,0,0,0,3,0,3,0,3,0
-store-service,com.example.cafe.store.client,OrderServiceGateway,56,205,11,13,13,45,11,9,1,7
-store-service,com.example.cafe.store.entity,DiningTable,41,118,2,0,12,38,10,26,9,26
-store-service,com.example.cafe.store.entity,Reservation,3,100,0,0,1,30,1,26,1,26
-store-service,com.example.cafe.store.entity,Branch,23,83,0,0,7,25,7,19,7,19
+store-service,com.example.cafe.store.client,OrderServiceGateway,56,205,11,13,12,44,11,9,1,7
+store-service,com.example.cafe.store.entity,DiningTable,41,118,2,0,12,35,10,26,9,26
+store-service,com.example.cafe.store.entity,Reservation,3,100,0,0,1,29,1,26,1,26
+store-service,com.example.cafe.store.entity,Branch,23,83,0,0,7,24,7,19,7,19
 store-service,com.example.cafe.store.dto,StoreDtos.TableLanding,9,0,0,0,1,0,1,0,1,0
 store-service,com.example.cafe.store.dto,StoreDtos.DeliveryTier,0,9,0,0,0,1,0,1,0,1
 store-service,com.example.cafe.store.dto,StoreDtos.ShippingPolicy,0,21,0,0,0,1,0,1,0,1
@@ -41,18 +41,18 @@ store-service,com.example.cafe.store.dto,StoreDtos.TableOrderSummary,0,18,0,0,0,
 store-service,com.example.cafe.store.dto,StoreDtos.MergeTableRequest,6,0,0,0,1,0,1,0,1,0
 store-service,com.example.cafe.store.dto,StoreDtos.MoveTableRequest,0,6,0,0,0,1,0,1,0,1
 store-service,com.example.cafe.store.service,BranchConfigCache,122,0,4,0,34,0,11,0,9,0
-store-service,com.example.cafe.store.service,ReservationService,650,539,90,32,146,129,70,26,18,17
-store-service,com.example.cafe.store.service,DiningTableService,1268,713,122,58,240,153,97,33,22,18
-store-service,com.example.cafe.store.service,BranchService,237,711,28,54,38,131,33,33,8,17
-store-service,com.example.cafe.store.service,DiningTableService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
-store-service,com.example.cafe.store.service,BranchConfigCache.new TypeReference() {...},3,0,0,0,1,0,1,0,1,0
+store-service,com.example.cafe.store.service,ReservationService,650,539,90,32,143,127,70,26,18,17
+store-service,com.example.cafe.store.service,DiningTableService,1269,714,122,58,231,148,97,33,22,18
+store-service,com.example.cafe.store.service,BranchService,237,711,28,54,39,131,33,33,8,17
+store-service,com.example.cafe.store.service,DiningTableService.new TypeReference() {...},0,6,0,0,0,1,0,1,0,1
+store-service,com.example.cafe.store.service,BranchConfigCache.new TypeReference() {...},6,0,0,0,1,0,1,0,1,0
 store-service,com.example.cafe.store.config,StoreExceptionHandler,4,0,0,0,2,0,1,0,1,0
 store-service,com.example.cafe.store.config,AppConfig,18,0,0,0,4,0,4,0,4,0
 store-service,com.example.cafe.store.config,WebConfig,24,0,0,0,5,0,3,0,3,0
 store-service,com.example.cafe.store.config,EurekaMetadataConfig,54,0,10,0,18,0,8,0,3,0
-store-service,com.example.cafe.store.config,CacheConfig,56,0,0,0,18,0,3,0,3,0
+store-service,com.example.cafe.store.config,CacheConfig,56,0,0,0,20,0,3,0,3,0
 store-service,com.example.cafe.store.event,StoreEventPublisher.OutboundKafkaEvent,12,0,0,0,1,0,1,0,1,0
-store-service,com.example.cafe.store.event,StoreEventPublisher,170,4,12,0,31,1,12,1,6,1
+store-service,com.example.cafe.store.event,StoreEventPublisher,170,4,12,0,32,2,12,1,6,1
 store-service,com.example.cafe.store.controller,InternalStoreController,60,0,0,0,14,0,10,0,10,0
 store-service,com.example.cafe.store.controller,BranchController,39,29,3,3,7,8,7,3,5,2
 store-service,com.example.cafe.store.controller,DiningTableController,95,0,0,0,19,0,16,0,16,0

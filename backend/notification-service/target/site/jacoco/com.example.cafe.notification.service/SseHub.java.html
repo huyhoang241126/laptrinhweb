@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SseHub.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.service</a> &gt; <span class="el_source">SseHub.java</span></div><h1>SseHub.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.notification.service;</span>
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SseHub.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.service</a> &gt; <span class="el_source">SseHub.java</span></div><h1>SseHub.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.service;
 
 import com.cafe.common.web.AuthContext;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 public class SseHub {
 <span class="fc" id="L30">    private static final Logger log = LoggerFactory.getLogger(SseHub.class);</span>
 
-<span class="fc" id="L32">    public static final String FANOUT_CHANNEL = &quot;rt:fanout&quot;;</span>
+    public static final String FANOUT_CHANNEL = &quot;rt:fanout&quot;;
 
 <span class="fc" id="L34">    public enum TargetType {</span>
 <span class="fc" id="L35">        ORDER_NEW,</span>
@@ -43,7 +43,7 @@ public class SseHub {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record FanoutMessage(
+<span class="fc" id="L46">    public record FanoutMessage(</span>
             String eventName,
             String dataJson,
             TargetType targetType,
@@ -53,7 +53,7 @@ public class SseHub {
             Long tableId
     ) {}
 
-    public record Client(SseEmitter emitter, AuthContext user, AtomicLong eventIdSeq) {
+<span class="fc" id="L56">    public record Client(SseEmitter emitter, AuthContext user, AtomicLong eventIdSeq) {</span>
         public long nextEventId() {
 <span class="fc" id="L58">            return eventIdSeq.incrementAndGet();</span>
         }
@@ -64,8 +64,8 @@ public class SseHub {
     private final StringRedisTemplate redisTemplate;
 
     @Autowired
-<span class="fc" id="L67">    public SseHub(ObjectMapper objectMapper,</span>
-                  @Autowired(required = false) StringRedisTemplate redisTemplate) {
+    public SseHub(ObjectMapper objectMapper,
+<span class="fc" id="L68">                  @Autowired(required = false) StringRedisTemplate redisTemplate) {</span>
 <span class="fc" id="L69">        this.objectMapper = objectMapper;</span>
 <span class="fc" id="L70">        this.redisTemplate = redisTemplate;</span>
 <span class="fc" id="L71">    }</span>
@@ -86,9 +86,9 @@ public class SseHub {
 
         try {
 <span class="fc" id="L88">            emitter.send(SseEmitter.event().comment(&quot;connected&quot;));</span>
-<span class="pc" id="L89">        } catch (IOException e) {</span>
+<span class="nc" id="L89">        } catch (IOException e) {</span>
 <span class="nc" id="L90">            clients.remove(client);</span>
-        }
+<span class="fc" id="L91">        }</span>
 <span class="fc" id="L92">        return emitter;</span>
     }
 
@@ -132,10 +132,10 @@ public class SseHub {
         String dataJson;
         try {
 <span class="fc" id="L134">            dataJson = objectMapper.writeValueAsString(data);</span>
-<span class="pc" id="L135">        } catch (Exception e) {</span>
+<span class="nc" id="L135">        } catch (Exception e) {</span>
 <span class="nc" id="L136">            log.error(&quot;Failed to serialize SSE event {}&quot;, eventName, e);</span>
 <span class="nc" id="L137">            return;</span>
-        }
+<span class="fc" id="L138">        }</span>
 <span class="fc" id="L139">        FanoutMessage msg = new FanoutMessage(eventName, dataJson, targetType, userId, customerId, sessionId, tableId);</span>
 
 <span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (redisTemplate != null) {</span>
@@ -146,10 +146,10 @@ public class SseHub {
 <span class="fc" id="L146">                    return;</span>
                 }
 <span class="nc" id="L148">                log.debug(&quot;Redis channel {} has no active subscribers, falling back to local delivery&quot;, FANOUT_CHANNEL);</span>
-<span class="pc" id="L149">            } catch (Exception e) {</span>
+<span class="fc" id="L149">            } catch (Exception e) {</span>
 <span class="fc" id="L150">                log.warn(&quot;Redis pub/sub publish to {} failed, falling back to local delivery: {}&quot;,</span>
 <span class="fc" id="L151">                        FANOUT_CHANNEL, e.getMessage());</span>
-            }
+<span class="nc" id="L152">            }</span>
         }
 <span class="fc" id="L154">        deliverLocal(msg);</span>
 <span class="fc" id="L155">    }</span>
@@ -163,9 +163,9 @@ public class SseHub {
 <span class="pc bpc" id="L163" title="3 of 6 branches missed.">            if (msg != null &amp;&amp; msg.eventName() != null &amp;&amp; msg.dataJson() != null) {</span>
 <span class="fc" id="L164">                deliverLocal(msg);</span>
             }
-<span class="pc" id="L166">        } catch (Exception e) {</span>
+<span class="nc" id="L166">        } catch (Exception e) {</span>
 <span class="nc" id="L167">            log.warn(&quot;Failed to parse fanout message from {}: {}&quot;, FANOUT_CHANNEL, e.getMessage());</span>
-        }
+<span class="fc" id="L168">        }</span>
 <span class="fc" id="L169">    }</span>
 
     public void deliverLocal(FanoutMessage msg) {
@@ -180,7 +180,7 @@ public class SseHub {
 <span class="nc" id="L180">        } catch (Exception e) {</span>
 <span class="nc" id="L181">            log.error(&quot;Failed to serialize SSE event {}&quot;, eventName, e);</span>
 <span class="nc" id="L182">            return;</span>
-        }
+<span class="nc" id="L183">        }</span>
 <span class="nc" id="L184">        sendToMatchingRaw(eventName, json, filter);</span>
 <span class="nc" id="L185">    }</span>
 
@@ -193,11 +193,11 @@ public class SseHub {
 <span class="fc" id="L193">                        .id(id)</span>
 <span class="fc" id="L194">                        .name(eventName)</span>
 <span class="fc" id="L195">                        .data(json));</span>
-<span class="pc" id="L196">            } catch (Exception e) {</span>
+<span class="nc" id="L196">            } catch (Exception e) {</span>
 <span class="nc" id="L197">                clients.remove(client);</span>
 <span class="nc" id="L198">                try { client.emitter().complete(); } catch (Exception ignored) {}</span>
-            }
-        }
+<span class="fc" id="L199">            }</span>
+<span class="fc" id="L200">        }</span>
 <span class="fc" id="L201">    }</span>
 
     public Set&lt;Long&gt; connectedUserIdsWithPerm(String perm) {
@@ -220,8 +220,8 @@ public class SseHub {
 <span class="nc" id="L220">            } catch (Exception e) {</span>
 <span class="nc" id="L221">                clients.remove(client);</span>
 <span class="nc" id="L222">                try { client.emitter().complete(); } catch (Exception ignored) {}</span>
-            }
-        }
+<span class="nc" id="L223">            }</span>
+<span class="nc" id="L224">        }</span>
 <span class="nc" id="L225">    }</span>
 
     // ==================== H7 ROUTING PREDICATES ====================
@@ -254,8 +254,8 @@ public class SseHub {
 
     public static Predicate&lt;AuthContext&gt; forTableStatus(Long tableId, String sessionId) {
 <span class="fc bfc" id="L256" title="All 2 branches covered.">        return u -&gt; u.hasPerm(&quot;TABLE_VIEW&quot;)</span>
-<span class="pc bpc" id="L257" title="2 of 6 branches missed.">                || (u.isGuest() &amp;&amp; ((tableId != null &amp;&amp; tableId.equals(u.tableId()))</span>
-<span class="pc bnc" id="L258" title="All 4 branches missed.">                || (sessionId != null &amp;&amp; sessionId.equals(u.sessionId()))));</span>
+<span class="pc bpc" id="L257" title="4 of 8 branches missed.">                || (u.isGuest() &amp;&amp; ((tableId != null &amp;&amp; tableId.equals(u.tableId()))</span>
+<span class="pc bnc" id="L258" title="All 2 branches missed.">                || (sessionId != null &amp;&amp; sessionId.equals(u.sessionId()))));</span>
     }
 
     public static Predicate&lt;AuthContext&gt; forAll() {

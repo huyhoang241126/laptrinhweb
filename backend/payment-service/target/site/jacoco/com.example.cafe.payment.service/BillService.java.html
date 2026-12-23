@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BillService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">BillService.java</span></div><h1>BillService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BillService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">BillService.java</span></div><h1>BillService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -32,11 +32,11 @@ public class BillService {
     private final int appTier;
 
     @Autowired
-    public BillService(BillRepository billRepo,
+<span class="fc" id="L35">    public BillService(BillRepository billRepo,</span>
                        BillItemRepository billItemRepo,
                        OrderClient orderClient,
                        Clock clock,
-<span class="fc" id="L39">                       @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+                       @Value(&quot;${app.tier:1}&quot;) int appTier) {
 <span class="fc" id="L40">        this.billRepo = billRepo;</span>
 <span class="fc" id="L41">        this.billItemRepo = billItemRepo;</span>
 <span class="fc" id="L42">        this.orderClient = orderClient;</span>
@@ -87,7 +87,7 @@ public class BillService {
 <span class="fc" id="L87">        Map&lt;Long, OrderClient.OrderItem&gt; itemById = new LinkedHashMap&lt;&gt;();</span>
 <span class="fc bfc" id="L88" title="All 2 branches covered.">        for (OrderClient.OrderItem item : orderItems) {</span>
 <span class="fc" id="L89">            itemById.put(item.id(), item);</span>
-<span class="fc" id="L90">        }</span>
+        }
 
 <span class="fc" id="L92">        Set&lt;Long&gt; seenItemIds = new HashSet&lt;&gt;();</span>
 <span class="fc" id="L93">        List&lt;Long&gt; groupSubtotals = new ArrayList&lt;&gt;(req.groups().size());</span>
@@ -108,16 +108,16 @@ public class BillService {
 <span class="nc" id="L108">                    throw ApiException.validation(&quot;Mỗi món chỉ được thuộc đúng một nhóm bill (trùng món #&quot; + itemId + &quot;)&quot;);</span>
                 }
 <span class="fc" id="L110">                groupSubtotal += itemById.get(itemId).lineTotal();</span>
-<span class="fc" id="L111">            }</span>
+            }
 <span class="fc" id="L112">            groupSubtotals.add(groupSubtotal);</span>
-<span class="fc" id="L113">        }</span>
+        }
 
 <span class="fc bfc" id="L115" title="All 2 branches covered.">        if (seenItemIds.size() != itemById.size()) {</span>
 <span class="fc" id="L116">            throw ApiException.validation(&quot;Tất cả các món trong đơn phải được phân vào đúng một nhóm bill&quot;);</span>
         }
 
 <span class="fc" id="L119">        List&lt;Long&gt; amounts = BillSplitter.split(</span>
-                groupSubtotals,
+<span class="fc" id="L120">                groupSubtotals,</span>
 <span class="fc" id="L121">                order.voucherDiscount(),</span>
 <span class="fc" id="L122">                order.pointsDiscount(),</span>
 <span class="fc" id="L123">                order.deliveryFee(),</span>
@@ -144,13 +144,13 @@ public class BillService {
 <span class="fc" id="L144">                bi.setOrderItemId(orderItemId);</span>
 <span class="fc" id="L145">                billItemRepo.save(bi);</span>
 <span class="fc" id="L146">                savedItemIds.add(orderItemId);</span>
-<span class="fc" id="L147">            }</span>
+            }
 
 <span class="fc" id="L149">            result.add(new BillDto(</span>
 <span class="fc" id="L150">                    bill.getId(),</span>
 <span class="fc" id="L151">                    bill.getOrderId(),</span>
 <span class="fc" id="L152">                    bill.getLabel(),</span>
-                    savedItemIds,
+<span class="fc" id="L153">                    savedItemIds,</span>
 <span class="fc" id="L154">                    bill.getAmount(),</span>
 <span class="fc" id="L155">                    bill.isPaid()</span>
             ));
@@ -168,7 +168,7 @@ public class BillService {
 <span class="nc" id="L168">        Map&lt;Long, List&lt;Long&gt;&gt; itemIdsByBill = new HashMap&lt;&gt;();</span>
 <span class="nc bnc" id="L169" title="All 2 branches missed.">        for (BillItemEntity item : items) {</span>
 <span class="nc" id="L170">            itemIdsByBill.computeIfAbsent(item.getBillId(), k -&gt; new ArrayList&lt;&gt;()).add(item.getOrderItemId());</span>
-<span class="nc" id="L171">        }</span>
+        }
 <span class="nc" id="L172">        return bills.stream()</span>
 <span class="nc" id="L173">                .map(b -&gt; new BillDto(</span>
 <span class="nc" id="L174">                        b.getId(),</span>
@@ -177,7 +177,7 @@ public class BillService {
 <span class="nc" id="L177">                        itemIdsByBill.getOrDefault(b.getId(), List.of()),</span>
 <span class="nc" id="L178">                        b.getAmount(),</span>
 <span class="nc" id="L179">                        b.isPaid()</span>
-                ))
+<span class="nc" id="L180">                ))</span>
 <span class="nc" id="L181">                .toList();</span>
     }
 

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">PaymentService.java</span></div><h1>PaymentService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">PaymentService.java</span></div><h1>PaymentService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -69,7 +69,7 @@ public class PaymentService {
                           Clock clock,
                           String mockSecret) {
 <span class="fc" id="L71">        this(paymentRepo, ewalletSessionRepo, null, invoiceGen, outboxRelay, branchConfigCache,</span>
-                orderClient, userClient, null, objectMapper, clock, mockSecret, 1);
+<span class="fc" id="L72">                orderClient, userClient, null, objectMapper, clock, mockSecret, 1);</span>
 <span class="fc" id="L73">    }</span>
 
     public PaymentService(PaymentRepository paymentRepo,
@@ -85,11 +85,11 @@ public class PaymentService {
                           String mockSecret,
                           int appTier) {
 <span class="fc" id="L87">        this(paymentRepo, ewalletSessionRepo, null, invoiceGen, outboxRelay, branchConfigCache,</span>
-                orderClient, userClient, cashShiftService, objectMapper, clock, mockSecret, appTier);
+<span class="fc" id="L88">                orderClient, userClient, cashShiftService, objectMapper, clock, mockSecret, appTier);</span>
 <span class="fc" id="L89">    }</span>
 
     @Autowired
-    public PaymentService(PaymentRepository paymentRepo,
+<span class="fc" id="L92">    public PaymentService(PaymentRepository paymentRepo,</span>
                           EwalletSessionRepository ewalletSessionRepo,
                           BillRepository billRepo,
                           InvoiceNumberGenerator invoiceGen,
@@ -101,7 +101,7 @@ public class PaymentService {
                           ObjectMapper objectMapper,
                           Clock clock,
                           @Value(&quot;${payment.mock.secret:}&quot;) String mockSecret,
-<span class="fc" id="L104">                          @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+                          @Value(&quot;${app.tier:1}&quot;) int appTier) {
 <span class="fc" id="L105">        this.paymentRepo = paymentRepo;</span>
 <span class="fc" id="L106">        this.ewalletSessionRepo = ewalletSessionRepo;</span>
 <span class="fc" id="L107">        this.billRepo = billRepo;</span>
@@ -285,9 +285,9 @@ public class PaymentService {
         EwalletCallbackPayload payload;
         try {
 <span class="fc" id="L287">            payload = objectMapper.readValue(rawBody, EwalletCallbackPayload.class);</span>
-<span class="nc" id="L288">        } catch (Exception e) {</span>
+<span class="pc" id="L288">        } catch (Exception e) {</span>
 <span class="nc" id="L289">            throw ApiException.validation(&quot;Nội dung callback ví điện tử không hợp lệ&quot;);</span>
-<span class="fc" id="L290">        }</span>
+        }
 <span class="pc bpc" id="L291" title="2 of 4 branches missed.">        if (payload == null || payload.paymentId() == null) {</span>
 <span class="nc" id="L292">            throw ApiException.validation(&quot;Thiếu paymentId trong callback ví điện tử&quot;);</span>
         }
@@ -350,16 +350,16 @@ public class PaymentService {
     public void simulateEwalletComplete(Long paymentId, String result) {
 <span class="nc bnc" id="L351" title="All 4 branches missed.">        String normalized = (result == null || result.isBlank()) ? &quot;SUCCEEDED&quot; : result.trim().toUpperCase(Locale.ROOT);</span>
 <span class="nc" id="L352">        EwalletCallbackPayload payload = new EwalletCallbackPayload(</span>
-                paymentId,
-                normalized,
-                &quot;MOCK-EWALLET-&quot; + paymentId
+<span class="nc" id="L353">                paymentId,</span>
+<span class="nc" id="L354">                normalized,</span>
+<span class="nc" id="L355">                &quot;MOCK-EWALLET-&quot; + paymentId</span>
         );
         String rawBody;
         try {
 <span class="nc" id="L359">            rawBody = objectMapper.writeValueAsString(payload);</span>
 <span class="nc" id="L360">        } catch (Exception e) {</span>
 <span class="nc" id="L361">            throw new IllegalStateException(&quot;Cannot serialize mock ewallet callback&quot;, e);</span>
-<span class="nc" id="L362">        }</span>
+        }
 <span class="nc" id="L363">        String signature = EwalletSignatureUtil.sign(rawBody, mockSecret);</span>
 <span class="nc" id="L364">        handleEwalletCallback(rawBody, signature);</span>
 <span class="nc" id="L365">    }</span>
@@ -397,10 +397,10 @@ public class PaymentService {
 <span class="nc" id="L397">                order.code(),</span>
 <span class="nc bnc" id="L398" title="All 2 branches missed.">                TimeUtil.toVn(payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt()),</span>
 <span class="nc" id="L399">                payment.getCashierName(),</span>
-                branchName,
-                branchAddress,
-                branchPhone,
-                lines,
+<span class="nc" id="L400">                branchName,</span>
+<span class="nc" id="L401">                branchAddress,</span>
+<span class="nc" id="L402">                branchPhone,</span>
+<span class="nc" id="L403">                lines,</span>
 <span class="nc" id="L404">                order.subtotal(),</span>
 <span class="nc" id="L405">                order.voucherDiscount(),</span>
 <span class="nc" id="L406">                order.pointsDiscount(),</span>
@@ -409,7 +409,7 @@ public class PaymentService {
 <span class="nc" id="L409">                payment.getMethod(),</span>
 <span class="nc" id="L410">                payment.getTendered(),</span>
 <span class="nc" id="L411">                payment.getChangeAmount(),</span>
-                &quot;Cảm ơn quý khách đã ghé Mộc Coffee!&quot;
+<span class="nc" id="L412">                &quot;Cảm ơn quý khách đã ghé Mộc Coffee!&quot;</span>
         );
     }
 
@@ -426,7 +426,7 @@ public class PaymentService {
                                               long amount, Long tendered, Long change, String reference,
                                               Long cashierId, String actorRole, Long shiftId) {
 <span class="nc" id="L428">        return recordSucceededPayment(order, method, billId, amount, tendered, change, reference,</span>
-                cashierId, actorRole, shiftId, true);
+<span class="nc" id="L429">                cashierId, actorRole, shiftId, true);</span>
     }
 
     private PaymentDto recordSucceededPayment(OrderClient.OrderInfo order, PaymentMethod method, Long billId,
@@ -439,7 +439,7 @@ public class PaymentService {
 <span class="fc" id="L439">                UserClient.UserInfo u = userClient.getUser(cashierId);</span>
 <span class="pc bpc" id="L440" title="1 of 2 branches missed.">                if (u != null) cashierName = u.fullName();</span>
 <span class="nc" id="L441">            } catch (Exception ignored) {</span>
-<span class="fc" id="L442">            }</span>
+            }
         }
 
 <span class="fc" id="L445">        Instant now = clock.instant();</span>
@@ -468,7 +468,7 @@ public class PaymentService {
 <span class="pc bpc" id="L468" title="1 of 2 branches missed.">                cashierId != null ? cashierId : 0L,</span>
 <span class="pc bpc" id="L469" title="1 of 2 branches missed.">                cashierName != null ? cashierName : &quot;SYSTEM&quot;,</span>
 <span class="pc bpc" id="L470" title="1 of 2 branches missed.">                actorRole != null ? actorRole : &quot;SYSTEM&quot;,</span>
-                markOrderPaid);
+<span class="fc" id="L471">                markOrderPaid);</span>
 <span class="fc bfc" id="L472" title="All 2 branches covered.">        if (markOrderPaid) {</span>
 <span class="fc" id="L473">            scheduleOrderPaymentStatusSync(order, entity);</span>
         }
@@ -512,14 +512,14 @@ public class PaymentService {
 
 <span class="fc" id="L513">        String traceId = MDC.get(&quot;traceId&quot;);</span>
 <span class="fc" id="L514">        EventPayloads.AuditEventPayload audit = new EventPayloads.AuditEventPayload(</span>
-                actorId,
-                actorName,
-                actorRole,
-                &quot;PAYMENT_COMPLETED&quot;,
-                &quot;PAYMENT&quot;,
+<span class="fc" id="L515">                actorId,</span>
+<span class="fc" id="L516">                actorName,</span>
+<span class="fc" id="L517">                actorRole,</span>
+<span class="fc" id="L518">                &quot;PAYMENT_COMPLETED&quot;,</span>
+<span class="fc" id="L519">                &quot;PAYMENT&quot;,</span>
 <span class="fc" id="L520">                String.valueOf(payment.getId()),</span>
-                null,
-                after,
+<span class="fc" id="L521">                null,</span>
+<span class="fc" id="L522">                after,</span>
 <span class="fc" id="L523">                payment.getReference(),</span>
 <span class="pc bpc" id="L524" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
 <span class="fc" id="L525">                TimeUtil.nowVn(clock)</span>
@@ -529,7 +529,7 @@ public class PaymentService {
 
     private void scheduleOrderPaymentStatusSync(OrderClient.OrderInfo order, PaymentEntity payment) {
 <span class="fc" id="L531">        OrderClient.UpdatePaymentStatusRequest req = new OrderClient.UpdatePaymentStatusRequest(</span>
-                &quot;PAID&quot;,
+<span class="fc" id="L532">                &quot;PAID&quot;,</span>
 <span class="fc bfc" id="L533" title="All 2 branches covered.">                payment.getBillId() != null ? order.total() : payment.getAmount(),</span>
 <span class="fc" id="L534">                order.refundedTotal(),</span>
 <span class="fc" id="L535">                payment.getMethod().name(),</span>
@@ -543,7 +543,7 @@ public class PaymentService {
 <span class="fc" id="L543">                log.warn(&quot;Failed to sync payment-status to order-service for order {} (version={}); &quot;</span>
                         + &quot;will be reconciled via Kafka PAYMENT_COMPLETED: {}&quot;,
 <span class="fc" id="L545">                        order.id(), payment.getPaymentVersion(), e.getMessage());</span>
-<span class="fc" id="L546">            }</span>
+            }
 <span class="fc" id="L547">        };</span>
 
 <span class="pc bpc" id="L549" title="1 of 2 branches missed.">        if (TransactionSynchronizationManager.isActualTransactionActive()) {</span>
@@ -553,7 +553,7 @@ public class PaymentService {
 <span class="nc" id="L553">                    syncTask.run();</span>
 <span class="nc" id="L554">                }</span>
             });
-        } else {
+<span class="nc" id="L556">        } else {</span>
 <span class="fc" id="L557">            syncTask.run();</span>
         }
 <span class="fc" id="L559">    }</span>

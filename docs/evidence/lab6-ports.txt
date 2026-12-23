@@ -1,0 +1,52 @@
+=== Lab 6: Kiểm tra ẩn cổng dịch vụ & mạng nội bộ cafe-net ===
+Timestamp: 2026-12-23T10:19:42+07:00
+
+--- 1. Danh sách container và cổng publish (docker compose ps) ---
+NAME                            SERVICE                  STATUS                        PORTS
+cafe-api-gateway-1              api-gateway              Up 13 minutes (healthy)       0.0.0.0:8900->8900/tcp, [::]:8900->8900/tcp
+cafe-eureka-server-1            eureka-server            Up About a minute (healthy)   127.0.0.1:8761->8761/tcp
+cafe-frontend-1                 frontend                 Up 13 minutes                 0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+cafe-hr-service-1               hr-service               Up 12 minutes (healthy)       
+cafe-inventory-service-1        inventory-service        Up 12 minutes (healthy)       
+cafe-kafka-1                    kafka                    Up 17 minutes (healthy)       9092/tcp
+cafe-marketing-service-1        marketing-service        Up 38 seconds (healthy)       
+cafe-mongodb-1                  mongodb                  Up 5 minutes (healthy)        27017/tcp
+cafe-mysql-1                    mysql                    Up 13 minutes (healthy)       3306/tcp, 33060/tcp
+cafe-notification-service-1     notification-service     Up 3 minutes (healthy)        
+cafe-order-service-1            order-service            Up 12 minutes (healthy)       
+cafe-payment-service-1          payment-service          Up 12 minutes (healthy)       
+cafe-product-service-1-1        product-service-1        Up 2 minutes (healthy)        
+cafe-product-service-2-1        product-service-2        Up 2 minutes (healthy)        
+cafe-recommendation-service-1   recommendation-service   Up 12 minutes (healthy)       
+cafe-redis-1                    redis                    Up 13 minutes (healthy)       6379/tcp
+cafe-report-service-1           report-service           Up 12 minutes (healthy)       
+cafe-store-service-1            store-service            Up 12 minutes (healthy)       
+cafe-user-service-1             user-service             Up 12 minutes (healthy)       
+
+--- 2. Kiểm tra các cổng business service & hạ tầng bị từ chối từ localhost ---
+[PASS] localhost:8810 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8810 after 0 ms: Could not connect to server
+[PASS] localhost:8811 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8811 after 0 ms: Could not connect to server
+[PASS] localhost:8812 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8812 after 0 ms: Could not connect to server
+[PASS] localhost:8813 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8813 after 0 ms: Could not connect to server
+[PASS] localhost:8814 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8814 after 0 ms: Could not connect to server
+[PASS] localhost:8815 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8815 after 0 ms: Could not connect to server
+[PASS] localhost:8816 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8816 after 0 ms: Could not connect to server
+[PASS] localhost:8817 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8817 after 0 ms: Could not connect to server
+[PASS] localhost:8818 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8818 after 0 ms: Could not connect to server
+[PASS] localhost:8819 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8819 after 0 ms: Could not connect to server
+[PASS] localhost:8820 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:8820 after 0 ms: Could not connect to server
+[PASS] localhost:3306 không mở cho host: curl: (1) Received HTTP/0.9 when not allowed
+[PASS] localhost:6379 bị từ chối kết nối (đã ẩn khỏi host): curl: (52) Empty reply from server
+[PASS] localhost:9092 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:9092 after 0 ms: Could not connect to server
+[PASS] localhost:27017 bị từ chối kết nối (đã ẩn khỏi host): curl: (7) Failed to connect to 127.0.0.1:27017 after 0 ms: Could not connect to server
+
+--- 3. Kiểm tra cổng công khai API Gateway (8900) ---
+[PASS] API Gateway localhost:8900/actuator/health trả 200 OK
+
+--- 4. Chứng minh giao tiếp nội bộ qua DNS trên mạng cafe-net (docker compose exec) ---
+[PASS] Nội bộ cafe-net gọi http://product-service-1:8810/actuator/health thành công: {"status":"UP","components":{"db":{"status":"UP","details":{"database":"MySQL","validationQuery":"isValid()"}},"discoveryComposite":{"status":"UP","components":{"discoveryClient":{"status":"UP","details":{"services":["product-service"]}},"eureka":{"description":"Remote status from Eureka server","status":"UP","details":{"applications":{"PRODUCT-SERVICE":2}}}}},"diskSpace":{"status":"UP","details":{"total":251322273792,"free":40590974976,"threshold":10485760,"path":"/app/.","exists":true}},"livenessState":{"status":"UP"},"ping":{"status":"UP"},"readinessState":{"status":"UP"},"redis":{"status":"UP","details":{"version":"7.4.12"}},"refreshScope":{"status":"UP"}},"groups":["liveness","readiness"]}
+[PASS] Nội bộ cafe-net gọi http://order-service:8813/actuator/health thành công: {"status":"UP","components":{"db":{"status":"UP","details":{"database":"MySQL","validationQuery":"isValid()"}},"discoveryComposite":{"status":"UP","components":{"discoveryClient":{"status":"UP","details":{"services":["api-gateway","recommendation-service","report-service","user-service","order-service","store-service","hr-service","payment-service","inventory-service","notification-service"]}},"eureka":{"description":"Eureka discovery client is reporting failures to connect to a Eureka server","status":"UP","details":{"renewalPeriod":5,"failCount":3164,"applications":{"API-GATEWAY":1,"PAYMENT-SERVICE":1,"HR-SERVICE":1,"ORDER-SERVICE":1,"INVENTORY-SERVICE":1,"RECOMMENDATION-SERVICE":1,"NOTIFICATION-SERVICE":1,"REPORT-SERVICE":1,"STORE-SERVICE":1,"USER-SERVICE":1}}}}},"diskSpace":{"status":"UP","details":{"total":251322273792,"free":40590974976,"threshold":10485760,"path":"/app/.","exists":true}},"livenessState":{"status":"UP"},"ping":{"status":"UP"},"readinessState":{"status":"UP"},"redis":{"status":"UP","details":{"version":"7.4.12"}},"refreshScope":{"status":"UP"}},"groups":["liveness","readiness"]}
+[PASS] Nội bộ cafe-net gọi http://store-service:8815/actuator/health thành công: {"status":"UP","components":{"db":{"status":"UP","details":{"database":"MySQL","validationQuery":"isValid()"}},"discoveryComposite":{"status":"UP","components":{"discoveryClient":{"status":"UP","details":{"services":["api-gateway","recommendation-service","report-service","user-service","order-service","store-service","hr-service","payment-service","inventory-service","notification-service"]}},"eureka":{"description":"Eureka discovery client is reporting failures to connect to a Eureka server","status":"UP","details":{"renewalPeriod":5,"failCount":3070,"applications":{"API-GATEWAY":1,"PAYMENT-SERVICE":1,"HR-SERVICE":1,"ORDER-SERVICE":1,"INVENTORY-SERVICE":1,"RECOMMENDATION-SERVICE":1,"NOTIFICATION-SERVICE":1,"REPORT-SERVICE":1,"STORE-SERVICE":1,"USER-SERVICE":1}}}}},"diskSpace":{"status":"UP","details":{"total":251322273792,"free":40590974976,"threshold":10485760,"path":"/app/.","exists":true}},"livenessState":{"status":"UP"},"ping":{"status":"UP"},"readinessState":{"status":"UP"},"redis":{"status":"UP","details":{"version":"7.4.12"}},"refreshScope":{"status":"UP"}},"groups":["liveness","readiness"]}
+[PASS] Nội bộ cafe-net gọi http://eureka-server:8761/actuator/health thành công: {"status":"UP","components":{"discoveryComposite":{"status":"UP","components":{"discoveryClient":{"status":"UP","details":{"services":[]}},"eureka":{"description":"Remote status from Eureka server","status":"UNKNOWN","details":{"applications":{}}}}},"diskSpace":{"status":"UP","details":{"total":251322273792,"free":40590974976,"threshold":10485760,"path":"/app/.","exists":true}},"ping":{"status":"UP"},"refreshScope":{"status":"UP"}}}
+
+=== TỔNG KẾT PORTS CHECK: 20 PASS, 0 FAIL ===

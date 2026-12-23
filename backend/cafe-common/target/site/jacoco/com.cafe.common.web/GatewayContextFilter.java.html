@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GatewayContextFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.web</a> &gt; <span class="el_source">GatewayContextFilter.java</span></div><h1>GatewayContextFilter.java</h1><pre class="source lang-java linenums">package com.cafe.common.web;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GatewayContextFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.web</a> &gt; <span class="el_source">GatewayContextFilter.java</span></div><h1>GatewayContextFilter.java</h1><pre class="source lang-java linenums">package com.cafe.common.web;
 
 import com.cafe.common.error.ErrorCode;
 import com.cafe.common.error.ErrorResponse;
@@ -67,7 +67,7 @@ public class GatewayContextFilter extends OncePerRequestFilter {
         }
         try {
 <span class="fc" id="L69">            filterChain.doFilter(request, response);</span>
-        } finally {
+<span class="fc" id="L70">        } finally {</span>
 <span class="fc" id="L71">            AuthContextHolder.clear();</span>
 <span class="fc" id="L72">            MDC.remove(&quot;userId&quot;);</span>
         }
@@ -110,13 +110,13 @@ public class GatewayContextFilter extends OncePerRequestFilter {
         }
 <span class="fc" id="L111">        ErrorResponse body = new ErrorResponse(</span>
 <span class="fc" id="L112">                TimeUtil.nowVn(clock),</span>
-                401,
+<span class="fc" id="L113">                401,</span>
 <span class="fc" id="L114">                ErrorCode.UNAUTHORIZED.name(),</span>
-                &quot;Yêu cầu phải đi qua API Gateway hoặc kèm khóa nội bộ hợp lệ&quot;,
+<span class="fc" id="L115">                &quot;Yêu cầu phải đi qua API Gateway hoặc kèm khóa nội bộ hợp lệ&quot;,</span>
 <span class="fc" id="L116">                req.getRequestURI(),</span>
 <span class="pc bpc" id="L117" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
 <span class="fc" id="L118">                List.of(),</span>
-                null
+<span class="fc" id="L119">                null</span>
         );
 <span class="fc" id="L121">        res.setStatus(401);</span>
 <span class="fc" id="L122">        res.setContentType(MediaType.APPLICATION_JSON_VALUE);</span>

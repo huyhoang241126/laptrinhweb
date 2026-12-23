@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StaffSyncService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.service</a> &gt; <span class="el_source">StaffSyncService.java</span></div><h1>StaffSyncService.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StaffSyncService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.service</a> &gt; <span class="el_source">StaffSyncService.java</span></div><h1>StaffSyncService.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.service;
 
 import com.cafe.events.EventEnvelope;
 import com.cafe.events.EventPayloads;
@@ -23,7 +23,7 @@ import java.util.List;
 @Service
 public class StaffSyncService {
 <span class="fc" id="L25">    private static final Logger log = LoggerFactory.getLogger(StaffSyncService.class);</span>
-    public static final String USER_EVENTS_CONSUMER = &quot;hr-service:user.events&quot;;
+<span class="fc" id="L26">    public static final String USER_EVENTS_CONSUMER = &quot;hr-service:user.events&quot;;</span>
 
     private final UserClient userClient;
     private final StaffProfileRepository staffRepo;
@@ -31,11 +31,11 @@ public class StaffSyncService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    public StaffSyncService(UserClient userClient,
+<span class="fc" id="L34">    public StaffSyncService(UserClient userClient,</span>
                             StaffProfileRepository staffRepo,
                             ProcessedEventRepository processedRepo,
                             ObjectMapper objectMapper,
-<span class="fc" id="L38">                            Clock clock) {</span>
+                            Clock clock) {
 <span class="fc" id="L39">        this.userClient = userClient;</span>
 <span class="fc" id="L40">        this.staffRepo = staffRepo;</span>
 <span class="fc" id="L41">        this.processedRepo = processedRepo;</span>
@@ -48,17 +48,17 @@ public class StaffSyncService {
         List&lt;UserClient.UserStaffDto&gt; staffList;
         try {
 <span class="nc" id="L50">            staffList = userClient.listStaff();</span>
-<span class="fc" id="L51">        } catch (Exception e) {</span>
+<span class="pc" id="L51">        } catch (Exception e) {</span>
 <span class="fc" id="L52">            log.warn(&quot;Could not sync staff profiles from user-service on startup: {}&quot;, e.getMessage());</span>
 <span class="fc" id="L53">            return;</span>
-<span class="nc" id="L54">        }</span>
+        }
 <span class="nc bnc" id="L55" title="All 4 branches missed.">        if (staffList == null || staffList.isEmpty()) {</span>
 <span class="nc" id="L56">            return;</span>
         }
 <span class="nc" id="L58">        Instant now = clock.instant();</span>
 <span class="nc bnc" id="L59" title="All 2 branches missed.">        for (UserClient.UserStaffDto dto : staffList) {</span>
 <span class="nc" id="L60">            upsertProfile(dto.id(), dto.fullName(), dto.role(), dto.phone(), dto.hourlyRate(), dto.active(), now);</span>
-<span class="nc" id="L61">        }</span>
+        }
 <span class="nc" id="L62">        log.info(&quot;Synced {} staff profiles from user-service&quot;, staffList.size());</span>
 <span class="nc" id="L63">    }</span>
 

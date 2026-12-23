@@ -28,8 +28,10 @@ spring:
             allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
             allowed-methods: "*"
             allowed-headers: "Authorization, Content-Type, Idempotency-Key, X-Correlation-Id, X-Branch-Id, X-Participant-Token"
-            exposed-headers: "X-Correlation-Id, X-Instance-Id, X-RateLimit-Remaining, Retry-After, Idempotent-Replay"
+            exposed-headers: "X-Correlation-Id, X-Instance-Id, X-RateLimit-Remaining, Retry-After, Idempotent-Replay, X-Gateway, X-Route-Group"
             allow-credentials: true
+      default-filters:
+        - AddResponseHeader=X-Gateway, cafe-api-gateway
       routes:
         # SSE routes (specific before general; no timeout, no circuit breaker)
         - id: order-group-stream
@@ -73,11 +75,27 @@ spring:
                 key-resolver: "#{@userOrIpKeyResolver}"
 
         # Group 3: Public Catalog, Recommendations, Store
-        - id: product-service
+        - id: product-service-read
           uri: lb://product-service
           predicates:
             - Path=/api/categories/**,/api/products/**,/api/option-groups/**,/api/options/**
+            - Method=GET,HEAD,OPTIONS
           filters:
+            - AddResponseHeader=X-Route-Group, catalog
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 40
+                redis-rate-limiter.burstCapacity: 80
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: product-service-write
+          uri: lb://product-service
+          predicates:
+            - Path=/api/categories/**,/api/products/**,/api/option-groups/**,/api/options/**
+            - Method=POST,PUT,PATCH,DELETE
+          filters:
+            - AddResponseHeader=X-Route-Group, catalog
             - name: RequestRateLimiter
               args:
                 redis-rate-limiter.replenishRate: 40
@@ -97,10 +115,24 @@ spring:
                 redis-rate-limiter.requestedTokens: 1
                 key-resolver: "#{@userOrIpKeyResolver}"
 
-        - id: store-service
+        - id: store-service-read
           uri: lb://store-service
           predicates:
             - Path=/api/store/**
+            - Method=GET,HEAD,OPTIONS
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 40
+                redis-rate-limiter.burstCapacity: 80
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: store-service-write
+          uri: lb://store-service
+          predicates:
+            - Path=/api/store/**
+            - Method=POST,PUT,PATCH,DELETE
           filters:
             - name: RequestRateLimiter
               args:

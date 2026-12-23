@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HrDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.dto</a> &gt; <span class="el_source">HrDtos.java</span></div><h1>HrDtos.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.dto;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HrDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.dto</a> &gt; <span class="el_source">HrDtos.java</span></div><h1>HrDtos.java</h1><pre class="source lang-java linenums"><span class="pc" id="L1">package com.example.cafe.hr.dto;</span>
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -12,7 +12,7 @@ public final class HrDtos {
 
     private HrDtos() {}
 
-<span class="fc" id="L15">    public record StaffProfileDto(</span>
+    public record StaffProfileDto(
             long userId,
             String fullName,
             String role,
@@ -21,7 +21,7 @@ public final class HrDtos {
             boolean active
     ) {}
 
-<span class="fc" id="L24">    public record UpdateStaffProfileRequest(</span>
+    public record UpdateStaffProfileRequest(
             @Min(0) Long hourlyRate,
             Boolean active,
             @Size(max = 32) String phone,
@@ -29,7 +29,7 @@ public final class HrDtos {
             @Size(max = 32) String role
     ) {}
 
-<span class="fc" id="L32">    public record ScheduleSlotDto(</span>
+    public record ScheduleSlotDto(
             long id,
             long userId,
             String userName,
@@ -40,7 +40,7 @@ public final class HrDtos {
             String status
     ) {}
 
-<span class="fc" id="L43">    public record CreateScheduleSlotRequest(</span>
+    public record CreateScheduleSlotRequest(
             @NotNull Long userId,
             @NotNull LocalDate date,
             @NotBlank String start,
@@ -48,7 +48,7 @@ public final class HrDtos {
             String position
     ) {}
 
-<span class="nc" id="L51">    public record UpdateScheduleSlotRequest(</span>
+    public record UpdateScheduleSlotRequest(
             Long userId,
             LocalDate date,
             String start,
@@ -57,7 +57,7 @@ public final class HrDtos {
             String status
     ) {}
 
-<span class="fc" id="L60">    public record SwapRequestDto(</span>
+    public record SwapRequestDto(
             long id,
             ScheduleSlotDto slot,
             long fromUserId,
@@ -66,21 +66,21 @@ public final class HrDtos {
             String status
     ) {}
 
-<span class="fc" id="L69">    public record CreateSwapRequest(</span>
+    public record CreateSwapRequest(
             @NotNull Long slotId,
             Long toUserId,
             @NotBlank @Size(max = 500) String reason
     ) {}
 
-<span class="fc" id="L75">    public record RespondSwapRequest(</span>
+    public record RespondSwapRequest(
             @NotNull Boolean accept
     ) {}
 
-<span class="fc" id="L79">    public record DecideSwapRequest(</span>
+    public record DecideSwapRequest(
             @NotNull Boolean approve
     ) {}
 
-<span class="fc" id="L83">    public record AttendanceDto(</span>
+    public record AttendanceDto(
             long id,
             long userId,
             LocalDate date,
@@ -90,7 +90,7 @@ public final class HrDtos {
             boolean late
     ) {}
 
-<span class="fc" id="L93">    public record PayrollLineDto(</span>
+    public record PayrollLineDto(
             long userId,
             String name,
             String month,

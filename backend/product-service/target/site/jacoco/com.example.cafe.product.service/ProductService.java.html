@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.service</a> &gt; <span class="el_source">ProductService.java</span></div><h1>ProductService.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.service</a> &gt; <span class="el_source">ProductService.java</span></div><h1>ProductService.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.product.service;</span>
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -39,21 +39,21 @@ public class ProductService {
     private final MenuEventPublisher eventPublisher;
     private final ImageStorageService imageStorageService;
 
-    public ProductService(ProductRepository productRepository,
+<span class="fc" id="L42">    public ProductService(ProductRepository productRepository,</span>
                           CategoryRepository categoryRepository,
                           OptionGroupRepository optionGroupRepository,
                           ProductOptionGroupRepository pogRepository,
                           MenuEventPublisher eventPublisher,
-<span class="nc" id="L47">                          ImageStorageService imageStorageService) {</span>
-<span class="nc" id="L48">        this.productRepository = productRepository;</span>
-<span class="nc" id="L49">        this.categoryRepository = categoryRepository;</span>
-<span class="nc" id="L50">        this.optionGroupRepository = optionGroupRepository;</span>
-<span class="nc" id="L51">        this.pogRepository = pogRepository;</span>
-<span class="nc" id="L52">        this.eventPublisher = eventPublisher;</span>
-<span class="nc" id="L53">        this.imageStorageService = imageStorageService;</span>
-<span class="nc" id="L54">    }</span>
+                          ImageStorageService imageStorageService) {
+<span class="fc" id="L48">        this.productRepository = productRepository;</span>
+<span class="fc" id="L49">        this.categoryRepository = categoryRepository;</span>
+<span class="fc" id="L50">        this.optionGroupRepository = optionGroupRepository;</span>
+<span class="fc" id="L51">        this.pogRepository = pogRepository;</span>
+<span class="fc" id="L52">        this.eventPublisher = eventPublisher;</span>
+<span class="fc" id="L53">        this.imageStorageService = imageStorageService;</span>
+<span class="fc" id="L54">    }</span>
 
-<span class="fc" id="L56">    public record Availability(boolean available, String unavailableReason) {}</span>
+    public record Availability(boolean available, String unavailableReason) {}
 
     public static Availability computeAvailability(Product p, List&lt;OptionGroup&gt; groups) {
 <span class="pc bpc" id="L59" title="1 of 4 branches missed.">        if (!p.isActive() || !p.isManualAvailable()) {</span>
@@ -70,7 +70,7 @@ public class ProductService {
 <span class="fc" id="L70">                        return new Availability(false, &quot;OUT_OF_STOCK&quot;);</span>
                     }
                 }
-<span class="fc" id="L73">            }</span>
+            }
         }
 <span class="fc" id="L75">        return new Availability(true, null);</span>
     }
@@ -102,7 +102,7 @@ public class ProductService {
 <span class="nc" id="L102">        Map&lt;Long, List&lt;OptionGroup&gt;&gt; groupsByProduct = loadGroupsMap(activeProducts);</span>
 
 <span class="nc" id="L104">        List&lt;ProductSummaryDto&gt; filtered = filterAndSort(</span>
-                activeProducts, groupsByProduct, categoryId, q, minPrice, maxPrice,
+<span class="nc" id="L105">                activeProducts, groupsByProduct, categoryId, q, minPrice, maxPrice,</span>
 <span class="nc" id="L106">                TextNormalizer.parseCsv(tagsCsv), TextNormalizer.parseCsv(flavorsCsv),</span>
 <span class="nc" id="L107">                Boolean.TRUE.equals(availableOnly), sort</span>
         );
@@ -138,7 +138,7 @@ public class ProductService {
 <span class="fc bfc" id="L138" title="All 2 branches covered.">            if (!qNorm.isEmpty()) {</span>
 <span class="pc bpc" id="L139" title="2 of 4 branches missed.">                String nameNorm = p.getNameSearch() != null &amp;&amp; !p.getNameSearch().isBlank()</span>
 <span class="fc" id="L140">                        ? p.getNameSearch()</span>
-<span class="pc" id="L141">                        : TextNormalizer.normalize(p.getName());</span>
+<span class="nc" id="L141">                        : TextNormalizer.normalize(p.getName());</span>
 <span class="fc" id="L142">                String descNorm = TextNormalizer.normalize(p.getShortDescription());</span>
 <span class="pc bpc" id="L143" title="1 of 4 branches missed.">                if (!nameNorm.contains(qNorm) &amp;&amp; !descNorm.contains(qNorm)) continue;</span>
             }
@@ -160,7 +160,7 @@ public class ProductService {
 <span class="pc bpc" id="L160" title="3 of 4 branches missed.">            if (availableOnly &amp;&amp; !avail.available()) continue;</span>
 
 <span class="fc" id="L162">            list.add(toSummaryDto(p, avail));</span>
-<span class="fc" id="L163">        }</span>
+        }
 
 <span class="pc bpc" id="L165" title="4 of 9 branches missed.">        Comparator&lt;ProductSummaryDto&gt; secondary = switch (sort == null ? &quot;&quot; : sort.trim().toLowerCase(Locale.ROOT)) {</span>
 <span class="nc" id="L166">            case &quot;name,asc&quot; -&gt; Comparator.comparing(d -&gt; TextNormalizer.normalize(d.name()));</span>
@@ -218,7 +218,7 @@ public class ProductService {
 <span class="nc" id="L218">                Availability avail = computeAvailability(p, groupsMap.getOrDefault(p.getId(), List.of()));</span>
 <span class="nc" id="L219">                result.add(toSummaryDto(p, avail));</span>
             }
-<span class="nc" id="L221">        }</span>
+        }
 <span class="nc" id="L222">        return result;</span>
     }
 
@@ -247,7 +247,7 @@ public class ProductService {
 <span class="pc bpc" id="L247" title="2 of 4 branches missed.">        String sweetness = req == null || req.sweetness() == null ? &quot;&quot; : req.sweetness().trim().toUpperCase(Locale.ROOT);</span>
 <span class="pc bpc" id="L248" title="2 of 4 branches missed.">        String milk = req == null || req.milk() == null ? &quot;&quot; : req.milk().trim().toUpperCase(Locale.ROOT);</span>
 
-<span class="fc" id="L250">        record Scored(ProductSummaryDto dto, int score, int popularity) {}</span>
+        record Scored(ProductSummaryDto dto, int score, int popularity) {}
 <span class="fc" id="L251">        List&lt;Scored&gt; scored = new ArrayList&lt;&gt;();</span>
 
 <span class="fc bfc" id="L253" title="All 2 branches covered.">        for (Product p : products) {</span>
@@ -283,10 +283,10 @@ public class ProductService {
 <span class="fc" id="L283">            int score = 0;</span>
 <span class="fc bfc" id="L284" title="All 2 branches covered.">            for (String f : reqFlavors) {</span>
 <span class="pc bpc" id="L285" title="1 of 2 branches missed.">                if (pFlavors.contains(f)) score += 3;</span>
-<span class="fc" id="L286">            }</span>
+            }
 <span class="pc bpc" id="L287" title="3 of 6 branches missed.">            if (&quot;LOW&quot;.equals(sweetness) &amp;&amp; (pDietary.contains(&quot;LOW_SUGAR&quot;) || !pFlavors.contains(&quot;SWEET&quot;))) {</span>
 <span class="fc" id="L288">                score += 2;</span>
-<span class="nc bnc" id="L289" title="All 6 branches missed.">            } else if ((&quot;HIGH&quot;.equals(sweetness) || &quot;SWEET&quot;.equals(sweetness)) &amp;&amp; pFlavors.contains(&quot;SWEET&quot;)) {</span>
+<span class="pc bnc" id="L289" title="All 6 branches missed.">            } else if ((&quot;HIGH&quot;.equals(sweetness) || &quot;SWEET&quot;.equals(sweetness)) &amp;&amp; pFlavors.contains(&quot;SWEET&quot;)) {</span>
 <span class="nc" id="L290">                score += 2;</span>
             }
 <span class="pc bpc" id="L292" title="3 of 6 branches missed.">            if ((&quot;YES&quot;.equals(milk) || &quot;MILKY&quot;.equals(milk) || &quot;HIGH&quot;.equals(milk))</span>
@@ -295,7 +295,7 @@ public class ProductService {
             }
 
 <span class="fc" id="L297">            scored.add(new Scored(toSummaryDto(p, avail), score, p.getPopularityScore()));</span>
-<span class="fc" id="L298">        }</span>
+        }
 
 <span class="fc" id="L300">        scored.sort(Comparator.comparingInt(Scored::score).reversed()</span>
 <span class="fc" id="L301">                .thenComparing(Comparator.comparingInt(Scored::popularity).reversed())</span>
@@ -353,13 +353,13 @@ public class ProductService {
 <span class="nc" id="L353">            log.info(&quot;AUDIT PRICE_CHANGE productId={} actorId={} oldPrice={} newPrice={}&quot;,</span>
 <span class="nc bnc" id="L354" title="All 2 branches missed.">                    saved.getId(), actor != null ? actor.userId() : null, oldPrice, saved.getBasePrice());</span>
 <span class="nc" id="L355">            eventPublisher.publishAudit(</span>
-                    actor,
-                    &quot;PRICE_CHANGE&quot;,
-                    &quot;PRODUCT&quot;,
+<span class="nc" id="L356">                    actor,</span>
+<span class="nc" id="L357">                    &quot;PRICE_CHANGE&quot;,</span>
+<span class="nc" id="L358">                    &quot;PRODUCT&quot;,</span>
 <span class="nc" id="L359">                    String.valueOf(saved.getId()),</span>
 <span class="nc" id="L360">                    Map.of(&quot;name&quot;, saved.getName(), &quot;basePrice&quot;, oldPrice),</span>
 <span class="nc" id="L361">                    Map.of(&quot;name&quot;, saved.getName(), &quot;basePrice&quot;, saved.getBasePrice()),</span>
-                    null
+<span class="nc" id="L362">                    null</span>
             );
         }
 <span class="nc" id="L365">        List&lt;OptionGroup&gt; groups = syncOptionGroups(saved.getId(), input.optionGroupIds());</span>
@@ -383,13 +383,13 @@ public class ProductService {
 <span class="nc" id="L383">        Product saved = productRepository.save(p);</span>
 <span class="nc" id="L384">        eventPublisher.publishProductChanged(saved, &quot;DELETED&quot;);</span>
 <span class="nc" id="L385">        eventPublisher.publishAudit(</span>
-                actor,
-                &quot;MENU_DELETE&quot;,
-                &quot;PRODUCT&quot;,
+<span class="nc" id="L386">                actor,</span>
+<span class="nc" id="L387">                &quot;MENU_DELETE&quot;,</span>
+<span class="nc" id="L388">                &quot;PRODUCT&quot;,</span>
 <span class="nc" id="L389">                String.valueOf(saved.getId()),</span>
-                before,
+<span class="nc" id="L390">                before,</span>
 <span class="nc" id="L391">                Map.of(&quot;name&quot;, saved.getName(), &quot;basePrice&quot;, saved.getBasePrice(), &quot;active&quot;, false),</span>
-                null
+<span class="nc" id="L392">                null</span>
         );
 <span class="nc" id="L394">    }</span>
 
@@ -434,15 +434,15 @@ public class ProductService {
 <span class="nc bnc" id="L434" title="All 2 branches missed.">        for (ProductOptionGroup l : links) {</span>
 <span class="nc" id="L435">            OptionGroup g = map.get(l.getGroupId());</span>
 <span class="nc bnc" id="L436" title="All 2 branches missed.">            if (g != null) result.add(g);</span>
-<span class="nc" id="L437">        }</span>
+        }
 <span class="nc" id="L438">        return result;</span>
     }
 
     public Map&lt;Long, List&lt;OptionGroup&gt;&gt; loadGroupsMap(List&lt;Product&gt; products) {
-<span class="nc bnc" id="L442" title="All 2 branches missed.">        if (products.isEmpty()) return Map.of();</span>
-<span class="nc" id="L443">        List&lt;Long&gt; ids = products.stream().map(Product::getId).toList();</span>
-<span class="nc" id="L444">        List&lt;ProductOptionGroup&gt; links = pogRepository.findByProductIdInOrderBySortOrderAsc(ids);</span>
-<span class="nc bnc" id="L445" title="All 2 branches missed.">        if (links.isEmpty()) return Map.of();</span>
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        if (products.isEmpty()) return Map.of();</span>
+<span class="fc" id="L443">        List&lt;Long&gt; ids = products.stream().map(Product::getId).toList();</span>
+<span class="fc" id="L444">        List&lt;ProductOptionGroup&gt; links = pogRepository.findByProductIdInOrderBySortOrderAsc(ids);</span>
+<span class="pc bpc" id="L445" title="1 of 2 branches missed.">        if (links.isEmpty()) return Map.of();</span>
 <span class="nc" id="L446">        Set&lt;Long&gt; groupIds = links.stream().map(ProductOptionGroup::getGroupId).collect(Collectors.toSet());</span>
 <span class="nc" id="L447">        Map&lt;Long, OptionGroup&gt; groupMap = optionGroupRepository.findAllById(groupIds).stream()</span>
 <span class="nc" id="L448">                .collect(Collectors.toMap(OptionGroup::getId, Function.identity()));</span>
@@ -452,7 +452,7 @@ public class ProductService {
 <span class="nc bnc" id="L452" title="All 2 branches missed.">            if (g != null) {</span>
 <span class="nc" id="L453">                result.computeIfAbsent(l.getProductId(), k -&gt; new ArrayList&lt;&gt;()).add(g);</span>
             }
-<span class="nc" id="L455">        }</span>
+        }
 <span class="nc" id="L456">        return result;</span>
     }
 
@@ -488,7 +488,7 @@ public class ProductService {
             }
 <span class="nc" id="L489">            pogRepository.save(new ProductOptionGroup(productId, gid, idx++));</span>
 <span class="nc" id="L490">            ordered.add(g);</span>
-<span class="nc" id="L491">        }</span>
+        }
 <span class="nc" id="L492">        return ordered;</span>
     }
 

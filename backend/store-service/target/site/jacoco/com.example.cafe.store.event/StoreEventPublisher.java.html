@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StoreEventPublisher.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.event</a> &gt; <span class="el_source">StoreEventPublisher.java</span></div><h1>StoreEventPublisher.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.event;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StoreEventPublisher.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.event</a> &gt; <span class="el_source">StoreEventPublisher.java</span></div><h1>StoreEventPublisher.java</h1><pre class="source lang-java linenums"><span class="nc" id="L1">package com.example.cafe.store.event;</span>
 
 import com.cafe.common.util.TimeUtil;
 import com.cafe.common.web.AuthContext;
@@ -25,19 +25,19 @@ import java.util.Map;
 @Component
 public class StoreEventPublisher {
 <span class="fc" id="L27">    private static final Logger log = LoggerFactory.getLogger(StoreEventPublisher.class);</span>
-    private static final String PRODUCER = &quot;store-service&quot;;
+<span class="fc" id="L28">    private static final String PRODUCER = &quot;store-service&quot;;</span>
 
-<span class="nc" id="L30">    public record OutboundKafkaEvent(String topic, String key, EventEnvelope&lt;?&gt; envelope) {}</span>
+    public record OutboundKafkaEvent(String topic, String key, EventEnvelope&lt;?&gt; envelope) {}
 
     private final ApplicationEventPublisher appEvents;
     private final KafkaTemplate&lt;String, String&gt; kafka;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    public StoreEventPublisher(ApplicationEventPublisher appEvents,
+<span class="nc" id="L37">    public StoreEventPublisher(ApplicationEventPublisher appEvents,</span>
                                KafkaTemplate&lt;String, String&gt; kafka,
                                ObjectMapper objectMapper,
-<span class="nc" id="L40">                               Clock clock) {</span>
+                               Clock clock) {
 <span class="nc" id="L41">        this.appEvents = appEvents;</span>
 <span class="nc" id="L42">        this.kafka = kafka;</span>
 <span class="nc" id="L43">        this.objectMapper = objectMapper;</span>
@@ -56,10 +56,10 @@ public class StoreEventPublisher {
 <span class="nc bnc" id="L56" title="All 4 branches missed.">        String actorRole = (actor != null &amp;&amp; actor.role() != null) ? actor.role() : &quot;SYSTEM&quot;;</span>
 <span class="nc" id="L57">        String traceId = currentTraceId();</span>
 <span class="nc" id="L58">        EventPayloads.AuditEventPayload payload = new EventPayloads.AuditEventPayload(</span>
-                actorId, actorRole, actorRole, &quot;CONFIG_CHANGE&quot;, entityType, entityId,
+<span class="nc" id="L59">                actorId, actorRole, actorRole, &quot;CONFIG_CHANGE&quot;, entityType, entityId,</span>
 <span class="nc" id="L60">                before, after, reason, traceId, TimeUtil.nowVn(clock));</span>
 <span class="nc" id="L61">        EventEnvelope&lt;EventPayloads.AuditEventPayload&gt; envelope = EventEnvelope.of(</span>
-                EventPayloads.AUDIT_RECORDED, PRODUCER, traceId, payload, clock);
+<span class="nc" id="L62">                EventPayloads.AUDIT_RECORDED, PRODUCER, traceId, payload, clock);</span>
 <span class="nc" id="L63">        appEvents.publishEvent(new OutboundKafkaEvent(Topics.AUDIT_EVENTS, entityId, envelope));</span>
 <span class="nc" id="L64">    }</span>
 
@@ -76,7 +76,7 @@ public class StoreEventPublisher {
 <span class="nc" id="L76">        } catch (Exception e) {</span>
 <span class="nc" id="L77">            log.warn(&quot;Kafka serialize/send failed for {} on {}: {}&quot;,</span>
 <span class="nc" id="L78">                    event.envelope().eventType(), event.topic(), e.getMessage());</span>
-<span class="nc" id="L79">        }</span>
+        }
 <span class="nc" id="L80">    }</span>
 
     private String currentTraceId() {

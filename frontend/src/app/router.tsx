@@ -9,6 +9,7 @@ import { RegisterPage } from '@/features/auth/RegisterPage';
 import { ProfilePage } from '@/features/auth/ProfilePage';
 import { HomePage } from '@/features/menu/HomePage';
 import { MenuPage } from '@/features/menu/MenuPage';
+import { ProductDetailPage } from '@/features/menu/ProductDetailPage';
 import { CartPage } from '@/features/cart/CartPage';
 import { OrdersPage } from '@/features/orders/OrdersPage';
 import { OrderDetailPage } from '@/features/orders/OrderDetailPage';
@@ -53,6 +54,7 @@ export function AppRouter() {
         <Route element={<CustomerLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/menu" element={<MenuPage />} />
+          <Route path="/menu/:id" element={<ProductDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/quiz" element={<QuizPage />} />

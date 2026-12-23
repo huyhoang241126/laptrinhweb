@@ -2,6 +2,7 @@ package com.example.cafe.notification;
 
 import com.cafe.common.web.Headers;
 import com.cafe.events.Topics;
+import com.example.cafe.notification.document.NotificationDocument;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.junit.jupiter.api.AfterAll;
@@ -10,12 +11,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -33,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * B13.2c — I10: Realtime SSE (X-Accel-Buffering: no), tiêu thụ Kafka order.events idempotent qua processed_event
+ * I10: Realtime SSE (X-Accel-Buffering: no), tiêu thụ Kafka order.events idempotent qua MongoDB partial unique index
  * và fan-out Redis Pub/Sub rt:fanout.
  */
 @SpringBootTest(classes = NotificationServiceApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -41,10 +44,7 @@ class RealtimeSseIT {
 
     private static final String INTERNAL_SECRET = "it-internal-secret";
 
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>(DockerImageName.parse("mysql:8.4"))
-            .withDatabaseName("notification_db")
-            .withUsername("notification_app")
-            .withPassword("notification_pass");
+    static final MongoDBContainer MONGODB = new MongoDBContainer(DockerImageName.parse("mongo:7.0"));
 
     @SuppressWarnings("resource")
     static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine"))
@@ -61,7 +61,7 @@ class RealtimeSseIT {
     private KafkaTemplate<String, String> kafkaTemplate;
 
     @Autowired
-    private JdbcTemplate jdbcTemplate;
+    private MongoTemplate mongoTemplate;
 
     @BeforeAll
     static void startWireMock() {
@@ -78,19 +78,17 @@ class RealtimeSseIT {
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
-        if (!MYSQL.isRunning()) MYSQL.start();
+        if (!MONGODB.isRunning()) MONGODB.start();
         if (!REDIS.isRunning()) REDIS.start();
         if (!KAFKA.isRunning()) KAFKA.start();
         if (wireMock == null) startWireMock();
 
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
+        registry.add("spring.data.mongodb.uri", () -> MONGODB.getReplicaSetUrl("notification_db"));
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("eureka.client.enabled", () -> "false");
-        registry.add("cafe.internal-secret", () -> INTERNAL_SECRET);
+        registry.add("internal.secret", () -> INTERNAL_SECRET);
         registry.add("spring.cloud.openfeign.client.config.order-service.url", () -> "http://localhost:" + wireMock.port());
         registry.add("spring.cloud.openfeign.client.config.user-service.url", () -> "http://localhost:" + wireMock.port());
     }
@@ -98,7 +96,8 @@ class RealtimeSseIT {
     @Test
     void i10_sseStreamSetsNoBufferingHeaderAndProcessesKafkaEventIdempotently() throws Exception {
         wireMock.stubFor(get(urlPathMatching("/internal/users/by-permission"))
-                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("[1, 2]")));
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBody("{\"userIds\":[1, 2]}")));
 
         // 1. Mở kết nối SSE -> xác nhận header X-Accel-Buffering: no
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -115,7 +114,7 @@ class RealtimeSseIT {
         assertThat(sseRes.headers().firstValue("X-Accel-Buffering")).contains("no");
         sseRes.body().close();
 
-        // 2. Gửi cùng 1 eventId 2 lần lên Kafka order.events -> chỉ xử lý 1 lần trong processed_event
+        // 2. Gửi cùng 1 eventId 2 lần lên Kafka order.events -> chỉ tạo 1 document cho mỗi userId (1 và 2)
         String eventId = UUID.randomUUID().toString();
         String payload = """
                 {
@@ -124,18 +123,17 @@ class RealtimeSseIT {
                   "occurredAt": "2026-12-21T10:00:00+07:00",
                   "producer": "order-service",
                   "branchId": 1,
-                  "payload": {"orderId": 501, "orderCode": "MC-261221-0001", "customerId": 10, "status": "PENDING"}
+                  "payload": {"id": 501, "code": "MC-261221-0001", "customerName": "An", "status": "PENDING"}
                 }
                 """.formatted(eventId);
         kafkaTemplate.send(Topics.ORDER_EVENTS, "501", payload).get();
         kafkaTemplate.send(Topics.ORDER_EVENTS, "501", payload).get();
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM processed_event WHERE event_id = ?",
-                    Integer.class, eventId);
-            assertThat(count).isEqualTo(1);
+            long count = mongoTemplate.count(
+                    Query.query(Criteria.where("eventId").is(eventId)),
+                    NotificationDocument.class);
+            assertThat(count).isEqualTo(2L);
         });
     }
 }
-

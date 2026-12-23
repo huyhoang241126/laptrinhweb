@@ -1,0 +1,55 @@
+=== Lab 6: Kiểm thử lỗi, Method predicate, Failover & Correlation-Id ===
+Timestamp: 2026-12-23T10:24:41+07:00
+Gateway:   http://localhost:8900
+
+--- (a) So sánh 404 từ API Gateway vs 404 từ product-service ---
+Gateway 404 status=404
+Gateway 404 body={"timestamp":"2026-12-23T10:24:41.999263032+07:00","status":404,"code":"NOT_FOUND","message":"Không tìm thấy tài nguyên","path":"/api/duong-dan-khong-ton-tai","traceId":"30b27ad5-b913-4acc-aa10-cb8cc538eeeb","fieldErrors":[],"details":null}
+X-Instance-Id: api-gateway:4b92f34d08a3ea61976e23f583fd36ed
+X-Correlation-Id: 30b27ad5-b913-4acc-aa10-cb8cc538eeeb
+Service 404 status=404
+Service 404 body={"timestamp":"2026-12-23T10:24:42.356648663+07:00","status":404,"code":"NOT_FOUND","message":"Không tìm thấy món","path":"/api/products/999999","traceId":"878ae3f0-6417-42f5-8384-f1c4d3274c02","fieldErrors":[],"details":null}
+X-Instance-Id: product-service:8315f117722ce536152e8e2764126941
+X-Route-Group: catalog
+X-Gateway: cafe-api-gateway
+X-Correlation-Id: 878ae3f0-6417-42f5-8384-f1c4d3274c02
+[PASS] (a) Cả Gateway 404 và Service 404 đều trả 404 với cấu trúc ErrorResponse JSON
+
+--- (b) Kiểm tra Method predicate: TRACE /api/products ---
+TRACE /api/products status=404
+[PASS] (b) TRACE /api/products bị từ chối với mã 404 (không khớp product-service-read/write)
+
+--- (c) Failover & Recovery của order-service (stop -> 503 -> start -> 200) ---
+Trước khi stop order-service: GET /api/orders/me -> 200
+Đang dừng order-service...
+ Container cafe-order-service-1 Stopping 
+ Container cafe-order-service-1 Stopped 
+  [t=1s] GET /api/orders/me -> 503
+[PASS] (c1) Gateway trả 503 SERVICE_UNAVAILABLE khi order-service dừng
+Đang khởi động lại order-service...
+ Container cafe-kafka-1 Waiting 
+ Container cafe-redis-1 Waiting 
+ Container cafe-eureka-server-1 Waiting 
+ Container cafe-mysql-1 Waiting 
+ Container cafe-redis-1 Healthy 
+ Container cafe-kafka-1 Healthy 
+ Container cafe-kafka-init-1 Starting 
+ Container cafe-mysql-1 Healthy 
+ Container cafe-eureka-server-1 Healthy 
+ Container cafe-kafka-init-1 Started 
+ Container cafe-kafka-init-1 Waiting 
+ Container cafe-kafka-init-1 Exited 
+ Container cafe-order-service-1 Starting 
+ Container cafe-order-service-1 Started 
+  [t=44s] Phục hồi: GET /api/orders/me -> 200
+[PASS] (c2) order-service phục hồi (200) sau 44s
+
+--- (d) Truy vết X-Correlation-Id xuyên suốt api-gateway và order-service ---
+Gửi X-Correlation-Id=lab6-trace-1797996332 -> HTTP 200, response header=lab6-trace-1797996332
+api-gateway log match:
+api-gateway-1  | {"@timestamp":"2026-12-23T10:25:32.492630532+07:00","@version":"1","message":"method=GET path=/api/orders/me status=200 durationMs=12 correlationId=lab6-trace-1797996332 userId=6","logger_name":"com.example.cafe.gateway.filter.RequestLogFilter","thread_name":"reactor-http-epoll-1","level":"INFO","level_value":20000,"appName":"api-gateway","service":"api-gateway"}
+order-service log match:
+<none>
+[FAIL] (d) Thiếu trace X-Correlation-Id=lab6-trace-1797996332 (echoed=lab6-trace-1797996332, gw_hit=yes, ord_hit=no)
+
+=== TỔNG KẾT FAILURE CHECK: 4 PASS, 1 FAIL ===

@@ -36,6 +36,7 @@ spring:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:redis}
       port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
       timeout: 2s
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
@@ -62,6 +63,8 @@ internal:
 app:
   tier: ${APP_TIER:1}
   upload-dir: ${UPLOAD_DIR:/app/uploads/products}
+  cache:
+    enabled: ${CACHE_ENABLED:true}
 
 eureka:
   client:

@@ -13,9 +13,9 @@ import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { FeatureGate } from '@/components/ui/FeatureGate';
 
 const TIER_META: Record<MemberTier, { label: string; color: string; bg: string }> = {
-  MEMBER: { label: 'Thành viên', color: 'text-roast', bg: 'from-roast/85 to-espresso' },
+  MEMBER: { label: 'Thành viên', color: 'text-roast', bg: 'from-roast to-espresso' },
   SILVER: { label: 'Hạng Bạc', color: 'text-slate-700', bg: 'from-slate-500 to-slate-700' },
-  GOLD: { label: 'Hạng Vàng', color: 'text-amber-800', bg: 'from-amber-500 to-amber-700' },
+  GOLD: { label: 'Hạng Vàng', color: 'text-amber-500', bg: 'from-amber-500 to-amber-700' },
   DIAMOND: { label: 'Kim Cương', color: 'text-sky-900', bg: 'from-sky-600 to-indigo-800' },
 };
 

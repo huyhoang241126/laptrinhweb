@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.dto</a> &gt; <span class="el_source">InventoryDtos.java</span></div><h1>InventoryDtos.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.dto;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.dto</a> &gt; <span class="el_source">InventoryDtos.java</span></div><h1>InventoryDtos.java</h1><pre class="source lang-java linenums"><span class="pc" id="L1">package com.example.cafe.inventory.dto;</span>
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -23,7 +23,7 @@ public final class InventoryDtos {
 <span class="fc" id="L23">    public enum AlertType { LOW_STOCK, EXPIRING, OUT_OF_STOCK }</span>
 
     // --- Ingredient ---
-<span class="fc" id="L26">    public record IngredientDto(</span>
+    public record IngredientDto(
             Long id,
             String name,
             String unit,
@@ -34,20 +34,20 @@ public final class InventoryDtos {
             LocalDate nearestExpiry
     ) {}
 
-<span class="fc" id="L37">    public record CreateIngredientRequest(</span>
+    public record CreateIngredientRequest(
             @NotBlank @Size(max = 160) String name,
             @NotBlank @Pattern(regexp = &quot;g|ml|piece&quot;, message = &quot;unit must be g, ml, or piece&quot;) String unit,
             @NotNull @DecimalMin(&quot;0&quot;) BigDecimal minLevel,
             @DecimalMin(&quot;0&quot;) BigDecimal avgCost
     ) {}
 
-<span class="fc" id="L44">    public record UpdateIngredientRequest(</span>
+    public record UpdateIngredientRequest(
             @NotBlank @Size(max = 160) String name,
             @NotBlank @Pattern(regexp = &quot;g|ml|piece&quot;, message = &quot;unit must be g, ml, or piece&quot;) String unit,
             @NotNull @DecimalMin(&quot;0&quot;) BigDecimal minLevel
     ) {}
 
-<span class="nc" id="L50">    public record StockBatchDto(</span>
+    public record StockBatchDto(
             Long id,
             Long ingredientId,
             Long receiptId,
@@ -57,7 +57,7 @@ public final class InventoryDtos {
     ) {}
 
     // --- Supplier ---
-<span class="fc" id="L60">    public record SupplierDto(</span>
+    public record SupplierDto(
             Long id,
             String name,
             String phone,
@@ -65,7 +65,7 @@ public final class InventoryDtos {
             String note
     ) {}
 
-<span class="fc" id="L68">    public record SupplierRequest(</span>
+    public record SupplierRequest(
             @NotBlank @Size(max = 160) String name,
             @Size(max = 32) String phone,
             @Size(max = 160) String email,
@@ -73,21 +73,21 @@ public final class InventoryDtos {
     ) {}
 
     // --- Receipt ---
-<span class="fc" id="L76">    public record ReceiptLineDto(</span>
+    public record ReceiptLineDto(
             @NotNull Long ingredientId,
             @NotNull @DecimalMin(value = &quot;0.001&quot;) BigDecimal quantity,
             @NotNull @DecimalMin(value = &quot;0&quot;) BigDecimal unitCost,
             LocalDate expiryDate
     ) {}
 
-<span class="fc" id="L83">    public record CreateReceiptRequest(</span>
+    public record CreateReceiptRequest(
             @NotNull Long supplierId,
             OffsetDateTime receivedAt,
             @NotEmpty @Valid List&lt;ReceiptLineDto&gt; lines,
             @Size(max = 500) String note
     ) {}
 
-<span class="fc" id="L90">    public record StockReceiptDto(</span>
+    public record StockReceiptDto(
             Long id,
             String code,
             Long supplierId,
@@ -99,18 +99,18 @@ public final class InventoryDtos {
     ) {}
 
     // --- Stocktake ---
-<span class="fc" id="L102">    public record StocktakeLineInput(</span>
+    public record StocktakeLineInput(
             @NotNull Long ingredientId,
             @NotNull @DecimalMin(&quot;0&quot;) BigDecimal countedQty
     ) {}
 
-<span class="fc" id="L107">    public record CreateStocktakeRequest(</span>
+    public record CreateStocktakeRequest(
             OffsetDateTime countedAt,
             @NotEmpty @Valid List&lt;StocktakeLineInput&gt; lines,
             @Size(max = 500) String note
     ) {}
 
-<span class="fc" id="L113">    public record StocktakeLineDto(</span>
+    public record StocktakeLineDto(
             Long ingredientId,
             String ingredientName,
             BigDecimal systemQty,
@@ -119,7 +119,7 @@ public final class InventoryDtos {
             long varianceValue
     ) {}
 
-<span class="fc" id="L122">    public record StocktakeDto(</span>
+    public record StocktakeDto(
             Long id,
             String code,
             OffsetDateTime countedAt,
@@ -129,7 +129,7 @@ public final class InventoryDtos {
     ) {}
 
     // --- Waste ---
-<span class="fc" id="L132">    public record CreateWasteRequest(</span>
+    public record CreateWasteRequest(
             @NotNull Long ingredientId,
             @NotNull @DecimalMin(value = &quot;0.001&quot;) BigDecimal quantity,
             @NotNull WasteReason reason,
@@ -137,23 +137,23 @@ public final class InventoryDtos {
     ) {}
 
     // --- Recipe ---
-<span class="fc" id="L140">    public record RecipeLineDto(</span>
+    public record RecipeLineDto(
             @NotNull Long ingredientId,
             @NotNull @DecimalMin(value = &quot;0.001&quot;) BigDecimal quantity
     ) {}
 
-<span class="fc" id="L145">    public record RecipeAdjustmentDto(</span>
+    public record RecipeAdjustmentDto(
             @NotNull Long optionId,
             @NotNull Long ingredientId,
             @NotNull BigDecimal deltaQuantity
     ) {}
 
-<span class="fc" id="L151">    public record UpdateRecipeRequest(</span>
+    public record UpdateRecipeRequest(
             @NotNull @Valid List&lt;RecipeLineDto&gt; lines,
             @Valid List&lt;RecipeAdjustmentDto&gt; optionAdjustments
     ) {}
 
-<span class="fc" id="L156">    public record RecipeDto(</span>
+    public record RecipeDto(
             Long productId,
             List&lt;RecipeLineDto&gt; lines,
             List&lt;RecipeAdjustmentDto&gt; optionAdjustments,
@@ -161,7 +161,7 @@ public final class InventoryDtos {
     ) {}
 
     // --- StockMovement ---
-<span class="fc" id="L164">    public record StockMovementDto(</span>
+    public record StockMovementDto(
             Long id,
             Long ingredientId,
             MovementType type,
@@ -173,7 +173,7 @@ public final class InventoryDtos {
     ) {}
 
     // --- Alert ---
-<span class="nc" id="L176">    public record InventoryAlertDto(</span>
+    public record InventoryAlertDto(
             Long id,
             AlertType type,
             Long ingredientId,
@@ -184,7 +184,7 @@ public final class InventoryDtos {
     ) {}
 
     // --- Variance ---
-<span class="fc" id="L187">    public record VarianceRowDto(</span>
+    public record VarianceRowDto(
             Long ingredientId,
             String name,
             BigDecimal theoretical,

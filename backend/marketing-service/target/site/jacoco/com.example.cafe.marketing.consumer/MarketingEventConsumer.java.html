@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MarketingEventConsumer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.consumer</a> &gt; <span class="el_source">MarketingEventConsumer.java</span></div><h1>MarketingEventConsumer.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.consumer;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MarketingEventConsumer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.consumer</a> &gt; <span class="el_source">MarketingEventConsumer.java</span></div><h1>MarketingEventConsumer.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.consumer;
 
 import com.cafe.events.EventEnvelope;
 import com.cafe.events.EventPayloads;
@@ -23,7 +23,7 @@ import java.time.Clock;
 @Component
 public class MarketingEventConsumer {
 <span class="nc" id="L25">    private static final Logger log = LoggerFactory.getLogger(MarketingEventConsumer.class);</span>
-    private static final String CONSUMER = &quot;marketing-service&quot;;
+<span class="nc" id="L26">    private static final String CONSUMER = &quot;marketing-service&quot;;</span>
 
     private final ObjectMapper objectMapper;
     private final ProcessedEventRepository processedRepo;
@@ -32,12 +32,12 @@ public class MarketingEventConsumer {
     private final PromotionService promotionService;
     private final Clock clock;
 
-    public MarketingEventConsumer(ObjectMapper objectMapper,
+<span class="nc" id="L35">    public MarketingEventConsumer(ObjectMapper objectMapper,</span>
                                   ProcessedEventRepository processedRepo,
                                   OrderClient orderClient,
                                   LoyaltyService loyaltyService,
                                   PromotionService promotionService,
-<span class="nc" id="L40">                                  Clock clock) {</span>
+                                  Clock clock) {
 <span class="nc" id="L41">        this.objectMapper = objectMapper;</span>
 <span class="nc" id="L42">        this.processedRepo = processedRepo;</span>
 <span class="nc" id="L43">        this.orderClient = orderClient;</span>

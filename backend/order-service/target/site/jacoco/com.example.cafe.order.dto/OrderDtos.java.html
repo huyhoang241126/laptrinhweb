@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.dto</a> &gt; <span class="el_source">OrderDtos.java</span></div><h1>OrderDtos.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.dto;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.dto</a> &gt; <span class="el_source">OrderDtos.java</span></div><h1>OrderDtos.java</h1><pre class="source lang-java linenums"><span class="pc" id="L1">package com.example.cafe.order.dto;</span>
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -18,7 +18,7 @@ public final class OrderDtos {
 <span class="fc" id="L18">    public enum PaymentStatus { UNPAID, PAID, PARTIALLY_REFUNDED, REFUNDED }</span>
 <span class="fc" id="L19">    public enum PaymentMethod { CASH, VIETQR, E_WALLET }</span>
 
-<span class="fc" id="L21">    public record DeliveryInput(</span>
+    public record DeliveryInput(
             Long addressId,
             String recipient,
             String phone,
@@ -27,7 +27,7 @@ public final class OrderDtos {
             Double lng
     ) {}
 
-<span class="fc" id="L30">    public record DeliveryInfo(</span>
+    public record DeliveryInfo(
             String recipient,
             String phone,
             String address,
@@ -37,9 +37,9 @@ public final class OrderDtos {
             long fee
     ) {}
 
-<span class="nc" id="L40">    public record CreatedBy(Long id, String name) {}</span>
+    public record CreatedBy(Long id, String name) {}
 
-<span class="fc" id="L42">    public record OrderItemDto(</span>
+    public record OrderItemDto(
             Long id,
             Long productId,
             String productName,
@@ -51,7 +51,7 @@ public final class OrderDtos {
             PrepStatus prepStatus
     ) {}
 
-<span class="fc" id="L54">    public record OrderDto(</span>
+    public record OrderDto(
             Long id,
             String code,
             Long branchId,
@@ -87,7 +87,7 @@ public final class OrderDtos {
             OffsetDateTime updatedAt
     ) {}
 
-<span class="nc" id="L90">    public record OrderSummaryDto(</span>
+    public record OrderSummaryDto(
             Long id,
             String code,
             OrderChannel channel,
@@ -103,7 +103,7 @@ public final class OrderDtos {
             OffsetDateTime pickupAt
     ) {}
 
-<span class="fc" id="L106">    public record CreateOrderRequest(</span>
+    public record CreateOrderRequest(
             @NotNull OrderChannel channel,
             ServiceType serviceType,
             String tableToken,
@@ -119,9 +119,9 @@ public final class OrderDtos {
             String note
     ) {}
 
-<span class="fc" id="L122">    public record QuoteProblem(String code, String message) {}</span>
+    public record QuoteProblem(String code, String message) {}
 
-<span class="fc" id="L124">    public record PriceQuote(</span>
+    public record PriceQuote(
             long subtotal,
             long voucherDiscount,
             long pointsDiscount,
@@ -132,30 +132,30 @@ public final class OrderDtos {
             List&lt;QuoteProblem&gt; problems
     ) {}
 
-<span class="nc" id="L135">    public record CancelRequest(String reason) {}</span>
+    public record CancelRequest(String reason) {}
 
-<span class="nc" id="L137">    public record StaffConfirmRequest(Integer etaMinutes) {}</span>
+    public record StaffConfirmRequest(Integer etaMinutes) {}
 
-<span class="nc" id="L139">    public record StaffRejectRequest(</span>
+    public record StaffRejectRequest(
             @NotBlank @Size(min = 3, max = 200) String reason
     ) {}
 
-<span class="fc" id="L143">    public record StaffCancelRequest(</span>
+    public record StaffCancelRequest(
             @NotBlank @Size(min = 3, max = 200) String reason,
             String approvalCode
     ) {}
 
-<span class="nc" id="L148">    public record StaffStatusRequest(@NotNull OrderStatus to) {}</span>
+    public record StaffStatusRequest(@NotNull OrderStatus to) {}
 
-<span class="nc" id="L150">    public record AddOrderItemsRequest(@NotEmpty List&lt;CartDtos.CartLineInput&gt; items) {}</span>
+    public record AddOrderItemsRequest(@NotEmpty List&lt;CartDtos.CartLineInput&gt; items) {}
 
-<span class="nc" id="L152">    public record VoidItemRequest(String reason) {}</span>
+    public record VoidItemRequest(String reason) {}
 
-<span class="nc" id="L154">    public record SkippedReorderItem(Long productId, String productName, String reason) {}</span>
+    public record SkippedReorderItem(Long productId, String productName, String reason) {}
 
-<span class="nc" id="L156">    public record ReorderResult(CartDtos.Cart cart, List&lt;SkippedReorderItem&gt; skipped) {}</span>
+    public record ReorderResult(CartDtos.Cart cart, List&lt;SkippedReorderItem&gt; skipped) {}
 
-<span class="nc" id="L158">    public record KdsItemDto(</span>
+    public record KdsItemDto(
             Long orderItemId,
             String productName,
             int quantity,
@@ -164,7 +164,7 @@ public final class OrderDtos {
             PrepStatus prepStatus
     ) {}
 
-<span class="nc" id="L167">    public record KdsTicketDto(</span>
+    public record KdsTicketDto(
             Long orderId,
             String orderCode,
             OrderChannel channel,
@@ -177,9 +177,9 @@ public final class OrderDtos {
             List&lt;KdsItemDto&gt; items
     ) {}
 
-<span class="nc" id="L180">    public record KdsItemStatusRequest(@NotNull PrepStatus to) {}</span>
+    public record KdsItemStatusRequest(@NotNull PrepStatus to) {}
 
-<span class="nc" id="L182">    public record CupLabelDto(</span>
+    public record CupLabelDto(
             String orderCode,
             String sequence,
             String productName,
@@ -190,17 +190,17 @@ public final class OrderDtos {
     ) {}
 
     // Internal DTOs (B5.11)
-<span class="nc" id="L193">    public record SessionOrderSummary(Long id, OrderStatus status, PaymentStatus paymentStatus, long total) {}</span>
+    public record SessionOrderSummary(Long id, OrderStatus status, PaymentStatus paymentStatus, long total) {}
 
-<span class="nc" id="L195">    public record MoveSessionRequest(@NotBlank String sessionId, @NotNull Long toTableId, @NotBlank String toTableName) {}</span>
+    public record MoveSessionRequest(@NotBlank String sessionId, @NotNull Long toTableId, @NotBlank String toTableName) {}
 
-<span class="nc" id="L197">    public record ReassignTableRequest(</span>
+    public record ReassignTableRequest(
             @NotNull Long fromTableId,
             @NotNull Long toTableId,
             @NotBlank String toTableName
     ) {}
 
-<span class="nc" id="L203">    public record TableOrderSummary(</span>
+    public record TableOrderSummary(
             Long tableId,
             List&lt;Long&gt; openOrderIds,
             int openOrders,
@@ -208,13 +208,13 @@ public final class OrderDtos {
             long amountDue
     ) {}
 
-<span class="nc" id="L211">    public record PickupSlotLoad(</span>
+    public record PickupSlotLoad(
             OffsetDateTime slotStart,
             int count,
             int bookedCount
     ) {}
 
-<span class="nc" id="L217">    public record UpdatePaymentStatusRequest(</span>
+    public record UpdatePaymentStatusRequest(
             @NotNull PaymentStatus paymentStatus,
             Long paidTotal,
             Long refundedTotal,

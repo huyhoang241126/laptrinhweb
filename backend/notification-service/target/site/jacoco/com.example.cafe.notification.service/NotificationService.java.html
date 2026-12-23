@@ -1,142 +1,205 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NotificationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.service</a> &gt; <span class="el_source">NotificationService.java</span></div><h1>NotificationService.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NotificationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.service</a> &gt; <span class="el_source">NotificationService.java</span></div><h1>NotificationService.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.util.TimeUtil;
 import com.cafe.common.web.AuthContext;
 import com.cafe.common.web.PageResponse;
+import com.example.cafe.notification.document.NotificationDocument;
 import com.example.cafe.notification.dto.NotificationDtos.AppNotificationDto;
 import com.example.cafe.notification.dto.NotificationDtos.NotificationType;
-import com.example.cafe.notification.entity.NotificationEntity;
 import com.example.cafe.notification.repository.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
 public class NotificationService {
-<span class="fc" id="L26">    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);</span>
+<span class="fc" id="L34">    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);</span>
 
     private final NotificationRepository repo;
+    private final MongoTemplate mongoTemplate;
+    private final SequenceGeneratorService sequenceGenerator;
     private final SseHub sseHub;
     private final PermissionHolderLookupService permLookup;
     private final Clock clock;
+    private final long retentionDays;
 
-<span class="nc" id="L33">    public NotificationService(NotificationRepository repo,</span>
+    public NotificationService(NotificationRepository repo,
+                               MongoTemplate mongoTemplate,
+                               SequenceGeneratorService sequenceGenerator,
                                SseHub sseHub,
                                PermissionHolderLookupService permLookup,
-                               Clock clock) {
-<span class="nc" id="L37">        this.repo = repo;</span>
-<span class="nc" id="L38">        this.sseHub = sseHub;</span>
-<span class="nc" id="L39">        this.permLookup = permLookup;</span>
-<span class="nc" id="L40">        this.clock = clock;</span>
-<span class="nc" id="L41">    }</span>
+                               Clock clock,
+<span class="fc" id="L50">                               @Value(&quot;${app.notification.retention-days:90}&quot;) long retentionDays) {</span>
+<span class="fc" id="L51">        this.repo = repo;</span>
+<span class="fc" id="L52">        this.mongoTemplate = mongoTemplate;</span>
+<span class="fc" id="L53">        this.sequenceGenerator = sequenceGenerator;</span>
+<span class="fc" id="L54">        this.sseHub = sseHub;</span>
+<span class="fc" id="L55">        this.permLookup = permLookup;</span>
+<span class="fc" id="L56">        this.clock = clock;</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">        this.retentionDays = retentionDays &gt; 0 ? retentionDays : 90L;</span>
+<span class="fc" id="L58">    }</span>
 
     public PageResponse&lt;AppNotificationDto&gt; list(AuthContext user, boolean unreadOnly, int page, int size) {
-<span class="nc" id="L44">        requireNotGuest(user);</span>
-<span class="nc" id="L45">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
-<span class="nc" id="L46">        PageRequest pr = PageRequest.of(Math.max(page, 0), safeSize);</span>
-<span class="nc bnc" id="L47" title="All 2 branches missed.">        Page&lt;NotificationEntity&gt; res = unreadOnly</span>
-<span class="nc" id="L48">                ? repo.findByUserIdAndReadFalseOrderByCreatedAtDesc(user.userId(), pr)</span>
-<span class="nc" id="L49">                : repo.findByUserIdOrderByCreatedAtDesc(user.userId(), pr);</span>
-<span class="nc" id="L50">        return new PageResponse&lt;&gt;(</span>
-<span class="nc" id="L51">                res.getContent().stream().map(this::toDto).toList(),</span>
-<span class="nc" id="L52">                res.getNumber(),</span>
-<span class="nc" id="L53">                res.getSize(),</span>
-<span class="nc" id="L54">                res.getTotalElements(),</span>
-<span class="nc" id="L55">                res.getTotalPages()</span>
+<span class="nc" id="L61">        requireNotGuest(user);</span>
+<span class="nc" id="L62">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L63">        PageRequest pr = PageRequest.of(Math.max(page, 0), safeSize);</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        Page&lt;NotificationDocument&gt; res = unreadOnly</span>
+<span class="nc" id="L65">                ? repo.findByUserIdAndReadFalseOrderByCreatedAtDesc(user.userId(), pr)</span>
+<span class="nc" id="L66">                : repo.findByUserIdOrderByCreatedAtDesc(user.userId(), pr);</span>
+<span class="nc" id="L67">        return new PageResponse&lt;&gt;(</span>
+<span class="nc" id="L68">                res.getContent().stream().map(this::toDto).toList(),</span>
+<span class="nc" id="L69">                res.getNumber(),</span>
+<span class="nc" id="L70">                res.getSize(),</span>
+<span class="nc" id="L71">                res.getTotalElements(),</span>
+<span class="nc" id="L72">                res.getTotalPages()</span>
         );
     }
 
     public long unreadCount(AuthContext user) {
-<span class="nc" id="L60">        requireNotGuest(user);</span>
-<span class="nc" id="L61">        return repo.countByUserIdAndReadFalse(user.userId());</span>
+<span class="nc" id="L77">        requireNotGuest(user);</span>
+<span class="nc" id="L78">        return repo.countByUserIdAndReadFalse(user.userId());</span>
     }
 
-    @Transactional
     public AppNotificationDto markRead(AuthContext user, Long id) {
-<span class="nc" id="L66">        requireNotGuest(user);</span>
-<span class="nc" id="L67">        NotificationEntity entity = repo.findById(id).orElseThrow(ApiException::notFound);</span>
-<span class="nc bnc" id="L68" title="All 2 branches missed.">        if (!user.userId().equals(entity.getUserId())) {</span>
-<span class="nc" id="L69">            throw ApiException.notFound();</span>
+<span class="nc" id="L82">        requireNotGuest(user);</span>
+<span class="nc" id="L83">        NotificationDocument doc = repo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        if (!user.userId().equals(doc.getUserId())) {</span>
+<span class="nc" id="L85">            throw ApiException.notFound();</span>
         }
-<span class="nc bnc" id="L71" title="All 2 branches missed.">        if (!entity.isRead()) {</span>
-<span class="nc" id="L72">            entity.setRead(true);</span>
-<span class="nc" id="L73">            entity = repo.save(entity);</span>
+<span class="nc bnc" id="L87" title="All 2 branches missed.">        if (!doc.isRead()) {</span>
+<span class="nc" id="L88">            doc.setRead(true);</span>
+<span class="nc" id="L89">            doc = repo.save(doc);</span>
         }
-<span class="nc" id="L75">        return toDto(entity);</span>
+<span class="nc" id="L91">        return toDto(doc);</span>
     }
 
-    @Transactional
     public void markAllRead(AuthContext user) {
-<span class="nc" id="L80">        requireNotGuest(user);</span>
-<span class="nc" id="L81">        repo.markAllReadByUserId(user.userId());</span>
-<span class="nc" id="L82">    }</span>
+<span class="fc" id="L95">        requireNotGuest(user);</span>
+<span class="fc" id="L96">        Query query = Query.query(Criteria.where(&quot;userId&quot;).is(user.userId()).and(&quot;read&quot;).is(false));</span>
+<span class="fc" id="L97">        Update update = Update.update(&quot;read&quot;, true);</span>
+<span class="fc" id="L98">        mongoTemplate.updateMulti(query, update, NotificationDocument.class);</span>
+<span class="fc" id="L99">    }</span>
 
-    @Transactional
     public AppNotificationDto createAndPush(Long userId, NotificationType type, String title, String body, String link) {
-<span class="nc bnc" id="L86" title="All 4 branches missed.">        if (userId == null || userId &lt;= 0) return null;</span>
-<span class="nc" id="L87">        NotificationEntity e = new NotificationEntity();</span>
-<span class="nc" id="L88">        e.setUserId(userId);</span>
-<span class="nc" id="L89">        e.setType(type);</span>
-<span class="nc" id="L90">        e.setTitle(title);</span>
-<span class="nc" id="L91">        e.setBody(body);</span>
-<span class="nc" id="L92">        e.setLink(link);</span>
-<span class="nc" id="L93">        e.setRead(false);</span>
-<span class="nc" id="L94">        e.setCreatedAt(clock.instant());</span>
-<span class="nc" id="L95">        e = repo.save(e);</span>
-
-<span class="nc" id="L97">        AppNotificationDto dto = toDto(e);</span>
-<span class="nc" id="L98">        sseHub.publishNotification(userId, dto);</span>
-<span class="nc" id="L99">        return dto;</span>
+<span class="nc" id="L102">        return createAndPush(userId, type, title, body, link, null, null);</span>
     }
 
-    @Transactional
-    public void notifyPermissionHolders(String perm, NotificationType type, String title, String body, String link) {
-<span class="nc" id="L104">        Set&lt;Long&gt; targetIds = new LinkedHashSet&lt;&gt;();</span>
-        try {
-<span class="nc" id="L106">            List&lt;Long&gt; fromUserService = permLookup.getUserIdsByPermission(perm);</span>
-<span class="nc bnc" id="L107" title="All 2 branches missed.">            if (fromUserService != null) {</span>
-<span class="nc" id="L108">                targetIds.addAll(fromUserService);</span>
-            }
-<span class="nc" id="L110">        } catch (Exception e) {</span>
-<span class="nc" id="L111">            log.warn(&quot;Could not query user-service by-permission={} (falling back to connected SSE users): {}&quot;,</span>
-<span class="nc" id="L112">                    perm, e.getMessage());</span>
-<span class="nc" id="L113">            targetIds.addAll(sseHub.connectedUserIdsWithPerm(perm));</span>
-        }
-<span class="nc" id="L115">        notifyUsers(targetIds, type, title, body, link);</span>
-<span class="nc" id="L116">    }</span>
+    public AppNotificationDto createAndPush(Long userId,
+                                            NotificationType type,
+                                            String title,
+                                            String body,
+                                            String link,
+                                            String eventId,
+                                            Map&lt;String, Object&gt; data) {
+<span class="pc bpc" id="L112" title="2 of 4 branches missed.">        if (userId == null || userId &lt;= 0) return null;</span>
 
-    private void notifyUsers(Collection&lt;Long&gt; userIds, NotificationType type, String title, String body, String link) {
-<span class="nc bnc" id="L119" title="All 2 branches missed.">        for (Long uid : userIds) {</span>
-<span class="nc" id="L120">            createAndPush(uid, type, title, body, link);</span>
+<span class="fc" id="L114">        Instant now = clock.instant();</span>
+<span class="fc" id="L115">        NotificationDocument doc = new NotificationDocument();</span>
+<span class="fc" id="L116">        doc.setId(sequenceGenerator.nextSequence(SequenceGeneratorService.NOTIFICATIONS_SEQUENCE));</span>
+<span class="fc" id="L117">        doc.setUserId(userId);</span>
+<span class="fc" id="L118">        doc.setType(type.name());</span>
+<span class="fc" id="L119">        doc.setTitle(title);</span>
+<span class="fc" id="L120">        doc.setBody(body);</span>
+<span class="fc" id="L121">        doc.setLink(link);</span>
+<span class="fc" id="L122">        doc.setRead(false);</span>
+<span class="fc" id="L123">        doc.setCreatedAt(now);</span>
+<span class="fc" id="L124">        doc.setExpireAt(now.plus(Duration.ofDays(retentionDays)));</span>
+<span class="pc bpc" id="L125" title="2 of 4 branches missed.">        if (data != null &amp;&amp; !data.isEmpty()) {</span>
+<span class="fc" id="L126">            doc.setData(data);</span>
         }
-<span class="nc" id="L122">    }</span>
+<span class="pc bpc" id="L128" title="2 of 4 branches missed.">        if (eventId != null &amp;&amp; !eventId.isBlank()) {</span>
+<span class="fc" id="L129">            doc.setEventId(eventId);</span>
+        }
+
+        try {
+<span class="fc" id="L133">            doc = repo.insert(doc);</span>
+<span class="fc" id="L134">        } catch (DuplicateKeyException ex) {</span>
+<span class="fc" id="L135">            log.debug(&quot;Duplicate notification skipped (eventId={}, userId={}, type={})&quot;, eventId, userId, type);</span>
+<span class="fc" id="L136">            return null;</span>
+<span class="fc" id="L137">        }</span>
+
+<span class="fc" id="L139">        AppNotificationDto dto = toDto(doc);</span>
+<span class="fc" id="L140">        sseHub.publishNotification(userId, dto);</span>
+<span class="fc" id="L141">        return dto;</span>
+    }
+
+    public void notifyPermissionHolders(String perm, NotificationType type, String title, String body, String link) {
+<span class="nc" id="L145">        notifyPermissionHolders(perm, type, title, body, link, null, null);</span>
+<span class="nc" id="L146">    }</span>
+
+    public void notifyPermissionHolders(String perm,
+                                        NotificationType type,
+                                        String title,
+                                        String body,
+                                        String link,
+                                        String eventId,
+                                        Map&lt;String, Object&gt; data) {
+<span class="nc" id="L155">        Set&lt;Long&gt; targetIds = new LinkedHashSet&lt;&gt;();</span>
+        try {
+<span class="nc" id="L157">            List&lt;Long&gt; fromUserService = permLookup.getUserIdsByPermission(perm);</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">            if (fromUserService != null) {</span>
+<span class="nc" id="L159">                targetIds.addAll(fromUserService);</span>
+            }
+<span class="nc" id="L161">        } catch (Exception e) {</span>
+<span class="nc" id="L162">            log.warn(&quot;Could not query user-service by-permission={} (falling back to connected SSE users): {}&quot;,</span>
+<span class="nc" id="L163">                    perm, e.getMessage());</span>
+<span class="nc" id="L164">            targetIds.addAll(sseHub.connectedUserIdsWithPerm(perm));</span>
+<span class="nc" id="L165">        }</span>
+<span class="nc" id="L166">        notifyUsers(targetIds, type, title, body, link, eventId, data);</span>
+<span class="nc" id="L167">    }</span>
+
+    private void notifyUsers(Collection&lt;Long&gt; userIds,
+                             NotificationType type,
+                             String title,
+                             String body,
+                             String link,
+                             String eventId,
+                             Map&lt;String, Object&gt; data) {
+<span class="nc bnc" id="L176" title="All 2 branches missed.">        for (Long uid : userIds) {</span>
+<span class="nc" id="L177">            createAndPush(uid, type, title, body, link, eventId, data);</span>
+<span class="nc" id="L178">        }</span>
+<span class="nc" id="L179">    }</span>
 
     private void requireNotGuest(AuthContext user) {
-<span class="nc" id="L125">        user.requireAuthenticated();</span>
-<span class="nc bnc" id="L126" title="All 2 branches missed.">        if (user.isGuest()) {</span>
-<span class="nc" id="L127">            throw ApiException.forbidden(&quot;Khách vãng lai không có quyền sử dụng thông báo&quot;);</span>
+<span class="fc" id="L182">        user.requireAuthenticated();</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">        if (user.isGuest()) {</span>
+<span class="nc" id="L184">            throw ApiException.forbidden(&quot;Khách vãng lai không có quyền sử dụng thông báo&quot;);</span>
         }
-<span class="nc" id="L129">    }</span>
+<span class="fc" id="L186">    }</span>
 
-    private AppNotificationDto toDto(NotificationEntity e) {
-<span class="nc" id="L132">        return new AppNotificationDto(</span>
-<span class="nc" id="L133">                e.getId(),</span>
-<span class="nc" id="L134">                e.getType(),</span>
-<span class="nc" id="L135">                e.getTitle(),</span>
-<span class="nc" id="L136">                e.getBody(),</span>
-<span class="nc" id="L137">                e.getLink(),</span>
-<span class="nc" id="L138">                e.isRead(),</span>
-<span class="nc" id="L139">                TimeUtil.toVn(e.getCreatedAt())</span>
+    private AppNotificationDto toDto(NotificationDocument doc) {
+        NotificationType parsedType;
+        try {
+<span class="fc" id="L191">            parsedType = NotificationType.valueOf(doc.getType());</span>
+<span class="nc" id="L192">        } catch (Exception e) {</span>
+<span class="nc" id="L193">            parsedType = NotificationType.SYSTEM;</span>
+<span class="fc" id="L194">        }</span>
+<span class="fc" id="L195">        return new AppNotificationDto(</span>
+<span class="fc" id="L196">                doc.getId(),</span>
+                parsedType,
+<span class="fc" id="L198">                doc.getTitle(),</span>
+<span class="fc" id="L199">                doc.getBody(),</span>
+<span class="fc" id="L200">                doc.getLink(),</span>
+<span class="fc" id="L201">                doc.isRead(),</span>
+<span class="fc" id="L202">                TimeUtil.toVn(doc.getCreatedAt())</span>
         );
     }
 }

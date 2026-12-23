@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GlobalExceptionHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.error</a> &gt; <span class="el_source">GlobalExceptionHandler.java</span></div><h1>GlobalExceptionHandler.java</h1><pre class="source lang-java linenums">package com.cafe.common.error;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GlobalExceptionHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.error</a> &gt; <span class="el_source">GlobalExceptionHandler.java</span></div><h1>GlobalExceptionHandler.java</h1><pre class="source lang-java linenums">package com.cafe.common.error;
 
 import com.cafe.common.util.TimeUtil;
 import com.cafe.common.web.Headers;
@@ -113,7 +113,7 @@ public class GlobalExceptionHandler {
 <span class="nc" id="L113">                return true;</span>
             }
 <span class="fc" id="L115">            cur = cur.getCause();</span>
-<span class="fc" id="L116">        }</span>
+        }
 <span class="fc" id="L117">        return false;</span>
     }
 
@@ -126,13 +126,13 @@ public class GlobalExceptionHandler {
         }
 <span class="fc" id="L127">        ErrorResponse body = new ErrorResponse(</span>
 <span class="fc" id="L128">                TimeUtil.nowVn(clock),</span>
-                status,
-                code,
-                message,
+<span class="fc" id="L129">                status,</span>
+<span class="fc" id="L130">                code,</span>
+<span class="fc" id="L131">                message,</span>
 <span class="fc" id="L132">                req.getRequestURI(),</span>
 <span class="pc bpc" id="L133" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
 <span class="pc bpc" id="L134" title="1 of 2 branches missed.">                fieldErrors == null ? List.of() : fieldErrors,</span>
-                details
+<span class="fc" id="L135">                details</span>
         );
 <span class="fc" id="L137">        return ResponseEntity.status(status).body(body);</span>
     }

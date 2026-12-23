@@ -40,10 +40,12 @@ Sơ đồ chi tiết (kiến trúc tổng thể, chuỗi tạo đơn, chuỗi th
 
 ## 3. Thiết kế dữ liệu
 
-### 3.1 Lược đồ MySQL cô lập (`deploy/mysql/init.sql`)
-Mỗi service sở hữu schema và tài khoản riêng (`user_db`, `store_db`, `product_db`, `order_db`, `payment_db`, `notification_db`, `report_db`; cùng 4 schema dự phòng cho tầng mở rộng). Không dùng khoá ngoại chéo schema. Riêng `report-service` dùng 2 tài khoản: `report_migrator` chạy Flyway và `report_app` chạy ứng dụng với quyền chỉ `SELECT, INSERT` trên `audit_log` (cấm `UPDATE`/`DELETE`). Tiền lưu `BIGINT` (VND nguyên), thời gian lưu `DATETIME(3)` UTC và xuất JSON `OffsetDateTime` múi `+07:00`.
+### 3.1 Lược đồ cơ sở dữ liệu cô lập (`deploy/mysql/init.sql` & `deploy/mongo/init-mongo.js`)
+Mỗi service sở hữu cơ sở dữ liệu và tài khoản riêng theo mô hình Database per Service (Lab 7 & Lab 8):
+- **MySQL 8.4**: `user_db`, `store_db`, `product_db`, `order_db`, `payment_db`, `report_db`, `recommendation_db` (dự phòng), cùng 3 schema tầng mở rộng (`inventory_db`, `marketing_db`, `hr_db`). Không dùng khoá ngoại chéo schema (đã kiểm chứng bằng `scripts/lab7-check-fk.sh`: 26 FK nội bộ, 0 vi phạm). Riêng `report-service` dùng 2 tài khoản: `report_migrator` chạy Flyway và `report_app` chạy ứng dụng với quyền chỉ `SELECT, INSERT` trên `audit_log` (cấm `UPDATE`/`DELETE`). Tiền lưu `BIGINT` (VND nguyên), thời gian lưu `DATETIME(3)` UTC và xuất JSON `OffsetDateTime` múi `+07:00`.
+- **MongoDB 7.0 (`notification_db`, user `notification_app`)**: Từ Lab 8, `notification-service` chuyển sang lưu thông báo dạng tài liệu trong collection `notifications` (cùng `counters` cấp `_id` số nguyên `Long` nguyên tử để giữ nguyên hợp đồng `AppNotification.id`), có chỉ mục `{userId:1, read:1, createdAt:-1}`, TTL index trên `expireAt` (90 ngày) và partial unique index `{eventId:1, userId:1, type:1}` chống trùng sự kiện Kafka.
 
-### 3.2 Cấu trúc khoá Redis (mọi khoá đều có TTL)
+### 3.2 Cấu trúc khoá Redis (bảo vệ bằng `--requirepass`, mọi khoá đều có TTL)
 - `jwt:bl:{jti}` (đến hết hạn access token), `refresh:{jti}` & `refresh:user:{userId}` (7 ngày), `login:fail:{id}` (15p), `login:lock:{id}` (5p), `approval:{code}` (300s, tiêu thụ bằng `GETDEL`).
 - `guest:session:{sessionId}` (4 giờ, xoá khi release bàn), `cart:{ownerKey}` (7 ngày khách / 4 giờ GUEST).
 - `idem:{userKey}:{key}` (24 giờ, `SET NX` + SHA-256), `pickup:slot:{branchId}:{yyyyMMddHHmm}` (Lua nguyên tử), `lock:order:autocancel` (25s).
@@ -83,9 +85,9 @@ Bảng đối chiếu chi tiết từng yêu cầu (từ #1 đến #16) kèm t�
 
 ## 7. Kiểm thử
 
-- **Kiểm thử đơn vị Backend (`cd backend && mvn -B test jacoco:report jacoco:check`)**: **245/245 test PASS** trên đủ **16 module (13 microservices 3 tầng + `cafe-common` + `cafe-events` + `cafe-system`)**, 0 lỗi, gồm đủ U1–U11 (`PricingCalculatorTest`, `VietQrGeneratorTest`, `OrderStatusMachineTest`, `DeliveryQuoteTest`, `BillSplitterTest`, `CashShiftAndRefundTest`, `LoyaltyCalculatorTest`, `InventoryFefoTest`, `PayrollCalculatorTest`, `GroupOrderServiceTest`, `ReservationServiceTest`, `QuizServiceTest`, `CampaignServiceTest`), `ErrorCodeCoverageTest` (**50/52 mã H4 được kiểm thử**), `PermissionMatrixTest` + `endpoints.csv` (toàn bộ 3 tầng), `RateLimiterConfigTest`, `OrderTransactionSyncTest`.
+- **Kiểm thử đơn vị Backend (`cd backend && mvn -B test jacoco:report jacoco:check`)**: **259/259 test PASS** trên đủ **16 module (13 microservices 3 tầng + `cafe-common` + `cafe-events` + `cafe-system`)**, 0 lỗi, gồm đủ U1–U11, `ErrorCodeCoverageTest` (**50/52 mã H4 được kiểm thử**), `PermissionMatrixTest` + `endpoints.csv`, `GatewayRoutesTest` (Lab 6), `OrderReadIndependenceTest` (Lab 7), `PriceCheckNoCacheTest` & `NotificationServiceTest` trên MongoDB (Lab 8), `RateLimiterConfigTest`, `OrderTransactionSyncTest`.
   - **JaCoCo (ngưỡng ≥ 90% LINE)**: `PricingCalculator` **100%**, `OrderStatusMachine` **100%**, `VietQrGenerator` **100%**, `BillSplitter` **100%**.
-- **Kiểm thử tích hợp (`*IT`, Testcontainers + WireMock + Awaitility)**: Đã viết và biên dịch sạch **10 ca** (`I1`–`I4`, `I6`–`I8`, `I10`–`I12`) trong 7 tệp `*IT.java`, tách khỏi `mvn test` qua `maven-failsafe-plugin` (`mvn verify`). *Chưa chạy thực tế trong lần cập nhật P2 do Docker daemon đang tắt.*
+- **Kiểm thử tích hợp (`*IT`, Testcontainers + WireMock + Awaitility)**: Đã viết và biên dịch sạch **11 ca** (`I1`–`I4`, `I6`–`I8`, `I10`–`I12` + `NotificationMongoIT` dùng `mongo:7.0`), tách khỏi `mvn test` qua `maven-failsafe-plugin` (`mvn verify`). *Chưa chạy thực tế do Docker daemon đang tắt.*
 - **Kiểm thử đơn vị Frontend (`npx tsc --noEmit && npx vitest run && npm run build`)**: **54/54 test PASS** (8 tệp: `utils`, `voucher`, `sse`, `realtimeTier2`, `AdminReportsPage`, `CustomerTier23`, `StaffTier23`, `AdminTier23`), 0 lỗi TypeScript, build production sạch, **không còn `ExtensionFeaturePage`**. Toàn bộ route 3 tầng được lập bảng đối chiếu tại [docs/frontend-routes.md](frontend-routes.md). *(Màn hình Tầng 2/3 mới kiểm thử qua MSW + Vitest, chưa chạy tay trên Compose do Docker daemon đang tắt.)*
 - **Kiểm thử hệ thống trên Docker Compose (lưu tại `docs/evidence/`)**:
   - Đã chạy thật và lưu đầu ra: `smoke.sh 1` (**9/9 PASS**), `load-test.sh` S2 (**50/50 → failover → 20/20**), `kill-test.sh` S3 (**503 → `HD-261220-0002`**), `tier1-checks.txt` (non-root `uid=999(app)`, cô lập DB I7, Redis TTL, JSON log `traceId`), và Phần B của `rate-limit-test.sh`.

@@ -393,19 +393,23 @@ public class OrderService {
         String reservedPromoId = null;
         try {
             Long customerId = user.isCustomer() ? user.userId() : null;
-            String customerName = req.customerName();
-            String customerPhone = req.customerPhone();
+            String customerName = null;
+            String customerPhone = null;
             if (user.isCustomer()) {
-                if (customerName == null || customerName.isBlank() || customerPhone == null || customerPhone.isBlank()) {
-                    try {
-                        UserClient.UserInfo u = userClient.getUser(user.userId());
-                        if (customerName == null || customerName.isBlank()) customerName = u.fullName();
-                        if (customerPhone == null || customerPhone.isBlank()) customerPhone = u.phone();
-                    } catch (Exception ignored) {
+                try {
+                    UserClient.UserInfo u = userClient.getUser(user.userId());
+                    if (u != null) {
+                        customerName = u.fullName();
+                        customerPhone = u.phone();
                     }
+                } catch (Exception ignored) {
                 }
-                if (customerName == null || customerName.isBlank()) customerName = "Khách #" + user.userId();
+                if (customerName == null || customerName.isBlank()) {
+                    customerName = "Khách #" + user.userId();
+                }
             } else {
+                customerName = req.customerName();
+                customerPhone = req.customerPhone();
                 if (customerName == null || customerName.isBlank()) {
                     customerName = "Khách " + (tableName != null ? tableName : "tại bàn");
                 }
@@ -795,7 +799,9 @@ public class OrderService {
                 UserClient.UserPhoneInfo found = userClient.byPhone(customerPhone.trim());
                 if (found != null) {
                     customerId = found.id();
-                    if (customerName == null || customerName.isBlank()) customerName = found.fullName();
+                    if (found.fullName() != null && !found.fullName().isBlank()) {
+                        customerName = found.fullName();
+                    }
                 }
             } catch (Exception ignored) {
             }

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FefoCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.domain</a> &gt; <span class="el_source">FefoCalculator.java</span></div><h1>FefoCalculator.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.domain;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FefoCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.domain</a> &gt; <span class="el_source">FefoCalculator.java</span></div><h1>FefoCalculator.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.inventory.domain;</span>
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -27,14 +27,14 @@ public final class FefoCalculator {
 
     private FefoCalculator() {}
 
-<span class="fc" id="L30">    public record BatchSlice(</span>
+    public record BatchSlice(
             Long batchId,
             BigDecimal quantityRemaining,
             BigDecimal unitCost,
             LocalDate expiryDate
     ) {}
 
-<span class="fc" id="L37">    public record BatchDeduction(</span>
+    public record BatchDeduction(
             Long batchId,
             BigDecimal deducted,
             BigDecimal remaining,
@@ -42,7 +42,7 @@ public final class FefoCalculator {
             BigDecimal cost
     ) {}
 
-<span class="fc" id="L45">    public record FefoResult(</span>
+    public record FefoResult(
             List&lt;BatchDeduction&gt; deductions,
             BigDecimal shortfall,
             BigDecimal totalCost
@@ -52,11 +52,11 @@ public final class FefoCalculator {
         }
     }
 
-<span class="fc" id="L55">    public record RecipeLineSpec(Long ingredientId, BigDecimal quantity) {}</span>
+    public record RecipeLineSpec(Long ingredientId, BigDecimal quantity) {}
 
-<span class="fc" id="L57">    public record OptionAdjustmentSpec(Long optionId, Long ingredientId, BigDecimal deltaQuantity) {}</span>
+    public record OptionAdjustmentSpec(Long optionId, Long ingredientId, BigDecimal deltaQuantity) {}
 
-<span class="fc" id="L59">    public record VarianceResult(</span>
+    public record VarianceResult(
             BigDecimal theoretical,
             BigDecimal actual,
             BigDecimal variance,
@@ -96,7 +96,7 @@ public final class FefoCalculator {
 <span class="fc" id="L96">            deductions.add(new BatchDeduction(batch.batchId(), take, after, unitCost, lineCost));</span>
 <span class="fc" id="L97">            totalCost = totalCost.add(lineCost);</span>
 <span class="fc" id="L98">            remainingNeed = remainingNeed.subtract(take);</span>
-<span class="fc" id="L99">        }</span>
+        }
 
 <span class="fc" id="L101">        BigDecimal shortfall = remainingNeed.max(BigDecimal.ZERO);</span>
 <span class="fc bfc" id="L102" title="All 2 branches covered.">        if (shortfall.compareTo(BigDecimal.ZERO) &gt; 0) {</span>
@@ -119,7 +119,7 @@ public final class FefoCalculator {
 <span class="pc bpc" id="L119" title="1 of 2 branches missed.">        BigDecimal available = currentOnHand == null ? BigDecimal.ZERO : currentOnHand;</span>
 <span class="fc bfc" id="L120" title="All 2 branches covered.">        if (requiredQty.compareTo(available) &gt; 0) {</span>
 <span class="fc" id="L121">            throw new ApiException(</span>
-                    ErrorCode.INSUFFICIENT_STOCK,
+<span class="fc" id="L122">                    ErrorCode.INSUFFICIENT_STOCK,</span>
 <span class="fc" id="L123">                    &quot;Số lượng xuất huỷ vượt quá tồn kho hiện tại (&quot; + available.stripTrailingZeros().toPlainString() + &quot;)&quot;</span>
             );
         }
@@ -144,7 +144,7 @@ public final class FefoCalculator {
 <span class="pc bpc" id="L144" title="2 of 4 branches missed.">                if (line.ingredientId() != null &amp;&amp; line.quantity() != null) {</span>
 <span class="fc" id="L145">                    perUnit.merge(line.ingredientId(), line.quantity(), BigDecimal::add);</span>
                 }
-<span class="fc" id="L147">            }</span>
+            }
         }
 <span class="pc bpc" id="L149" title="2 of 6 branches missed.">        if (adjustments != null &amp;&amp; chosenOptionIds != null &amp;&amp; !chosenOptionIds.isEmpty()) {</span>
 <span class="fc" id="L150">            Set&lt;Long&gt; selected = Set.copyOf(chosenOptionIds);</span>
@@ -153,7 +153,7 @@ public final class FefoCalculator {
 <span class="pc bpc" id="L153" title="2 of 4 branches missed.">                        &amp;&amp; adj.ingredientId() != null &amp;&amp; adj.deltaQuantity() != null) {</span>
 <span class="fc" id="L154">                    perUnit.merge(adj.ingredientId(), adj.deltaQuantity(), BigDecimal::add);</span>
                 }
-<span class="fc" id="L156">            }</span>
+            }
         }
 
 <span class="fc" id="L159">        BigDecimal qtyMultiplier = BigDecimal.valueOf(itemQuantity);</span>
@@ -163,7 +163,7 @@ public final class FefoCalculator {
 <span class="fc bfc" id="L163" title="All 2 branches covered.">            if (clamped.compareTo(BigDecimal.ZERO) &gt; 0) {</span>
 <span class="fc" id="L164">                totalNeeds.put(entry.getKey(), clamped.multiply(qtyMultiplier).setScale(3, RoundingMode.HALF_UP));</span>
             }
-<span class="fc" id="L166">        }</span>
+        }
 <span class="fc" id="L167">        return totalNeeds;</span>
     }
 
@@ -226,7 +226,7 @@ public final class FefoCalculator {
 <span class="fc" id="L226">                theo.setScale(3, RoundingMode.HALF_UP),</span>
 <span class="fc" id="L227">                actual.setScale(3, RoundingMode.HALF_UP),</span>
 <span class="fc" id="L228">                variance.setScale(3, RoundingMode.HALF_UP),</span>
-                varianceValue
+<span class="fc" id="L229">                varianceValue</span>
         );
     }
 

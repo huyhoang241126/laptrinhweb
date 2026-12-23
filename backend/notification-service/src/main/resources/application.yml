@@ -7,31 +7,19 @@ spring:
     name: notification-service
   lifecycle:
     timeout-per-shutdown-phase: 20s
-  datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql:3306/notification_db}
-    username: ${SPRING_DATASOURCE_USERNAME:notification_user}
-    password: ${SPRING_DATASOURCE_PASSWORD:${NOTIFICATION_DB_PASSWORD:notificationpassword}}
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    hikari:
-      connection-timeout: 3000
-      maximum-pool-size: 10
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
   jackson:
     serialization:
       write-dates-as-timestamps: false
     default-property-inclusion: always
     time-zone: Asia/Ho_Chi_Minh
   data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/notification_db}
+      auto-index-creation: true
     redis:
       host: ${SPRING_DATA_REDIS_HOST:redis}
       port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
       timeout: 2s
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
@@ -48,9 +36,6 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       ack-mode: record
-  flyway:
-    enabled: true
-    baseline-on-migrate: true
 
 internal:
   secret: ${INTERNAL_SECRET:dev-internal-secret}
@@ -58,6 +43,8 @@ internal:
 app:
   tier: ${APP_TIER:1}
   demo-endpoints: ${DEMO_ENDPOINTS:false}
+  notification:
+    retention-days: ${NOTIFICATION_RETENTION_DAYS:90}
 
 sse:
   keepalive-ms: 20000
@@ -82,7 +69,7 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db
+          include: readinessState,mongo
   health:
     probes:
       enabled: true

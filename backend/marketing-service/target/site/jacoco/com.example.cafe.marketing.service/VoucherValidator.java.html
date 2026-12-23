@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VoucherValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">VoucherValidator.java</span></div><h1>VoucherValidator.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VoucherValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">VoucherValidator.java</span></div><h1>VoucherValidator.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.marketing.service;</span>
 
 import com.cafe.common.error.VoucherRejectReason;
 import com.cafe.common.util.TimeUtil;
@@ -18,7 +18,7 @@ import java.util.List;
 @Component
 <span class="fc" id="L19">public class VoucherValidator {</span>
 
-<span class="fc" id="L21">    public record VoucherCandidate(</span>
+    public record VoucherCandidate(
             Long id,
             String code,
             String name,
@@ -40,7 +40,7 @@ import java.util.List;
             boolean active
     ) {}
 
-<span class="fc" id="L43">    public record ValidationContext(</span>
+    public record ValidationContext(
             long subtotal,
             String channel,
             Long userId,
@@ -96,7 +96,7 @@ import java.util.List;
 <span class="fc" id="L96">            LocalTime current = vnNow.toLocalTime();</span>
 <span class="pc bpc" id="L97" title="1 of 2 branches missed.">            boolean inWindow = !from.isAfter(to)</span>
 <span class="pc bpc" id="L98" title="1 of 4 branches missed.">                    ? (!current.isBefore(from) &amp;&amp; !current.isAfter(to))</span>
-<span class="pc bnc" id="L99" title="All 4 branches missed.">                    : (!current.isBefore(from) || !current.isAfter(to));</span>
+<span class="nc bnc" id="L99" title="All 4 branches missed.">                    : (!current.isBefore(from) || !current.isAfter(to));</span>
 <span class="fc bfc" id="L100" title="All 2 branches covered.">            if (!inWindow) {</span>
 <span class="fc" id="L101">                return invalid(VoucherRejectReason.TIME_WINDOW, brief);</span>
             }

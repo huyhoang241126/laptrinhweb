@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PricingCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">PricingCalculator.java</span></div><h1>PricingCalculator.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PricingCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">PricingCalculator.java</span></div><h1>PricingCalculator.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.order.service;</span>
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -42,9 +42,9 @@ public final class PricingCalculator {
 <span class="fc" id="L42">        USER_LIMIT</span>
     }
 
-<span class="fc" id="L45">    public record VoucherRule(VoucherType type, long value, Long maxDiscount) {}</span>
+    public record VoucherRule(VoucherType type, long value, Long maxDiscount) {}
 
-<span class="fc" id="L47">    public record VoucherDefinition(</span>
+    public record VoucherDefinition(
             String code,
             VoucherType type,
             long value,
@@ -68,7 +68,7 @@ public final class PricingCalculator {
         }
     }
 
-<span class="fc" id="L71">    public record VoucherEvalContext(</span>
+    public record VoucherEvalContext(
             long subtotal,
             Instant now,
             OrderChannel channel,
@@ -77,7 +77,7 @@ public final class PricingCalculator {
             int userUsedCount
     ) {}
 
-<span class="fc" id="L80">    public record VoucherValidationResult(</span>
+    public record VoucherValidationResult(
             boolean valid,
             long discount,
             VoucherRejectReason reason
@@ -91,11 +91,11 @@ public final class PricingCalculator {
         }
     }
 
-<span class="fc" id="L94">    public record DeliveryTier(double uptoKm, long fee) {}</span>
+    public record DeliveryTier(double uptoKm, long fee) {}
 
-<span class="fc" id="L96">    public record LinePriceInput(long basePrice, List&lt;Long&gt; extraPrices, int quantity) {}</span>
+    public record LinePriceInput(long basePrice, List&lt;Long&gt; extraPrices, int quantity) {}
 
-<span class="fc" id="L98">    public record PriceBreakdown(</span>
+    public record PriceBreakdown(
             long subtotal,
             long voucherDiscount,
             long pointsDiscount,
@@ -248,7 +248,7 @@ public final class PricingCalculator {
 <span class="fc bfc" id="L248" title="All 2 branches covered.">        for (LinePriceInput line : lines) {</span>
 <span class="fc" id="L249">            long up = unitPrice(line.basePrice(), line.extraPrices());</span>
 <span class="fc" id="L250">            subtotal += lineTotal(up, line.quantity());</span>
-<span class="fc" id="L251">        }</span>
+        }
 <span class="fc" id="L252">        long vDiscount = voucherDiscount(subtotal, voucher);</span>
 <span class="fc" id="L253">        long afterVoucher = Math.max(0L, subtotal - vDiscount);</span>
 <span class="fc" id="L254">        long pDiscount = pointsDiscount(usePoints, availablePoints, afterVoucher, DEFAULT_POINT_VALUE);</span>

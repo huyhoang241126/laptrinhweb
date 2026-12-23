@@ -1,0 +1,196 @@
+npm notice run npx
+npm notice run 'newman' run /home/hoangclt/Downloads/laptrinhweb/postman/cafe-gateway.postman_collection.json -e /home/hoangclt/Downloads/laptrinhweb/postman/cafe-local.postman_environment.json --env-var baseUrl=http://localhost:8900 --env-var customerEmail=customer@cafe.local --env-var customerPassword=Demo@1234 --env-var ownerEmail=admin@cafe.local --env-var ownerPassword=Demo@1234 --env-var staffEmail=cashier@cafe.local --env-var staffPassword=Demo@1234 --color off
+newman
+
+Mộc Coffee — API Gateway (Lab 6)
+
+❏ Xác thực
+↳ Đăng nhập Customer
+  POST http://localhost:8900/api/auth/login [200 OK, 1.16kB, 147ms]
+  ✓  Status 200 OK
+  ✓  Nhận được accessToken cho Customer
+
+↳ Đăng nhập Owner
+  POST http://localhost:8900/api/auth/login [200 OK, 2.17kB, 83ms]
+  ✓  Status 200 OK
+  ✓  Nhận được ownerToken cho Owner
+
+↳ Đăng nhập Staff
+  POST http://localhost:8900/api/auth/login [200 OK, 1.6kB, 80ms]
+  ✓  Status 200 OK
+  ✓  Nhận được staffToken cho Staff
+
+❏ Thực đơn (Lab 1)
+↳ Danh sách danh mục
+  GET http://localhost:8900/api/categories [200 OK, 882B, 17ms]
+  ✓  Status 200 OK
+  ✓  Có header X-Gateway và X-Route-Group
+  ✓  Trả về mảng danh mục không rỗng
+
+↳ Danh sách sản phẩm
+  GET http://localhost:8900/api/products [200 OK, 9.37kB, 36ms]
+  ✓  Status 200 OK
+  ✓  Trả về trang sản phẩm có dữ liệu
+
+↳ Chi tiết sản phẩm #1
+  GET http://localhost:8900/api/products/1 [200 OK, 3.07kB, 10ms]
+  ✓  Status 200 OK
+  ✓  Có đầy đủ header X-Instance-Id, X-Gateway, X-Route-Group
+  ✓  Sản phẩm có id và basePrice hợp lệ
+
+❏ Đặt hàng (Lab 2)
+↳ Lấy khung giờ nhận hàng (Pickup Slots)
+  GET http://localhost:8900/api/store/pickup-slots [200 OK, 5.07kB, 38ms]
+  ✓  Status 200 OK
+  ✓  Trả về danh sách khung giờ nhận hàng
+
+↳ Thêm món vào giỏ hàng
+  POST http://localhost:8900/api/cart/items [200 OK, 1.65kB, 211ms]
+  ✓  Status 200 OK
+  ✓  Giỏ hàng có ít nhất 1 món
+
+↳ Tạo đơn hàng (Idempotency-Key)
+  POST http://localhost:8900/api/orders [201 Created, 2.04kB, 268ms]
+  ✓  Status 201 Created
+  ✓  Đơn hàng có id và total > 0
+
+↳ Xem chi tiết đơn hàng vừa tạo
+  GET http://localhost:8900/api/orders/7 [200 OK, 2.02kB, 32ms]
+  ✓  Status 200 OK
+  ✓  Khớp orderId và tổng tiền
+
+❏ Sự kiện (Lab 3)
+↳ Danh sách thông báo trước xác nhận
+  GET http://localhost:8900/api/notifications [200 OK, 511B, 93ms]
+  ✓  Status 200 OK
+
+↳ Nhân viên xác nhận đơn (CONFIRMED)
+  POST http://localhost:8900/api/staff/orders/7/confirm [200 OK, 2.06kB, 64ms]
+  ✓  Status 200 OK
+  ✓  Trạng thái đơn chuyển sang CONFIRMED
+
+↳ Kiểm tra thông báo sau xác nhận (bounded poll)
+  GET http://localhost:8900/api/notifications [200 OK, 511B, 10ms]
+  ✓  Status 200 OK
+  ┌
+  │ 'Using "postman.setNextRequest" is deprecated. Use "pm
+  │ .execution.setNextRequest()" instead.'
+  └
+
+Attempting to set next request to Kiểm tra thông báo sau xác nhận (bounded poll)
+
+↳ Kiểm tra thông báo sau xác nhận (bounded poll)
+  GET http://localhost:8900/api/notifications [200 OK, 717B, 15ms]
+  ✓  Status 200 OK
+  ✓  Đã nhận thông báo ORDER_STATUS từ Kafka event
+
+❏ Thanh toán
+↳ Thu tiền mặt cho đơn hàng
+  POST http://localhost:8900/api/payments/orders/7/pay [409 Conflict, 690B, 1245ms]
+  1. Status 200 hoặc 201
+  2. Thanh toán CASH thành công và có số hoá đơn
+
+❏ Lỗi mong đợi
+↳ Đường dẫn không tồn tại (404)
+  GET http://localhost:8900/api/duong-dan-khong-ton-tai [404 Not Found, 531B, 6ms]
+  ✓  Status 404 Not Found
+  ✓  ErrorResponse có trường code
+
+↳ Gọi endpoint cần đăng nhập không có token (401)
+  GET http://localhost:8900/api/orders/me [401 Unauthorized, 534B, 3ms]
+  ✓  Status 401 Unauthorized
+  ✓  ErrorResponse có mã UNAUTHORIZED
+
+❏ Cân bằng tải (Lab 5)
+↳ Gọi GET /api/products?size=1 để đếm X-Instance-Id
+  GET http://localhost:8900/api/products?size=1 [200 OK, 994B, 67ms]
+  ✓  Status 200 OK (hoặc ghi nhận 429 nếu vượt rate limit)
+  ✓  Có header X-Instance-Id và X-Gateway
+  ┌
+  │ '=== LB SUMMARY === instances={"product-service:3c40e4
+  │ 6502f009617e103eb892190d7f":1} rateLimited429=0'
+  └
+
+❏ Lab 7 - Database per Service
+↳ 1. Đọc giá gốc sản phẩm X
+  GET http://localhost:8900/api/products/1 [200 OK, 3.07kB, 35ms]
+  ✓  Status 200 OK
+
+↳ 2. Thêm sản phẩm X vào giỏ cho đơn A
+  POST http://localhost:8900/api/cart/items [200 OK, 1.06kB, 80ms]
+  ✓  Status 200 OK
+
+↳ 3. Tạo đơn A với giá cũ
+  POST http://localhost:8900/api/orders [201 Created, 1.58kB, 91ms]
+  ✓  Status 201 Created
+  ✓  Lưu snapshot đơn A
+
+↳ 4. Chủ quán tăng giá sản phẩm X (+10.000đ)
+  PUT http://localhost:8900/api/products/1 [200 OK, 3.07kB, 69ms]
+  ✓  Status 200 OK
+  ✓  Giá mới đã cập nhật trong product_db
+
+↳ 5. Kiểm tra GET sản phẩm X trả giá mới
+  GET http://localhost:8900/api/products/1 [200 OK, 3.07kB, 29ms]
+  ✓  Status 200 OK
+  ✓  GET sản phẩm X phản ánh giá mới
+
+↳ 6. Kiểm tra đơn A giữ nguyên giá cũ (snapshot)
+  GET http://localhost:8900/api/orders/8 [200 OK, 1.57kB, 12ms]
+  ✓  Status 200 OK
+  ✓  Đơn A trong order_db không bị ảnh hưởng khi product_db đổi giá
+
+↳ 7. Thêm sản phẩm X vào giỏ cho đơn B
+  POST http://localhost:8900/api/cart/items [200 OK, 1.06kB, 69ms]
+  ✓  Status 200 OK
+
+↳ 8. Tạo đơn B nhận giá mới (+10.000đ)
+  POST http://localhost:8900/api/orders [201 Created, 1.58kB, 108ms]
+  ✓  Status 201 Created
+  ✓  Đơn B có đơn giá tăng đúng 10.000đ so với đơn A
+
+↳ 9. Khôi phục giá gốc sản phẩm X
+  PUT http://localhost:8900/api/products/1 [200 OK, 3.07kB, 55ms]
+  ✓  Status 200 OK
+  ✓  Đã khôi phục giá gốc sản phẩm X
+
+❏ Lab 8 - Cache Benchmark
+↳ Benchmark GET /api/products?size=20
+  GET http://localhost:8900/api/products?size=20 [200 OK, 9.37kB, 48ms]
+  ✓  Status 200 OK
+  ✓  Thời gian phản hồi dưới 2000ms
+  ┌
+  │ 'Cache benchmark latency: 48ms'
+  └
+
+┌─────────────────────────┬────────────────────┬────────────────────┐
+│                         │           executed │             failed │
+├─────────────────────────┼────────────────────┼────────────────────┤
+│              iterations │                  1 │                  0 │
+├─────────────────────────┼────────────────────┼────────────────────┤
+│                requests │                 28 │                  0 │
+├─────────────────────────┼────────────────────┼────────────────────┤
+│            test-scripts │                 28 │                  0 │
+├─────────────────────────┼────────────────────┼────────────────────┤
+│      prerequest-scripts │                  0 │                  0 │
+├─────────────────────────┼────────────────────┼────────────────────┤
+│              assertions │                 53 │                  2 │
+├─────────────────────────┴────────────────────┴────────────────────┤
+│ total run duration: 4.5s                                          │
+├───────────────────────────────────────────────────────────────────┤
+│ total data received: 51.38kB (approx)                             │
+├───────────────────────────────────────────────────────────────────┤
+│ average response time: 107ms [min: 3ms, max: 1245ms, s.d.: 226ms] │
+└───────────────────────────────────────────────────────────────────┘
+
+[31m  # [39m[31m failure        [39m[31m detail                                          [39m
+[90m    [39m[90m                [39m[90m                                                 [39m
+ 1.  AssertionError  Status 200 hoặc 201                             
+                     expected 409 to be one of [ 200, 201 ]          
+                     at assertion:0 in test-script                   
+                     inside "Thanh toán / Thu tiền mặt cho đơn hàng" 
+[90m    [39m[90m                [39m[90m                                                 [39m
+ 2.  AssertionError  Thanh toán CASH thành công và có số hoá đơn     
+                     expected undefined to deeply equal 'CASH'       
+                     at assertion:1 in test-script                   
+                     inside "Thanh toán / Thu tiền mặt cho đơn hàng" 

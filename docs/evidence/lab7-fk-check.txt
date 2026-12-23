@@ -1,0 +1,31 @@
+==================================================================
+Lab 7 — Foreign Key & Cross-Schema Audit
+Timestamp : 2026-12-23T08:38:50+07:00
+Workspace : /home/hoangclt/Downloads/laptrinhweb
+==================================================================
+
+--- [1/2] Flyway Migration Foreign Key Check (Same-Service Only) ---
+[PASS] hr-service: 7 bảng, 1 ràng buộc REFERENCES — tất cả đều nội bộ trong hr-service
+[PASS] inventory-service: 15 bảng, 13 ràng buộc REFERENCES — tất cả đều nội bộ trong inventory-service
+[PASS] marketing-service: 15 bảng, 3 ràng buộc REFERENCES — tất cả đều nội bộ trong marketing-service
+[INFO] notification-service: không có Flyway migration (bỏ qua kiểm tra FK)
+[PASS] order-service: 6 bảng, 1 ràng buộc REFERENCES — tất cả đều nội bộ trong order-service
+[PASS] payment-service: 9 bảng, 1 ràng buộc REFERENCES — tất cả đều nội bộ trong payment-service
+[PASS] product-service: 6 bảng, 4 ràng buộc REFERENCES — tất cả đều nội bộ trong product-service
+[INFO] recommendation-service: không có Flyway migration (bỏ qua kiểm tra FK)
+[PASS] report-service: 6 bảng, 0 ràng buộc REFERENCES — tất cả đều nội bộ trong report-service
+[PASS] store-service: 3 bảng, 3 ràng buộc REFERENCES — tất cả đều nội bộ trong store-service
+[PASS] user-service: 4 bảng, 0 ràng buộc REFERENCES — tất cả đều nội bộ trong user-service
+
+--- [2/2] Cross-Schema Query Scan (_db. trong Java & SQL) ---
+[INFO] backend/report-service/src/main/resources/db/migration/afterMigrate__grant_report_app.sql: bỏ qua GRANT nội bộ trên schema report_db (2:GRANT SELECT, INSERT, UPDATE, DELETE ON report_db.fact_order TO 'report_app'@'%';)
+[INFO] backend/report-service/src/main/resources/db/migration/afterMigrate__grant_report_app.sql: bỏ qua GRANT nội bộ trên schema report_db (3:GRANT SELECT, INSERT, UPDATE, DELETE ON report_db.fact_order_item TO 'report_app'@'%';)
+[INFO] backend/report-service/src/main/resources/db/migration/afterMigrate__grant_report_app.sql: bỏ qua GRANT nội bộ trên schema report_db (4:GRANT SELECT, INSERT, UPDATE, DELETE ON report_db.fact_payment TO 'report_app'@'%';)
+[INFO] backend/report-service/src/main/resources/db/migration/afterMigrate__grant_report_app.sql: bỏ qua GRANT nội bộ trên schema report_db (5:GRANT SELECT, INSERT, UPDATE, DELETE ON report_db.fact_cogs TO 'report_app'@'%';)
+[INFO] backend/report-service/src/main/resources/db/migration/afterMigrate__grant_report_app.sql: bỏ qua GRANT nội bộ trên schema report_db (6:GRANT SELECT, INSERT, UPDATE, DELETE ON report_db.processed_event TO 'report_app'@'%';)
+[INFO] backend/report-service/src/main/resources/db/migration/afterMigrate__grant_report_app.sql: bỏ qua GRANT nội bộ trên schema report_db (9:GRANT SELECT, INSERT ON report_db.audit_log TO 'report_app'@'%';)
+[PASS] Không phát hiện câu truy vấn cross-schema (*_db.) nào trong mã nguồn Java & SQL (src/main)
+
+==================================================================
+OVERALL: PASS (Đã kiểm tra 9 service có migration, 26 FK nội bộ, 0 vi phạm cross-schema)
+==================================================================

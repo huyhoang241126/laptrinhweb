@@ -1,0 +1,34 @@
+==================================================================
+Lab 7 — Order Snapshot & Service Independence Scenario
+Timestamp : 2026-12-23T10:21:20+07:00
+Gateway   : http://localhost:8900
+Accounts  : customer=customer@cafe.local, owner=admin@cafe.local (passwords=***)
+==================================================================
+
+--- [Bước 1] Đăng nhập CUSTOMER & OWNER ---
+[PASS] Đăng nhập thành công CUSTOMER & OWNER
+
+--- [Bước 2] Lấy thông tin sản phẩm X ---
+[PASS] Sản phẩm X: id=1, name="Cà phê sữa", basePrice=29000
+
+--- [Bước 3] Tạo đơn A ở giá gốc ---
+[PASS] Đơn A đã tạo: orderId=5, productName="Cà phê sữa", unitPrice=29000, total=29000
+
+--- [Bước 4] OWNER đổi giá sản phẩm X (+5000) & kiểm tra GET ngay lập tức ---
+[PASS] GET /api/products/1 trả ngay basePrice=34000 (không stale cache)
+
+--- [Bước 5] Kiểm tra đơn A giữ nguyên snapshot & tạo đơn B theo giá mới ---
+[PASS] Đơn A #5 giữ nguyên snapshot: unitPrice=29000, total=29000
+[PASS] Đơn B #6 dùng giá mới: unitPrice=34000, total=34000
+
+--- [Bước 6] Dừng product-service-1 & product-service-2 ---
+[PASS] GET /api/orders/5 khi product-service tắt: HTTP 200, productName="Cà phê sữa", unitPrice=29000
+[PASS] GET /api/orders/me khi product-service tắt: HTTP 200, tìm thấy đơn A=1
+[INFO] Thử gọi POST /api/cart/items (resolve giá) khi product-service tắt -> HTTP 503, body={"timestamp":"2026-12-23T10:21:41.783277768+07:00","status":503,"code":"SERVICE_UNAVAILABLE","message":"Dịch vụ tạm thời không khả dụng","path":"/api/cart/items","traceId":"e5639559-ee20-4457-8408-720e6e72d6b7","fieldErrors":[],"details":null}
+--- Khởi động lại product-service-1 & product-service-2 ---
+[PASS] product-service đã healthy trở lại
+[PASS] Đã khôi phục giá gốc sản phẩm #1 về 29000
+
+==================================================================
+OVERALL: PASS — Snapshot & Service Independence verified end-to-end
+==================================================================

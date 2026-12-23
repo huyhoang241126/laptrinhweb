@@ -14,7 +14,28 @@ import { QueryBoundary } from '@/components/ui/QueryBoundary';
 
 const VARIANCE_NOTE_THRESHOLD = 50_000;
 const QUICK_AMOUNTS = [500_000, 1_000_000, 2_000_000, 3_000_000];
+const DRAWER_REASONS = [
+  'Đổi tiền lẻ cho khách',
+  'Kiểm tiền giữa ca',
+  'Bổ sung tiền lẻ vào két',
+  'Bàn giao tiền mặt',
+];
+const LAST_FLOAT_KEY = 'moc:lastShiftClosingCash';
 const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0'];
+
+function readLastFloat(): string {
+  try {
+    const v = localStorage.getItem(LAST_FLOAT_KEY);
+    if (v && /^\d+$/.test(v)) return v;
+  } catch { /* ignore */ }
+  return '1000000';
+}
+
+function saveLastFloat(amount: number) {
+  try {
+    localStorage.setItem(LAST_FLOAT_KEY, String(Math.max(0, Math.round(amount))));
+  } catch { /* ignore */ }
+}
 
 export function ShiftPage() {
   return (
@@ -28,9 +49,9 @@ function ShiftContent() {
   const qc = useQueryClient();
   const canOpenDrawer = usePerm('CASH_DRAWER_OPEN');
 
-  const [openingStr, setOpeningStr] = useState('1000000');
+  const [openingStr, setOpeningStr] = useState<string>(() => readLastFloat());
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerReason, setDrawerReason] = useState('');
+  const [drawerReason, setDrawerReason] = useState(DRAWER_REASONS[0]);
   const [drawerError, setDrawerError] = useState<string | null>(null);
 
   const [closeOpen, setCloseOpen] = useState(false);
@@ -71,6 +92,9 @@ function ShiftContent() {
     mutationFn: ({ countedCash, note }: { countedCash: number; note: string | null }) =>
       shiftsApi.close(countedCash, note),
     onSuccess: (closed) => {
+      const nextFloat = closed.countedCash ?? closed.expectedCash;
+      saveLastFloat(nextFloat);
+      setOpeningStr(String(nextFloat));
       setCloseOpen(false);
       setCloseError(null);
       setClosedReport(closed);
@@ -222,7 +246,7 @@ function ShiftContent() {
                       <Button
                         variant="secondary"
                         onClick={() => {
-                          setDrawerReason('');
+                          setDrawerReason(DRAWER_REASONS[0]);
                           setDrawerError(null);
                           setDrawerOpen(true);
                         }}
@@ -301,7 +325,7 @@ function ShiftContent() {
                   }}
                   className="space-y-4"
                 >
-                  <Field label="Lý do mở két (bắt buộc)" error={drawerError ?? undefined}>
+                  <Field label="Lý do mở két (tự động điền, có thể chọn nhanh hoặc sửa)" error={drawerError ?? undefined}>
                     <Input
                       value={drawerReason}
                       onChange={(e) => {
@@ -311,6 +335,23 @@ function ShiftContent() {
                       placeholder="vd: Đổi tiền lẻ cho khách"
                     />
                   </Field>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DRAWER_REASONS.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => {
+                          setDrawerReason(r);
+                          setDrawerError(null);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                          drawerReason === r ? 'bg-espresso text-foam' : 'bg-roast/10 text-roast hover:bg-roast/20'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
                   <div className="flex justify-end gap-2">
                     <Button type="button" variant="secondary" onClick={() => setDrawerOpen(false)}>
                       Huỷ
@@ -342,10 +383,27 @@ function ShiftContent() {
                 >
                   <div className="flex items-center justify-between rounded-xl bg-roast/5 px-3 py-2.5 text-sm">
                     <span className="text-roast">Tiền mặt dự kiến</span>
-                    <span className="font-bold tabular-nums">{formatVND(shift.expectedCash)}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold tabular-nums">{formatVND(shift.expectedCash)}</span>
+                      {countedCash !== shift.expectedCash && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCountedStr(String(shift.expectedCash));
+                            setCloseError(null);
+                          }}
+                          className="text-xs font-medium text-caramel hover:underline"
+                        >
+                          Khớp dự kiến
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <Field label="Tiền mặt thực kiểm (VND)">
+                  <Field
+                    label="Tiền mặt thực kiểm (VND)"
+                    hint="Đã tự động điền đúng tiền mặt dự kiến — bạn có thể bấm Xác nhận ngay hoặc chỉnh sửa nếu thực kiểm khác."
+                  >
                     <Input
                       aria-label="Tiền mặt thực kiểm"
                       inputMode="numeric"

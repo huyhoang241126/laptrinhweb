@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HrService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.service</a> &gt; <span class="el_source">HrService.java</span></div><h1>HrService.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HrService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.service</a> &gt; <span class="el_source">HrService.java</span></div><h1>HrService.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -49,13 +49,13 @@ public class HrService {
     private final OutboxPublisher outboxPublisher;
     private final Clock clock;
 
-    public HrService(StaffProfileRepository staffRepo,
+<span class="fc" id="L52">    public HrService(StaffProfileRepository staffRepo,</span>
                      ScheduleSlotRepository slotRepo,
                      SwapRequestRepository swapRepo,
                      AttendanceRepository attendanceRepo,
                      PayrollLineRepository payrollRepo,
                      OutboxPublisher outboxPublisher,
-<span class="fc" id="L58">                     Clock clock) {</span>
+                     Clock clock) {
 <span class="fc" id="L59">        this.staffRepo = staffRepo;</span>
 <span class="fc" id="L60">        this.slotRepo = slotRepo;</span>
 <span class="fc" id="L61">        this.swapRepo = swapRepo;</span>
@@ -104,7 +104,7 @@ public class HrService {
         Long effectiveUserId;
 <span class="nc bnc" id="L105" title="All 2 branches missed.">        if (ctx.hasPerm(&quot;SCHEDULE_MANAGE&quot;)) {</span>
 <span class="nc" id="L106">            effectiveUserId = userId;</span>
-        } else {
+<span class="nc" id="L107">        } else {</span>
 <span class="nc bnc" id="L108" title="All 4 branches missed.">            if (userId != null &amp;&amp; !userId.equals(ctx.userId())) {</span>
 <span class="nc" id="L109">                throw ApiException.forbidden(&quot;Bạn chỉ được xem lịch làm của chính mình&quot;);</span>
             }
@@ -133,7 +133,7 @@ public class HrService {
 <span class="fc" id="L133">        Optional&lt;StaffProfileEntity&gt; staffOpt = staffRepo.findById(req.userId());</span>
 <span class="pc bpc" id="L134" title="2 of 4 branches missed.">        String position = (req.position() != null &amp;&amp; !req.position().isBlank())</span>
 <span class="fc" id="L135">                ? req.position().trim()</span>
-<span class="pc" id="L136">                : staffOpt.map(StaffProfileEntity::getRole).orElse(&quot;BARISTA&quot;);</span>
+<span class="nc" id="L136">                : staffOpt.map(StaffProfileEntity::getRole).orElse(&quot;BARISTA&quot;);</span>
 
 <span class="fc" id="L138">        Instant now = clock.instant();</span>
 <span class="fc" id="L139">        ScheduleSlotEntity slot = new ScheduleSlotEntity();</span>
@@ -263,10 +263,10 @@ public class HrService {
 <span class="nc" id="L263">                        &quot;Không thể huỷ yêu cầu đổi ca ở trạng thái &quot; + swap.getStatus());</span>
             }
 <span class="nc" id="L265">            swap.setStatus(SwapRequestEntity.STATUS_CANCELLED);</span>
-        } else {
+<span class="nc" id="L266">        } else {</span>
 <span class="pc bpc" id="L267" title="1 of 2 branches missed.">            if (!SwapRequestEntity.STATUS_PENDING.equals(swap.getStatus())) {</span>
 <span class="nc" id="L268">                throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
-                        &quot;Yêu cầu đổi ca không ở trạng thái PENDING&quot;);
+<span class="nc" id="L269">                        &quot;Yêu cầu đổi ca không ở trạng thái PENDING&quot;);</span>
             }
 <span class="pc bpc" id="L271" title="2 of 4 branches missed.">            if (swap.getToUserId() != null &amp;&amp; !swap.getToUserId().equals(ctx.userId())) {</span>
 <span class="nc" id="L272">                throw ApiException.forbidden(&quot;Yêu cầu đổi ca này được gửi cho nhân viên khác&quot;);</span>
@@ -274,7 +274,7 @@ public class HrService {
 <span class="pc bpc" id="L274" title="1 of 2 branches missed.">            if (accept) {</span>
 <span class="fc" id="L275">                swap.setToUserId(ctx.userId());</span>
 <span class="fc" id="L276">                swap.setStatus(SwapRequestEntity.STATUS_ACCEPTED);</span>
-            } else {
+<span class="fc" id="L277">            } else {</span>
 <span class="nc" id="L278">                swap.setStatus(SwapRequestEntity.STATUS_REJECTED);</span>
             }
         }
@@ -292,7 +292,7 @@ public class HrService {
 
 <span class="pc bpc" id="L293" title="1 of 2 branches missed.">        if (!SwapRequestEntity.STATUS_ACCEPTED.equals(swap.getStatus())) {</span>
 <span class="nc" id="L294">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
-                    &quot;Chỉ duyệt được yêu cầu đổi ca ở trạng thái ACCEPTED&quot;);
+<span class="nc" id="L295">                    &quot;Chỉ duyệt được yêu cầu đổi ca ở trạng thái ACCEPTED&quot;);</span>
         }
 <span class="fc" id="L297">        ensureSlotNotStarted(slot, &quot;Không thể duyệt đổi ca đã bắt đầu&quot;);</span>
 
@@ -366,7 +366,7 @@ public class HrService {
         Long effectiveUserId;
 <span class="nc bnc" id="L367" title="All 4 branches missed.">        if (ctx.hasPerm(&quot;HR_MANAGE&quot;) || ctx.hasPerm(&quot;SCHEDULE_MANAGE&quot;)) {</span>
 <span class="nc" id="L368">            effectiveUserId = userId;</span>
-        } else {
+<span class="nc" id="L369">        } else {</span>
 <span class="nc bnc" id="L370" title="All 4 branches missed.">            if (userId != null &amp;&amp; !userId.equals(ctx.userId())) {</span>
 <span class="nc" id="L371">                throw ApiException.forbidden(&quot;Bạn chỉ được xem chấm công của chính mình&quot;);</span>
             }
@@ -465,7 +465,7 @@ public class HrService {
 
     private boolean isCheckInLate(Long userId, LocalDate todayVn, ZonedDateTime nowVn) {
 <span class="fc" id="L467">        List&lt;ScheduleSlotEntity&gt; slots = slotRepo.findByUserIdAndWorkDateAndStatusOrderByStartTimeAsc(</span>
-                userId, todayVn, ScheduleSlotEntity.STATUS_SCHEDULED);
+<span class="fc" id="L468">                userId, todayVn, ScheduleSlotEntity.STATUS_SCHEDULED);</span>
 <span class="fc bfc" id="L469" title="All 2 branches covered.">        if (slots.isEmpty()) {</span>
 <span class="fc" id="L470">            return false;</span>
         }
@@ -523,7 +523,7 @@ public class HrService {
 <span class="fc" id="L523">        Map&lt;Long, String&gt; map = new HashMap&lt;&gt;();</span>
 <span class="fc bfc" id="L524" title="All 2 branches covered.">        for (StaffProfileEntity s : staffRepo.findAll()) {</span>
 <span class="fc" id="L525">            map.put(s.getUserId(), s.getFullName());</span>
-<span class="fc" id="L526">        }</span>
+        }
 <span class="fc" id="L527">        return map;</span>
     }
 
@@ -546,7 +546,7 @@ public class HrService {
 <span class="fc" id="L546">        return new ScheduleSlotDto(</span>
 <span class="fc" id="L547">                s.getId(),</span>
 <span class="fc" id="L548">                s.getUserId(),</span>
-                userName,
+<span class="fc" id="L549">                userName,</span>
 <span class="fc" id="L550">                s.getWorkDate(),</span>
 <span class="fc" id="L551">                s.getStartTime().format(HH_MM),</span>
 <span class="fc" id="L552">                s.getEndTime().format(HH_MM),</span>
@@ -576,7 +576,7 @@ public class HrService {
     private PayrollLineDto toPayrollDto(PayrollLineEntity p, String name) {
 <span class="fc" id="L577">        return new PayrollLineDto(</span>
 <span class="fc" id="L578">                p.getUserId(),</span>
-                name,
+<span class="fc" id="L579">                name,</span>
 <span class="fc" id="L580">                p.getMonth(),</span>
 <span class="fc" id="L581">                p.getRegularMinutes(),</span>
 <span class="fc" id="L582">                p.getOvertimeMinutes(),</span>

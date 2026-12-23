@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.cafe.common.ErrorCodeCoverageTest
 -------------------------------------------------------------------------------
-Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.389 s -- in com.cafe.common.ErrorCodeCoverageTest
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.259 s -- in com.cafe.common.ErrorCodeCoverageTest

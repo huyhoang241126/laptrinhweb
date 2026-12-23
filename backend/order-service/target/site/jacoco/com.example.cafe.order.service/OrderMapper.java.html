@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderMapper.java</span></div><h1>OrderMapper.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderMapper.java</span></div><h1>OrderMapper.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
 
 import com.cafe.common.util.TimeUtil;
 import com.example.cafe.order.dto.CartDtos.ChosenOption;
@@ -24,9 +24,9 @@ public class OrderMapper {
     private final Clock clock;
     private final int kdsTargetMinutes;
 
-    public OrderMapper(ObjectMapper objectMapper,
+<span class="fc" id="L27">    public OrderMapper(ObjectMapper objectMapper,</span>
                        Clock clock,
-<span class="fc" id="L29">                       @Value(&quot;${kds.target-minutes:8}&quot;) int kdsTargetMinutes) {</span>
+                       @Value(&quot;${kds.target-minutes:8}&quot;) int kdsTargetMinutes) {
 <span class="fc" id="L30">        this.objectMapper = objectMapper;</span>
 <span class="fc" id="L31">        this.clock = clock;</span>
 <span class="fc" id="L32">        this.kdsTargetMinutes = kdsTargetMinutes;</span>
@@ -97,7 +97,7 @@ public class OrderMapper {
 <span class="fc" id="L97">                e.getTableName(),</span>
 <span class="fc" id="L98">                toVn(e.getPickupAt()),</span>
 <span class="fc" id="L99">                parseDelivery(e.getDeliveryJson()),</span>
-                items,
+<span class="fc" id="L100">                items,</span>
 <span class="fc" id="L101">                e.getSubtotal(),</span>
 <span class="fc" id="L102">                e.getVoucherCode(),</span>
 <span class="fc" id="L103">                e.getVoucherDiscount(),</span>
@@ -109,7 +109,7 @@ public class OrderMapper {
 <span class="fc" id="L109">                e.getNote(),</span>
 <span class="fc" id="L110">                e.getEtaMinutes(),</span>
 <span class="fc" id="L111">                e.getReason(),</span>
-                createdBy,
+<span class="fc" id="L112">                createdBy,</span>
 <span class="fc" id="L113">                toVn(e.getCreatedAt()),</span>
 <span class="fc" id="L114">                toVn(e.getConfirmedAt()),</span>
 <span class="fc" id="L115">                toVn(e.getReadyAt()),</span>
@@ -119,22 +119,22 @@ public class OrderMapper {
     }
 
     public OrderSummaryDto toSummary(OrderEntity e) {
-<span class="nc" id="L122">        int itemCount = e.getItems().stream().mapToInt(OrderItemEntity::getQuantity).sum();</span>
-<span class="nc bnc" id="L123" title="All 2 branches missed.">        String firstItem = e.getItems().isEmpty() ? &quot;&quot; : e.getItems().get(0).getProductName();</span>
-<span class="nc" id="L124">        return new OrderSummaryDto(</span>
-<span class="nc" id="L125">                e.getId(),</span>
-<span class="nc" id="L126">                e.getCode(),</span>
-<span class="nc" id="L127">                e.getChannel(),</span>
-<span class="nc" id="L128">                e.getServiceType(),</span>
-<span class="nc" id="L129">                e.getStatus(),</span>
-<span class="nc" id="L130">                e.getPaymentStatus(),</span>
-<span class="nc" id="L131">                e.getTableName(),</span>
-<span class="nc" id="L132">                e.getCustomerName(),</span>
-<span class="nc" id="L133">                e.getTotal(),</span>
-                itemCount,
-                firstItem,
-<span class="nc" id="L136">                toVn(e.getCreatedAt()),</span>
-<span class="nc" id="L137">                toVn(e.getPickupAt())</span>
+<span class="fc" id="L122">        int itemCount = e.getItems().stream().mapToInt(OrderItemEntity::getQuantity).sum();</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        String firstItem = e.getItems().isEmpty() ? &quot;&quot; : e.getItems().get(0).getProductName();</span>
+<span class="fc" id="L124">        return new OrderSummaryDto(</span>
+<span class="fc" id="L125">                e.getId(),</span>
+<span class="fc" id="L126">                e.getCode(),</span>
+<span class="fc" id="L127">                e.getChannel(),</span>
+<span class="fc" id="L128">                e.getServiceType(),</span>
+<span class="fc" id="L129">                e.getStatus(),</span>
+<span class="fc" id="L130">                e.getPaymentStatus(),</span>
+<span class="fc" id="L131">                e.getTableName(),</span>
+<span class="fc" id="L132">                e.getCustomerName(),</span>
+<span class="fc" id="L133">                e.getTotal(),</span>
+<span class="fc" id="L134">                itemCount,</span>
+<span class="fc" id="L135">                firstItem,</span>
+<span class="fc" id="L136">                toVn(e.getCreatedAt()),</span>
+<span class="fc" id="L137">                toVn(e.getPickupAt())</span>
         );
     }
 
@@ -177,9 +177,9 @@ public class OrderMapper {
 <span class="nc" id="L177">                buildOrderLabel(e),</span>
 <span class="nc" id="L178">                toVn(e.getCreatedAt()),</span>
 <span class="nc" id="L179">                toVn(dueInstant),</span>
-                priority,
+<span class="nc" id="L180">                priority,</span>
 <span class="nc" id="L181">                e.getNote(),</span>
-                kdsItems
+<span class="nc" id="L182">                kdsItems</span>
         );
     }
 
@@ -195,15 +195,15 @@ public class OrderMapper {
 <span class="nc" id="L195">                seq++;</span>
 <span class="nc" id="L196">                labels.add(new CupLabelDto(</span>
 <span class="nc" id="L197">                        e.getCode(),</span>
-                        seq + &quot;/&quot; + totalCups,
+<span class="nc" id="L198">                        seq + &quot;/&quot; + totalCups,</span>
 <span class="nc" id="L199">                        item.getProductName(),</span>
-                        opts,
+<span class="nc" id="L200">                        opts,</span>
 <span class="nc" id="L201">                        item.getNote(),</span>
-                        orderLabel,
-                        printedAt
+<span class="nc" id="L202">                        orderLabel,</span>
+<span class="nc" id="L203">                        printedAt</span>
                 ));
             }
-<span class="nc" id="L206">        }</span>
+        }
 <span class="nc" id="L207">        return labels;</span>
     }
 }

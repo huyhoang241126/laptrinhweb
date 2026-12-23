@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MongoIndexConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.config</a> &gt; <span class="el_source">MongoIndexConfig.java</span></div><h1>MongoIndexConfig.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.config;
+
+import com.example.cafe.notification.document.NotificationDocument;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.index.Index;
+import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.index.PartialIndexFilter;
+import org.springframework.data.mongodb.core.query.Criteria;
+
+import java.time.Duration;
+
+/**
+ * Khởi tạo đầy đủ index MongoDB cho collection `notifications`:
+ * 1. Compound index `{ userId: 1, read: 1, createdAt: -1 }` cho truy vấn danh sách &amp; đếm chưa đọc.
+ * 2. TTL index `{ expireAt: 1 }` với `expireAfterSeconds = 0` để tự động dọn thông báo hết hạn.
+ * 3. Partial unique index `{ eventId: 1, userId: 1, type: 1 }` (chỉ áp dụng khi có `eventId`)
+ *    đảm bảo idempotency cho Kafka consumer mà không cần transaction.
+ */
+@Configuration
+public class MongoIndexConfig {
+<span class="nc" id="L26">    private static final Logger log = LoggerFactory.getLogger(MongoIndexConfig.class);</span>
+
+    public static final String IDX_USER_READ_CREATED = &quot;idx_user_read_created&quot;;
+    public static final String IDX_EXPIRE_AT_TTL = &quot;idx_expire_at_ttl&quot;;
+<span class="nc" id="L30">    public static final String IDX_EVENT_USER_TYPE_UNIQUE = &quot;uq_event_user_type&quot;;</span>
+
+    private final MongoTemplate mongoTemplate;
+
+<span class="nc" id="L34">    public MongoIndexConfig(MongoTemplate mongoTemplate) {</span>
+<span class="nc" id="L35">        this.mongoTemplate = mongoTemplate;</span>
+<span class="nc" id="L36">    }</span>
+
+    @PostConstruct
+    public void ensureIndexes() {
+        try {
+<span class="nc" id="L41">            IndexOperations indexOps = mongoTemplate.indexOps(NotificationDocument.class);</span>
+
+<span class="nc" id="L43">            indexOps.ensureIndex(new Index()</span>
+<span class="nc" id="L44">                    .named(IDX_USER_READ_CREATED)</span>
+<span class="nc" id="L45">                    .on(&quot;userId&quot;, Sort.Direction.ASC)</span>
+<span class="nc" id="L46">                    .on(&quot;read&quot;, Sort.Direction.ASC)</span>
+<span class="nc" id="L47">                    .on(&quot;createdAt&quot;, Sort.Direction.DESC));</span>
+
+<span class="nc" id="L49">            indexOps.ensureIndex(new Index()</span>
+<span class="nc" id="L50">                    .named(IDX_EXPIRE_AT_TTL)</span>
+<span class="nc" id="L51">                    .on(&quot;expireAt&quot;, Sort.Direction.ASC)</span>
+<span class="nc" id="L52">                    .expire(Duration.ZERO));</span>
+
+<span class="nc" id="L54">            indexOps.ensureIndex(new Index()</span>
+<span class="nc" id="L55">                    .named(IDX_EVENT_USER_TYPE_UNIQUE)</span>
+<span class="nc" id="L56">                    .on(&quot;eventId&quot;, Sort.Direction.ASC)</span>
+<span class="nc" id="L57">                    .on(&quot;userId&quot;, Sort.Direction.ASC)</span>
+<span class="nc" id="L58">                    .on(&quot;type&quot;, Sort.Direction.ASC)</span>
+<span class="nc" id="L59">                    .unique()</span>
+<span class="nc" id="L60">                    .partial(PartialIndexFilter.of(Criteria.where(&quot;eventId&quot;).exists(true))));</span>
+
+<span class="nc" id="L62">            log.info(&quot;Ensured MongoDB indexes on notifications collection ({}, {}, {})&quot;,</span>
+<span class="nc" id="L63">                    IDX_USER_READ_CREATED, IDX_EXPIRE_AT_TTL, IDX_EVENT_USER_TYPE_UNIQUE);</span>
+<span class="nc" id="L64">        } catch (Exception e) {</span>
+<span class="nc" id="L65">            log.warn(&quot;Could not ensure MongoDB indexes at startup (will retry on next restart): {}&quot;, e.getMessage());</span>
+        }
+<span class="nc" id="L67">    }</span>
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

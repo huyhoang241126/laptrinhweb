@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.service</a> &gt; <span class="el_source">InventoryService.java</span></div><h1>InventoryService.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.service</a> &gt; <span class="el_source">InventoryService.java</span></div><h1>InventoryService.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -53,7 +53,7 @@ public class InventoryService {
     private final OutboxPublisher outboxPublisher;
     private final Clock clock;
 
-    public InventoryService(IngredientRepository ingredientRepo,
+<span class="fc" id="L56">    public InventoryService(IngredientRepository ingredientRepo,</span>
                             IngredientBatchRepository batchRepo,
                             SupplierRepository supplierRepo,
                             PurchaseReceiptRepository receiptRepo,
@@ -67,7 +67,7 @@ public class InventoryService {
                             StockAlertRepository alertRepo,
                             InventoryAlertAndAvailabilityService alertAndAvailabilityService,
                             OutboxPublisher outboxPublisher,
-<span class="fc" id="L70">                            Clock clock) {</span>
+                            Clock clock) {
 <span class="fc" id="L71">        this.ingredientRepo = ingredientRepo;</span>
 <span class="fc" id="L72">        this.batchRepo = batchRepo;</span>
 <span class="fc" id="L73">        this.supplierRepo = supplierRepo;</span>
@@ -97,7 +97,7 @@ public class InventoryService {
 <span class="fc" id="L97">        Map&lt;Long, LocalDate&gt; nearestByIng = new HashMap&lt;&gt;();</span>
 <span class="pc bpc" id="L98" title="1 of 2 branches missed.">        for (Object[] row : batchRepo.findNearestExpiryByIngredient()) {</span>
 <span class="nc" id="L99">            nearestByIng.put((Long) row[0], (LocalDate) row[1]);</span>
-<span class="nc" id="L100">        }</span>
+        }
 
 <span class="fc" id="L102">        return list.stream()</span>
 <span class="pc bpc" id="L103" title="3 of 4 branches missed.">                .filter(i -&gt; q.isEmpty() || i.getName().toLowerCase(Locale.ROOT).contains(q))</span>
@@ -170,7 +170,7 @@ public class InventoryService {
 <span class="nc" id="L170">                        b.getQuantityRemaining(),</span>
 <span class="nc" id="L171">                        b.getUnitCost(),</span>
 <span class="nc" id="L172">                        b.getExpiryDate()</span>
-                ))
+<span class="nc" id="L173">                ))</span>
 <span class="nc" id="L174">                .toList();</span>
     }
 
@@ -296,7 +296,7 @@ public class InventoryService {
 <span class="fc" id="L296">            movementRepo.save(movement);</span>
 
 <span class="fc" id="L298">            alertAndAvailabilityService.syncStatusAlertsAndAvailability(ingredient, previousStatus, traceId);</span>
-<span class="fc" id="L299">        }</span>
+        }
 
 <span class="fc" id="L301">        receipt.setTotal(total);</span>
 <span class="fc" id="L302">        receiptRepo.save(receipt);</span>
@@ -357,7 +357,7 @@ public class InventoryService {
 <span class="fc" id="L357">            line.setVariance(variance);</span>
 <span class="fc" id="L358">            line.setVarianceValue(varianceValue);</span>
 <span class="fc" id="L359">            savedLines.add(stocktakeLineRepo.save(line));</span>
-<span class="fc" id="L360">        }</span>
+        }
 
 <span class="fc" id="L362">        return toStocktakeDto(st, savedLines, ingMap);</span>
     }
@@ -407,7 +407,7 @@ public class InventoryService {
 <span class="fc" id="L407">                        b.setQuantityRemaining(d.remaining());</span>
 <span class="fc" id="L408">                        batchRepo.save(b);</span>
                     }
-<span class="fc" id="L410">                }</span>
+                }
 <span class="pc bnc" id="L411" title="All 2 branches missed.">            } else if (cmp &gt; 0) {</span>
 <span class="nc" id="L412">                IngredientBatchEntity adjustBatch = new IngredientBatchEntity();</span>
 <span class="nc" id="L413">                adjustBatch.setIngredientId(ing.getId());</span>
@@ -432,7 +432,7 @@ public class InventoryService {
 
 <span class="fc" id="L433">                alertAndAvailabilityService.syncStatusAlertsAndAvailability(ing, previousStatus, traceId);</span>
             }
-<span class="fc" id="L435">        }</span>
+        }
 
 <span class="fc" id="L437">        st.setStatus(StocktakeStatus.CONFIRMED);</span>
 <span class="pc bpc" id="L438" title="1 of 2 branches missed.">        st.setConfirmedBy(auth != null ? auth.userId() : null);</span>
@@ -443,21 +443,21 @@ public class InventoryService {
 <span class="pc bpc" id="L443" title="2 of 4 branches missed.">                auth != null &amp;&amp; auth.userId() != null ? auth.userId() : 0L,</span>
 <span class="pc bpc" id="L444" title="2 of 4 branches missed.">                auth != null &amp;&amp; auth.userId() != null ? &quot;user#&quot; + auth.userId() : &quot;system&quot;,</span>
 <span class="pc bpc" id="L445" title="2 of 4 branches missed.">                auth != null &amp;&amp; auth.role() != null ? auth.role() : &quot;SYSTEM&quot;,</span>
-                &quot;STOCKTAKE_CONFIRM&quot;,
-                &quot;STOCKTAKE&quot;,
+<span class="fc" id="L446">                &quot;STOCKTAKE_CONFIRM&quot;,</span>
+<span class="fc" id="L447">                &quot;STOCKTAKE&quot;,</span>
 <span class="fc" id="L448">                String.valueOf(st.getId()),</span>
-                beforeState,
+<span class="fc" id="L449">                beforeState,</span>
 <span class="fc" id="L450">                Map.of(&quot;status&quot;, StocktakeStatus.CONFIRMED.name(), &quot;code&quot;, st.getCode(), &quot;lineCount&quot;, lines.size()),</span>
 <span class="fc" id="L451">                st.getNote(),</span>
 <span class="pc bpc" id="L452" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
 <span class="fc" id="L453">                OffsetDateTime.ofInstant(now, TimeUtil.VN_ZONE)</span>
         );
 <span class="fc" id="L455">        outboxPublisher.enqueue(</span>
-                Topics.AUDIT_EVENTS,
+<span class="fc" id="L456">                Topics.AUDIT_EVENTS,</span>
 <span class="fc" id="L457">                String.valueOf(st.getId()),</span>
-                EventPayloads.AUDIT_RECORDED,
-                auditPayload,
-                traceId
+<span class="fc" id="L458">                EventPayloads.AUDIT_RECORDED,</span>
+<span class="fc" id="L459">                auditPayload,</span>
+<span class="fc" id="L460">                traceId</span>
         );
 
 <span class="fc" id="L463">        return toStocktakeDto(st, lines, ingMap);</span>
@@ -486,7 +486,7 @@ public class InventoryService {
 <span class="fc" id="L486">                b.setQuantityRemaining(d.remaining());</span>
 <span class="fc" id="L487">                batchRepo.save(b);</span>
             }
-<span class="fc" id="L489">        }</span>
+        }
 
 <span class="fc" id="L491">        Instant now = clock.instant();</span>
 <span class="fc" id="L492">        ing.setOnHand(ing.getOnHand().subtract(qty));</span>
@@ -535,14 +535,14 @@ public class InventoryService {
 <span class="fc" id="L535">        Set&lt;Long&gt; referencedIds = new HashSet&lt;&gt;();</span>
 <span class="fc bfc" id="L536" title="All 2 branches covered.">        for (RecipeLineDto l : req.lines()) {</span>
 <span class="fc" id="L537">            referencedIds.add(l.ingredientId());</span>
-<span class="fc" id="L538">        }</span>
+        }
 <span class="pc bpc" id="L539" title="1 of 2 branches missed.">        List&lt;RecipeAdjustmentDto&gt; adjInputs = req.optionAdjustments() == null ? List.of() : req.optionAdjustments();</span>
 <span class="fc bfc" id="L540" title="All 2 branches covered.">        for (RecipeAdjustmentDto a : adjInputs) {</span>
 <span class="fc" id="L541">            referencedIds.add(a.ingredientId());</span>
-<span class="fc" id="L542">        }</span>
+        }
 <span class="fc bfc" id="L543" title="All 2 branches covered.">        for (Long ingId : referencedIds) {</span>
 <span class="fc" id="L544">            findIngredientOrThrow(ingId);</span>
-<span class="fc" id="L545">        }</span>
+        }
 
 <span class="fc" id="L547">        recipeLineRepo.deleteByRecipeId(recipe.getId());</span>
 <span class="fc" id="L548">        optionAdjRepo.deleteByRecipeId(recipe.getId());</span>
@@ -556,7 +556,7 @@ public class InventoryService {
 <span class="fc" id="L556">            entity.setIngredientId(l.ingredientId());</span>
 <span class="fc" id="L557">            entity.setQuantity(l.quantity().setScale(3, RoundingMode.HALF_UP));</span>
 <span class="fc" id="L558">            savedLines.add(recipeLineRepo.save(entity));</span>
-<span class="fc" id="L559">        }</span>
+        }
 
 <span class="fc" id="L561">        List&lt;OptionAdjustmentEntity&gt; savedAdjs = new ArrayList&lt;&gt;();</span>
 <span class="fc bfc" id="L562" title="All 2 branches covered.">        for (RecipeAdjustmentDto a : adjInputs) {</span>
@@ -566,7 +566,7 @@ public class InventoryService {
 <span class="fc" id="L566">            entity.setIngredientId(a.ingredientId());</span>
 <span class="fc" id="L567">            entity.setDeltaQuantity(a.deltaQuantity().setScale(3, RoundingMode.HALF_UP));</span>
 <span class="fc" id="L568">            savedAdjs.add(optionAdjRepo.save(entity));</span>
-<span class="fc" id="L569">        }</span>
+        }
 
 <span class="fc" id="L571">        return buildRecipeDto(productId, savedLines, savedAdjs);</span>
     }
@@ -647,7 +647,7 @@ public class InventoryService {
 <span class="pc bpc" id="L647" title="1 of 4 branches missed.">            } else if (m.getType() == MovementType.ADJUST &amp;&amp; m.getQuantity().compareTo(BigDecimal.ZERO) &lt; 0) {</span>
 <span class="fc" id="L648">                negAdjustByIng.merge(m.getIngredientId(), m.getQuantity().abs(), BigDecimal::add);</span>
             }
-<span class="fc" id="L650">        }</span>
+        }
 
 <span class="fc" id="L652">        List&lt;IngredientEntity&gt; ingredients = ingredientRepo.findAllByOrderByNameAsc();</span>
 <span class="fc" id="L653">        List&lt;VarianceRowDto&gt; rows = new ArrayList&lt;&gt;();</span>
@@ -669,7 +669,7 @@ public class InventoryService {
 <span class="fc" id="L669">                    v.variance(),</span>
 <span class="fc" id="L670">                    v.varianceValue()</span>
             ));
-<span class="fc" id="L672">        }</span>
+        }
 <span class="fc" id="L673">        return rows;</span>
     }
 
@@ -694,7 +694,7 @@ public class InventoryService {
 <span class="fc" id="L694">                e.getMinLevel(),</span>
 <span class="fc" id="L695">                e.getAvgCost(),</span>
 <span class="fc" id="L696">                e.getStatus(),</span>
-                nearestExpiry
+<span class="fc" id="L697">                nearestExpiry</span>
         );
     }
 
@@ -714,7 +714,7 @@ public class InventoryService {
 <span class="fc" id="L714">                r.getSupplierId(),</span>
 <span class="pc bpc" id="L715" title="1 of 2 branches missed.">                supplier != null ? supplier.getName() : &quot;&quot;,</span>
 <span class="fc" id="L716">                OffsetDateTime.ofInstant(r.getReceivedAt(), TimeUtil.VN_ZONE),</span>
-                lineDtos,
+<span class="fc" id="L717">                lineDtos,</span>
 <span class="fc" id="L718">                r.getTotal(),</span>
 <span class="fc" id="L719">                r.getNote()</span>
         );
@@ -741,7 +741,7 @@ public class InventoryService {
 <span class="fc" id="L741">                st.getCode(),</span>
 <span class="fc" id="L742">                OffsetDateTime.ofInstant(st.getCountedAt(), TimeUtil.VN_ZONE),</span>
 <span class="fc" id="L743">                st.getStatus(),</span>
-                lineDtos,
+<span class="fc" id="L744">                lineDtos,</span>
 <span class="fc" id="L745">                st.getNote()</span>
         );
     }
@@ -761,7 +761,7 @@ public class InventoryService {
 <span class="pc bpc" id="L761" title="1 of 2 branches missed.">            if (ing != null) {</span>
 <span class="fc" id="L762">                cost = cost.add(l.getQuantity().multiply(ing.getAvgCost()));</span>
             }
-<span class="fc" id="L764">        }</span>
+        }
 <span class="fc" id="L765">        List&lt;RecipeAdjustmentDto&gt; adjDtos = adjs.stream()</span>
 <span class="fc" id="L766">                .map(a -&gt; new RecipeAdjustmentDto(a.getOptionId(), a.getIngredientId(), a.getDeltaQuantity()))</span>
 <span class="fc" id="L767">                .toList();</span>

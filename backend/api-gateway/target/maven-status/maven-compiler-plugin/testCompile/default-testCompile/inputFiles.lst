@@ -4,4 +4,5 @@
 /home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/controller/SystemFeaturesControllerTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/filter/FeatureUnavailableFilterTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/filter/JwtAuthFilterTest.java
+/home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/route/GatewayRoutesTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/route/RouteCoverageTest.java

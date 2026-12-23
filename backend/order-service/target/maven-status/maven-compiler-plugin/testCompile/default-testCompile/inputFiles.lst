@@ -1,6 +1,7 @@
 /home/hoangclt/Downloads/laptrinhweb/backend/order-service/src/test/java/com/example/cafe/order/OrderContainers.java
 /home/hoangclt/Downloads/laptrinhweb/backend/order-service/src/test/java/com/example/cafe/order/OrderFlowIT.java
 /home/hoangclt/Downloads/laptrinhweb/backend/order-service/src/test/java/com/example/cafe/order/OrderOutboxKafkaIT.java
+/home/hoangclt/Downloads/laptrinhweb/backend/order-service/src/test/java/com/example/cafe/order/OrderReadIndependenceTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/order-service/src/test/java/com/example/cafe/order/service/GroupOrderServiceTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/order-service/src/test/java/com/example/cafe/order/service/OrderStatusMachineTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/order-service/src/test/java/com/example/cafe/order/service/OrderTier2Test.java

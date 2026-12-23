@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DltAdminController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.controller</a> &gt; <span class="el_source">DltAdminController.java</span></div><h1>DltAdminController.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.controller;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DltAdminController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.controller</a> &gt; <span class="el_source">DltAdminController.java</span></div><h1>DltAdminController.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.controller;
 
 import com.cafe.events.Topics;
 import org.apache.kafka.clients.consumer.Consumer;
@@ -32,7 +32,7 @@ public class DltAdminController {
 <span class="nc" id="L32">            Topics.dlt(Topics.PAYMENT_EVENTS),</span>
 <span class="nc" id="L33">            Topics.dlt(Topics.INVENTORY_EVENTS),</span>
 <span class="nc" id="L34">            Topics.dlt(Topics.REVIEW_EVENTS)</span>
-<span class="nc" id="L35">    );</span>
+    );
 
     private final ConsumerFactory&lt;String, String&gt; consumerFactory;
 
@@ -58,17 +58,17 @@ public class DltAdminController {
 <span class="nc" id="L58">                        long beginOffset = beginning.getOrDefault(tp, 0L);</span>
 <span class="nc" id="L59">                        long endOffset = end.getOrDefault(tp, 0L);</span>
 <span class="nc" id="L60">                        topicCount += Math.max(0L, endOffset - beginOffset);</span>
-                    }
+<span class="nc" id="L61">                    }</span>
                 }
 <span class="nc" id="L63">                counts.put(dltTopic, topicCount);</span>
 <span class="nc" id="L64">                total += topicCount;</span>
-            }
+<span class="nc" id="L65">            }</span>
 <span class="nc" id="L66">        } catch (Exception e) {</span>
 <span class="nc" id="L67">            log.warn(&quot;Failed to inspect DLT topics: {}&quot;, e.getMessage());</span>
 <span class="nc bnc" id="L68" title="All 2 branches missed.">            for (String dltTopic : MONITORED_DLTS) {</span>
 <span class="nc" id="L69">                counts.putIfAbsent(dltTopic, 0L);</span>
-            }
-        }
+<span class="nc" id="L70">            }</span>
+<span class="nc" id="L71">        }</span>
 <span class="nc" id="L72">        return Map.of(&quot;total&quot;, total, &quot;topics&quot;, counts);</span>
     }
 }

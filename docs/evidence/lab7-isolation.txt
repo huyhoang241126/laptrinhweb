@@ -1,0 +1,146 @@
+==================================================================
+Lab 7 — MySQL Schema & User Isolation Verification
+Timestamp : 2026-12-23T10:19:43+07:00
+Passwords : loaded from .env (masked as ***)
+==================================================================
+
+--- [1/3] Cross-Schema Access Denial Matrix (user A -> schema B != A) ---
+[PASS] user_user -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'branches')
+[PASS] user_user -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'products')
+[PASS] user_user -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'orders')
+[PASS] user_user -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'payments')
+[PASS] user_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'fact_order')
+[PASS] user_user -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'ingredient')
+[PASS] user_user -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'voucher')
+[PASS] user_user -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'user_user'@'localhost' for table 'staff_profile')
+[PASS] store_user -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'users')
+[PASS] store_user -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'products')
+[PASS] store_user -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'orders')
+[PASS] store_user -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'payments')
+[PASS] store_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'fact_order')
+[PASS] store_user -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'ingredient')
+[PASS] store_user -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'voucher')
+[PASS] store_user -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'store_user'@'localhost' for table 'staff_profile')
+[PASS] product_user -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'users')
+[PASS] product_user -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'branches')
+[PASS] product_user -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'orders')
+[PASS] product_user -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'payments')
+[PASS] product_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'fact_order')
+[PASS] product_user -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'ingredient')
+[PASS] product_user -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'voucher')
+[PASS] product_user -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'product_user'@'localhost' for table 'staff_profile')
+[PASS] order_user -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'users')
+[PASS] order_user -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'branches')
+[PASS] order_user -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'products')
+[PASS] order_user -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'payments')
+[PASS] order_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'fact_order')
+[PASS] order_user -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'ingredient')
+[PASS] order_user -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'voucher')
+[PASS] order_user -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'order_user'@'localhost' for table 'staff_profile')
+[PASS] payment_user -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'users')
+[PASS] payment_user -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'branches')
+[PASS] payment_user -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'products')
+[PASS] payment_user -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'orders')
+[PASS] payment_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'fact_order')
+[PASS] payment_user -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'ingredient')
+[PASS] payment_user -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'voucher')
+[PASS] payment_user -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'payment_user'@'localhost' for table 'staff_profile')
+[PASS] report_app -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'users')
+[PASS] report_app -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'branches')
+[PASS] report_app -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'products')
+[PASS] report_app -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'orders')
+[PASS] report_app -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'payments')
+[PASS] report_app -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'ingredient')
+[PASS] report_app -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'voucher')
+[PASS] report_app -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_app'@'localhost' for table 'staff_profile')
+[PASS] report_migrator -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'users')
+[PASS] report_migrator -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'branches')
+[PASS] report_migrator -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'products')
+[PASS] report_migrator -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'orders')
+[PASS] report_migrator -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'payments')
+[PASS] report_migrator -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'ingredient')
+[PASS] report_migrator -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'voucher')
+[PASS] report_migrator -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'report_migrator'@'localhost' for table 'staff_profile')
+[PASS] inventory_user -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'users')
+[PASS] inventory_user -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'branches')
+[PASS] inventory_user -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'products')
+[PASS] inventory_user -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'orders')
+[PASS] inventory_user -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'payments')
+[PASS] inventory_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'fact_order')
+[PASS] inventory_user -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'voucher')
+[PASS] inventory_user -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'inventory_user'@'localhost' for table 'staff_profile')
+[PASS] marketing_user -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'users')
+[PASS] marketing_user -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'branches')
+[PASS] marketing_user -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'products')
+[PASS] marketing_user -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'orders')
+[PASS] marketing_user -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'payments')
+[PASS] marketing_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'fact_order')
+[PASS] marketing_user -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'ingredient')
+[PASS] marketing_user -X-> hr_db.staff_profile (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'marketing_user'@'localhost' for table 'staff_profile')
+[PASS] hr_user -X-> user_db.users (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'users')
+[PASS] hr_user -X-> store_db.branches (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'branches')
+[PASS] hr_user -X-> product_db.products (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'products')
+[PASS] hr_user -X-> order_db.orders (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'orders')
+[PASS] hr_user -X-> payment_db.payments (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'payments')
+[PASS] hr_user -X-> report_db.fact_order (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'fact_order')
+[PASS] hr_user -X-> inventory_db.ingredient (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'ingredient')
+[PASS] hr_user -X-> marketing_db.voucher (DENIED: ERROR 1142 (42000) at line 1: SELECT command denied to user 'hr_user'@'localhost' for table 'voucher')
+
+--- [2/3] Least-Privilege Check: report_app on report_db.audit_log ---
+[PASS] report_app bị từ chối UPDATE trên report_db.audit_log: ERROR 1142 (42000) at line 1: UPDATE command denied to user 'report_app'@'localhost' for table 'audit_log'
+[PASS] report_app bị từ chối DELETE trên report_db.audit_log: ERROR 1142 (42000) at line 1: DELETE command denied to user 'report_app'@'localhost' for table 'audit_log'
+
+--- [3/3] SHOW GRANTS FOR '<user>'@'%' ---
+>>> SHOW GRANTS FOR 'user_user'@'%';
+GRANT USAGE ON *.* TO `user_user`@`%`
+GRANT ALL PRIVILEGES ON `user_db`.* TO `user_user`@`%`
+
+>>> SHOW GRANTS FOR 'store_user'@'%';
+GRANT USAGE ON *.* TO `store_user`@`%`
+GRANT ALL PRIVILEGES ON `store_db`.* TO `store_user`@`%`
+
+>>> SHOW GRANTS FOR 'product_user'@'%';
+GRANT USAGE ON *.* TO `product_user`@`%`
+GRANT ALL PRIVILEGES ON `product_db`.* TO `product_user`@`%`
+
+>>> SHOW GRANTS FOR 'order_user'@'%';
+GRANT USAGE ON *.* TO `order_user`@`%`
+GRANT ALL PRIVILEGES ON `order_db`.* TO `order_user`@`%`
+
+>>> SHOW GRANTS FOR 'payment_user'@'%';
+GRANT USAGE ON *.* TO `payment_user`@`%`
+GRANT ALL PRIVILEGES ON `payment_db`.* TO `payment_user`@`%`
+
+>>> SHOW GRANTS FOR 'recommendation_user'@'%';
+GRANT USAGE ON *.* TO `recommendation_user`@`%`
+GRANT ALL PRIVILEGES ON `recommendation_db`.* TO `recommendation_user`@`%`
+
+>>> SHOW GRANTS FOR 'report_migrator'@'%';
+GRANT USAGE ON *.* TO `report_migrator`@`%`
+GRANT ALL PRIVILEGES ON `report_db`.* TO `report_migrator`@`%` WITH GRANT OPTION
+
+>>> SHOW GRANTS FOR 'report_app'@'%';
+GRANT USAGE ON *.* TO `report_app`@`%`
+GRANT SELECT ON `report_db`.* TO `report_app`@`%`
+GRANT SELECT, INSERT ON `report_db`.`audit_log` TO `report_app`@`%`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `report_db`.`fact_cogs` TO `report_app`@`%`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `report_db`.`fact_order_item` TO `report_app`@`%`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `report_db`.`fact_order` TO `report_app`@`%`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `report_db`.`fact_payment` TO `report_app`@`%`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `report_db`.`processed_event` TO `report_app`@`%`
+
+>>> SHOW GRANTS FOR 'inventory_user'@'%';
+GRANT USAGE ON *.* TO `inventory_user`@`%`
+GRANT ALL PRIVILEGES ON `inventory_db`.* TO `inventory_user`@`%`
+
+>>> SHOW GRANTS FOR 'marketing_user'@'%';
+GRANT USAGE ON *.* TO `marketing_user`@`%`
+GRANT ALL PRIVILEGES ON `marketing_db`.* TO `marketing_user`@`%`
+
+>>> SHOW GRANTS FOR 'hr_user'@'%';
+GRANT USAGE ON *.* TO `hr_user`@`%`
+GRANT ALL PRIVILEGES ON `hr_db`.* TO `hr_user`@`%`
+
+==================================================================
+OVERALL: PASS (80 cặp cross-schema bị từ chối, 0 rò rỉ)
+==================================================================

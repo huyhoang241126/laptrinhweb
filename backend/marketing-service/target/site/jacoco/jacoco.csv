@@ -1,23 +1,23 @@
 GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
-marketing-service,com.example.cafe.marketing.service,CampaignService,121,360,9,11,29,90,11,11,5,7
-marketing-service,com.example.cafe.marketing.service,SettingsService,127,4,0,0,32,1,5,1,5,1
-marketing-service,com.example.cafe.marketing.service,ReviewPhotoValidator,42,206,30,40,11,27,27,15,1,6
-marketing-service,com.example.cafe.marketing.service,CrmService,296,0,38,0,59,0,28,0,8,0
-marketing-service,com.example.cafe.marketing.service,LoyaltyCalculator,6,208,6,34,3,48,6,27,0,10
+marketing-service,com.example.cafe.marketing.service,CampaignService,124,360,9,11,29,94,11,11,5,7
+marketing-service,com.example.cafe.marketing.service,SettingsService,127,4,0,0,33,1,5,1,5,1
+marketing-service,com.example.cafe.marketing.service,ReviewPhotoValidator,42,206,30,40,11,37,27,15,1,6
+marketing-service,com.example.cafe.marketing.service,CrmService,297,0,38,0,59,0,28,0,8,0
+marketing-service,com.example.cafe.marketing.service,LoyaltyCalculator,6,211,6,34,3,48,6,27,0,10
 marketing-service,com.example.cafe.marketing.service,VoucherValidator.ValidationContext,0,21,0,0,0,1,0,1,0,1
-marketing-service,com.example.cafe.marketing.service,VoucherService.new TypeReference() {...},3,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.service,VoucherService.new TypeReference() {...},3,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.service,OutboxRelay,105,0,6,0,27,0,7,0,4,0
-marketing-service,com.example.cafe.marketing.service,VoucherValidator,16,292,17,57,1,50,15,26,0,4
-marketing-service,com.example.cafe.marketing.service,LoyaltyService,1008,4,52,0,249,1,47,1,21,1
-marketing-service,com.example.cafe.marketing.service,VoucherService,535,75,60,2,108,32,44,4,13,4
+marketing-service,com.example.cafe.marketing.service,VoucherService.new TypeReference() {...},6,0,0,0,1,0,1,0,1,0
+marketing-service,com.example.cafe.marketing.service,VoucherService.new TypeReference() {...},6,0,0,0,1,0,1,0,1,0
+marketing-service,com.example.cafe.marketing.service,OutboxRelay,105,0,6,0,25,0,7,0,4,0
+marketing-service,com.example.cafe.marketing.service,VoucherValidator,16,292,17,57,2,49,15,26,0,4
+marketing-service,com.example.cafe.marketing.service,LoyaltyService,1014,4,52,0,249,2,47,1,21,1
+marketing-service,com.example.cafe.marketing.service,VoucherService,535,75,60,2,110,32,44,4,13,4
 marketing-service,com.example.cafe.marketing.service,ReviewService.LoadedPhoto,9,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.service,VoucherValidator.VoucherCandidate,0,60,0,0,0,1,0,1,0,1
-marketing-service,com.example.cafe.marketing.service,PromotionService,710,158,72,10,156,39,52,3,11,3
+marketing-service,com.example.cafe.marketing.service,PromotionService,710,158,72,10,173,40,52,3,11,3
 marketing-service,com.example.cafe.marketing.service,ReviewPhotoValidator.ValidatedImage,0,9,0,0,0,1,0,1,0,1
-marketing-service,com.example.cafe.marketing.service,ReviewService,973,0,86,0,221,0,62,0,19,0
+marketing-service,com.example.cafe.marketing.service,ReviewService,975,0,86,0,216,0,62,0,19,0
 marketing-service,com.example.cafe.marketing.service,ReviewService.PreparedPhoto,9,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.service,OutboxPublisher,68,0,0,0,20,0,2,0,2,0
+marketing-service,com.example.cafe.marketing.service,OutboxPublisher,68,0,0,0,19,0,2,0,2,0
 marketing-service,com.example.cafe.marketing,MarketingServiceApplication,8,0,0,0,3,0,2,0,2,0
 marketing-service,com.example.cafe.marketing.client,OrderClient.OrderInfo,60,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.client,FeignConfig,9,0,0,0,3,0,3,0,3,0
@@ -30,9 +30,9 @@ marketing-service,com.example.cafe.marketing.controller,InternalPromotionControl
 marketing-service,com.example.cafe.marketing.controller,AdminReviewController,42,0,0,0,8,0,6,0,6,0
 marketing-service,com.example.cafe.marketing.controller,AdminRewardController,21,0,0,0,6,0,4,0,4,0
 marketing-service,com.example.cafe.marketing.controller,LoyaltyController,31,0,0,0,7,0,5,0,5,0
-marketing-service,com.example.cafe.marketing.config,KafkaConfig,49,0,0,0,12,0,4,0,4,0
+marketing-service,com.example.cafe.marketing.config,KafkaConfig,49,0,0,0,14,0,4,0,4,0
 marketing-service,com.example.cafe.marketing.config,WebConfig,24,0,0,0,5,0,3,0,3,0
-marketing-service,com.example.cafe.marketing.config,MarketingExceptionHandler,37,0,2,0,12,0,3,0,2,0
+marketing-service,com.example.cafe.marketing.config,MarketingExceptionHandler,37,0,2,0,14,0,3,0,2,0
 marketing-service,com.example.cafe.marketing.config,AppConfig,18,0,0,0,4,0,4,0,4,0
 marketing-service,com.example.cafe.marketing.entity,PointsLedgerEntity,59,0,0,0,17,0,17,0,17,0
 marketing-service,com.example.cafe.marketing.entity,ReviewEntity,94,0,0,0,27,0,27,0,27,0
@@ -54,19 +54,19 @@ marketing-service,com.example.cafe.marketing.dto,MarketingDtos.LoyaltyAccountDto
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.PromotionProblem,9,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherActiveRequest,6,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherBriefDto,0,15,0,0,0,1,0,1,0,1
-marketing-service,com.example.cafe.marketing.dto,MarketingDtos.MarketingSettingsDto,0,38,0,0,0,2,0,2,0,2
+marketing-service,com.example.cafe.marketing.dto,MarketingDtos.MarketingSettingsDto,0,38,0,0,0,7,0,2,0,2
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.PromotionCommitRequest,6,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.dto,MarketingDtos.MemberTier,0,42,0,0,0,9,0,3,0,3
+marketing-service,com.example.cafe.marketing.dto,MarketingDtos.MemberTier,0,59,0,0,0,9,0,3,0,3
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.ReviewHiddenRequest,6,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.CustomerStatDto,27,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.ReviewDto,36,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.PromotionReserveRequest,0,18,0,0,0,1,0,1,0,1
-marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherType,15,0,0,0,1,0,1,0,1,0
+marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherType,24,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.PromotionPreviewResponse,18,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherInput,51,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.TierThresholdsDto,0,12,0,0,0,1,0,1,0,1
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.CampaignCreateRequest,15,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.dto,MarketingDtos.ReviewCaseStatus,21,0,0,0,1,0,1,0,1,0
+marketing-service,com.example.cafe.marketing.dto,MarketingDtos.ReviewCaseStatus,34,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.ReviewCaseDto,33,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.CampaignDto,0,27,0,0,0,1,0,1,0,1
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.ReviewCaseUpdateRequest,12,0,0,0,1,0,1,0,1,0
@@ -74,7 +74,7 @@ marketing-service,com.example.cafe.marketing.dto,MarketingDtos.ReviewReplyReques
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherValidateRequest,12,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.RewardInput,27,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.PromotionReserveResponse,21,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.dto,MarketingDtos.CustomerSegment,0,21,0,0,0,1,0,1,0,1
+marketing-service,com.example.cafe.marketing.dto,MarketingDtos.CustomerSegment,0,34,0,0,0,1,0,1,0,1
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.SegmentSummaryDto,9,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.TierMultipliersDto,0,15,0,0,0,1,0,1,0,1
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherDto,57,0,0,0,1,0,1,0,1,0
@@ -83,6 +83,6 @@ marketing-service,com.example.cafe.marketing.dto,MarketingDtos.VoucherValidation
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.PromotionPreviewRequest,18,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.RewardDto,30,0,0,0,1,0,1,0,1,0
 marketing-service,com.example.cafe.marketing.dto,MarketingDtos.TimeWindowDto,9,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.consumer,MarketingEventConsumer,189,0,26,0,40,0,19,0,6,0
-marketing-service,com.example.cafe.marketing.consumer,MarketingEventConsumer.new TypeReference() {...},3,0,0,0,1,0,1,0,1,0
-marketing-service,com.example.cafe.marketing.consumer,MarketingEventConsumer.new TypeReference() {...},3,0,0,0,1,0,1,0,1,0
+marketing-service,com.example.cafe.marketing.consumer,MarketingEventConsumer,189,0,26,0,41,0,19,0,6,0
+marketing-service,com.example.cafe.marketing.consumer,MarketingEventConsumer.new TypeReference() {...},6,0,0,0,1,0,1,0,1,0
+marketing-service,com.example.cafe.marketing.consumer,MarketingEventConsumer.new TypeReference() {...},6,0,0,0,1,0,1,0,1,0

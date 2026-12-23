@@ -18,12 +18,53 @@ import {
 } from './data';
 
 const API = '*/api';
+const MOCK_USERS_STORAGE_KEY = 'moc:mockRegisteredUsers';
 
 let nextId = 500;
 const genId = () => ++nextId;
 
+function loadPersistedMockUsers() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const raw = localStorage.getItem(MOCK_USERS_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as MockUser[];
+    if (!Array.isArray(saved)) return;
+    for (const u of saved) {
+      if (!mockUsers.some((x) => x.id === u.id || (u.email && x.email === u.email))) {
+        mockUsers.push(u);
+      }
+      if (u.id >= nextId) nextId = u.id + 1;
+    }
+  } catch {
+    // ignore storage errors in tests/private mode
+  }
+}
+
+function savePersistedMockUsers() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const custom = mockUsers.filter((u) => u.id >= 500);
+    localStorage.setItem(MOCK_USERS_STORAGE_KEY, JSON.stringify(custom));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+loadPersistedMockUsers();
+
 // Simple in-memory session & cart state
 const sessions = new Map<string, MockUser>();
+const reservationOwners = new Map<number, number>([[1, 1], [2, 1]]);
+const addressesByUser = new Map<number, T.Address[]>([[1, [...mockAddresses]]]);
+function getUserAddresses(userId: number): T.Address[] {
+  let list = addressesByUser.get(userId);
+  if (!list) {
+    list = [];
+    addressesByUser.set(userId, list);
+  }
+  return list;
+}
 let cartLines: T.CartLine[] = [];
 const idempotencyCache = new Map<string, { body: string; status: number; data: unknown }>();
 const rolePermsState: Record<T.Role, T.Permission[]> = {
@@ -287,19 +328,56 @@ const mockAlerts: T.InventoryAlert[] = [
   { id: 2, type: 'OUT_OF_STOCK', ingredientId: 4, ingredientName: 'Bột Matcha Uji', message: 'Đã hết tồn kho', acknowledged: false, createdAt: new Date(Date.now() - 1800_000).toISOString() },
 ];
 
-const mockLoyaltyAccount: T.LoyaltyAccount = {
-  points: 320,
-  tier: 'GOLD',
-  spend12m: 6200000,
-  nextTier: 'DIAMOND',
-  amountToNextTier: 3800000,
-  multiplier: 1.2,
-};
+const TIER_RANK: Record<T.MemberTier, number> = { MEMBER: 0, SILVER: 1, GOLD: 2, DIAMOND: 3 };
 
-const mockPointsHistory: T.PointsEntry[] = [
-  { id: 1, delta: 45, reason: 'EARN', orderId: 1, balanceAfter: 320, createdAt: new Date(Date.now() - 86400_000).toISOString() },
-  { id: 2, delta: -100, reason: 'REDEEM', orderId: null, balanceAfter: 275, createdAt: new Date(Date.now() - 3 * 86400_000).toISOString() },
-];
+const mockLoyaltyAccounts = new Map<number, T.LoyaltyAccount>([
+  [
+    1,
+    {
+      points: 320,
+      tier: 'GOLD',
+      spend12m: 6200000,
+      nextTier: 'DIAMOND',
+      amountToNextTier: 3800000,
+      multiplier: 1.2,
+    },
+  ],
+]);
+
+const mockPointsHistoryByUser = new Map<number, T.PointsEntry[]>([
+  [
+    1,
+    [
+      { id: 1, delta: 45, reason: 'EARN', orderId: 1, balanceAfter: 320, createdAt: new Date(Date.now() - 86400_000).toISOString() },
+      { id: 2, delta: -100, reason: 'REDEEM', orderId: null, balanceAfter: 275, createdAt: new Date(Date.now() - 3 * 86400_000).toISOString() },
+    ],
+  ],
+]);
+
+function getLoyaltyAccount(userId: number): T.LoyaltyAccount {
+  let acc = mockLoyaltyAccounts.get(userId);
+  if (!acc) {
+    acc = {
+      points: 0,
+      tier: 'MEMBER',
+      spend12m: 0,
+      nextTier: 'SILVER',
+      amountToNextTier: 1000000,
+      multiplier: 1.0,
+    };
+    mockLoyaltyAccounts.set(userId, acc);
+  }
+  return acc;
+}
+
+function getPointsHistory(userId: number): T.PointsEntry[] {
+  let list = mockPointsHistoryByUser.get(userId);
+  if (!list) {
+    list = [];
+    mockPointsHistoryByUser.set(userId, list);
+  }
+  return list;
+}
 
 const mockRewards: T.Reward[] = [
   { id: 1, name: 'Giảm 20.000đ cho đơn từ 60.000đ', pointsCost: 150, voucherType: 'FIXED', voucherValue: 20000, maxDiscount: null, minOrder: 60000, validDays: 30, active: true },
@@ -659,10 +737,16 @@ const tier23Handlers = [
       note: b.note ?? null,
       createdAt: new Date().toISOString(),
     };
+    const u = getUser(request);
     mockReservations.unshift(res);
+    if (u) reservationOwners.set(id, u.id);
     return HttpResponse.json(res, { status: 201 });
   }),
-  http.get(`${API}/store/reservations/mine`, () => HttpResponse.json(mockReservations)),
+  http.get(`${API}/store/reservations/mine`, ({ request }) => {
+    const u = getUser(request);
+    const uid = u?.id ?? 1;
+    return HttpResponse.json(mockReservations.filter((r) => reservationOwners.get(r.id) === uid));
+  }),
   http.delete(`${API}/store/reservations/:id`, ({ params }) => {
     const r = mockReservations.find((x) => x.id === Number(params.id));
     if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy lịch đặt bàn.');
@@ -1072,23 +1156,32 @@ const tier23Handlers = [
   ),
 
   // ---- Loyalty & Vouchers ----
-  http.get(`${API}/loyalty/me`, () => HttpResponse.json(mockLoyaltyAccount)),
-  http.get(`${API}/loyalty/me/history`, () =>
-    HttpResponse.json<T.Page<T.PointsEntry>>({
-      content: mockPointsHistory, page: 0, size: 20, totalElements: mockPointsHistory.length, totalPages: 1,
-    }),
-  ),
+  http.get(`${API}/loyalty/me`, ({ request }) => {
+    const u = getUser(request);
+    return HttpResponse.json(getLoyaltyAccount(u?.id ?? 1));
+  }),
+  http.get(`${API}/loyalty/me/history`, ({ request }) => {
+    const u = getUser(request);
+    const history = getPointsHistory(u?.id ?? 1);
+    return HttpResponse.json<T.Page<T.PointsEntry>>({
+      content: history, page: 0, size: 20, totalElements: history.length, totalPages: Math.max(1, Math.ceil(history.length / 20)),
+    });
+  }),
   http.get(`${API}/loyalty/rewards`, () => HttpResponse.json(mockRewards.filter((r) => r.active))),
-  http.post(`${API}/loyalty/rewards/:id/redeem`, ({ params }) => {
+  http.post(`${API}/loyalty/rewards/:id/redeem`, ({ params, request }) => {
+    const u = getUser(request);
+    const uid = u?.id ?? 1;
+    const acc = getLoyaltyAccount(uid);
+    const history = getPointsHistory(uid);
     const reward = mockRewards.find((r) => r.id === Number(params.id));
     if (!reward) return errRes(404, 'NOT_FOUND', 'Không tìm thấy quà đổi điểm.');
-    if (mockLoyaltyAccount.points < reward.pointsCost) {
+    if (acc.points < reward.pointsCost) {
       return errRes(422, 'POINTS_INSUFFICIENT', 'Điểm tích luỹ không đủ.');
     }
-    mockLoyaltyAccount.points -= reward.pointsCost;
-    mockPointsHistory.unshift({
+    acc.points -= reward.pointsCost;
+    history.unshift({
       id: genId(), delta: -reward.pointsCost, reason: 'REDEEM', orderId: null,
-      balanceAfter: mockLoyaltyAccount.points, createdAt: new Date().toISOString(),
+      balanceAfter: acc.points, createdAt: new Date().toISOString(),
     });
     const voucher: T.Voucher = {
       id: genId(),
@@ -1107,20 +1200,34 @@ const tier23Handlers = [
       usageLimit: 1,
       perUserLimit: 1,
       usedCount: 0,
-      ownerUserId: 1,
+      ownerUserId: uid,
       active: true,
     };
     mockVouchers.unshift(voucher);
     return HttpResponse.json(voucher, { status: 201 });
   }),
 
-  http.get(`${API}/vouchers/mine`, () => HttpResponse.json(mockVouchers.filter((v) => v.active))),
+  http.get(`${API}/vouchers/mine`, ({ request }) => {
+    const u = getUser(request);
+    const uid = u?.id ?? 1;
+    const acc = getLoyaltyAccount(uid);
+    const list = mockVouchers.filter((v) => {
+      if (!v.active) return false;
+      if (v.ownerUserId !== null && v.ownerUserId !== uid) return false;
+      if (v.minTier && TIER_RANK[acc.tier] < TIER_RANK[v.minTier]) return false;
+      return true;
+    });
+    return HttpResponse.json(list);
+  }),
   http.post(`${API}/vouchers/validate`, async ({ request }) => {
+    const u = getUser(request);
+    const acc = getLoyaltyAccount(u?.id ?? 1);
     const { code, subtotal, channel } = (await request.json()) as { code: string; subtotal: number; channel: T.OrderChannel };
     const v = mockVouchers.find((x) => x.code.toUpperCase() === code.trim().toUpperCase());
     if (!v) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'NOT_FOUND', voucher: null });
     if (!v.active) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'INACTIVE', voucher: null });
     if (Date.now() > Date.parse(v.endAt)) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'EXPIRED', voucher: null });
+    if (v.minTier && TIER_RANK[acc.tier] < TIER_RANK[v.minTier]) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'TIER', voucher: null });
     if (subtotal < v.minOrder) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'MIN_ORDER', voucher: null });
     if (v.channels && !v.channels.includes(channel)) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'CHANNEL', voucher: null });
     if (v.usageLimit !== null && v.usedCount >= v.usageLimit) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'USED_UP', voucher: null });
@@ -1206,7 +1313,11 @@ const tier23Handlers = [
       content: list, page: 0, size: 10, totalElements: list.length, totalPages: 1,
     });
   }),
-  http.get(`${API}/reviews/mine`, () => HttpResponse.json(mockReviews)),
+  http.get(`${API}/reviews/mine`, ({ request }) => {
+    const u = getUser(request);
+    const uid = u?.id ?? 1;
+    return HttpResponse.json(mockReviews.filter((r) => (r as T.Review & { userId?: number }).userId === uid || (uid === 1 && (r as T.Review & { userId?: number }).userId === undefined)));
+  }),
   http.get(`${API}/admin/reviews`, () =>
     HttpResponse.json<T.Page<T.Review>>({
       content: mockReviews, page: 0, size: 20, totalElements: mockReviews.length, totalPages: 1,
@@ -1619,6 +1730,7 @@ export const handlers = [
       active: true, birthday: null, dietaryPrefs: [], tier: 'MEMBER', points: 0, createdAt: new Date().toISOString(),
     };
     mockUsers.push(u);
+    savePersistedMockUsers();
     const token = `mock-token-${u.id}`;
     sessions.set(token, u);
     return HttpResponse.json<T.AuthResponse>({
@@ -1686,30 +1798,41 @@ export const handlers = [
 
   http.put(`${API}/users/me/password`, () => new HttpResponse(null, { status: 204 })),
 
-  http.get(`${API}/users/me/addresses`, () => HttpResponse.json(mockAddresses)),
+  http.get(`${API}/users/me/addresses`, ({ request }) => {
+    const u = getUser(request);
+    return HttpResponse.json(getUserAddresses(u?.id ?? 1));
+  }),
   http.post(`${API}/users/me/addresses`, async ({ request }) => {
+    const u = getUser(request);
+    const list = getUserAddresses(u?.id ?? 1);
     const b = (await request.json()) as Omit<T.Address, 'id'>;
     const created: T.Address = { ...b, id: genId() };
-    mockAddresses.push(created);
+    list.push(created);
     return HttpResponse.json(created, { status: 201 });
   }),
   http.put(`${API}/users/me/addresses/:id`, async ({ params, request }) => {
+    const u = getUser(request);
+    const list = getUserAddresses(u?.id ?? 1);
     const id = Number(params.id);
     const b = (await request.json()) as Omit<T.Address, 'id'>;
-    const idx = mockAddresses.findIndex((a) => a.id === id);
+    const idx = list.findIndex((a) => a.id === id);
     if (idx < 0) return errRes(404, 'NOT_FOUND', 'Không tìm thấy địa chỉ.');
-    mockAddresses[idx] = { ...b, id };
-    return HttpResponse.json(mockAddresses[idx]);
+    list[idx] = { ...b, id };
+    return HttpResponse.json(list[idx]);
   }),
-  http.delete(`${API}/users/me/addresses/:id`, ({ params }) => {
-    const idx = mockAddresses.findIndex((a) => a.id === Number(params.id));
-    if (idx >= 0) mockAddresses.splice(idx, 1);
+  http.delete(`${API}/users/me/addresses/:id`, ({ params, request }) => {
+    const u = getUser(request);
+    const list = getUserAddresses(u?.id ?? 1);
+    const idx = list.findIndex((a) => a.id === Number(params.id));
+    if (idx >= 0) list.splice(idx, 1);
     return new HttpResponse(null, { status: 204 });
   }),
-  http.put(`${API}/users/me/addresses/:id/default`, ({ params }) => {
+  http.put(`${API}/users/me/addresses/:id/default`, ({ params, request }) => {
+    const u = getUser(request);
+    const list = getUserAddresses(u?.id ?? 1);
     const id = Number(params.id);
-    for (const a of mockAddresses) a.isDefault = a.id === id;
-    const target = mockAddresses.find((a) => a.id === id);
+    for (const a of list) a.isDefault = a.id === id;
+    const target = list.find((a) => a.id === id);
     return target ? HttpResponse.json(target) : errRes(404, 'NOT_FOUND', 'Không tìm thấy.');
   }),
 
@@ -1806,9 +1929,24 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
-  http.post(`${API}/products/:id/image`, ({ params }) => {
+  http.post(`${API}/products/:id/image`, async ({ params, request }) => {
     const p = mockProducts.find((x) => x.id === Number(params.id));
-    const imageUrl = `https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=400&sig=${params.id}`;
+    let imageUrl = `https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=600&q=80`;
+    try {
+      const fd = await request.formData();
+      const file = fd.get('file');
+      if (file instanceof File) {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 8192) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        }
+        imageUrl = `data:${file.type || 'image/jpeg'};base64,${btoa(bin)}`;
+      }
+    } catch {
+      // fallback to default imageUrl
+    }
     if (p) p.imageUrl = imageUrl;
     return HttpResponse.json({ imageUrl });
   }),
@@ -1864,6 +2002,15 @@ export const handlers = [
   http.get(`${API}/recommendations/popular`, ({ request }) => {
     const limit = Number(new URL(request.url).searchParams.get('limit') ?? 8);
     return HttpResponse.json(mockProducts.filter((p) => p.active).slice(0, limit));
+  }),
+
+  http.get(`${API}/recommendations/similar/:id`, ({ params, request }) => {
+    const id = Number(params.id);
+    const limit = Number(new URL(request.url).searchParams.get('limit') ?? 4);
+    const current = mockProducts.find((p) => p.id === id);
+    const sameCat = mockProducts.filter((p) => p.active && p.id !== id && (!current || p.categoryId === current.categoryId));
+    const others = mockProducts.filter((p) => p.active && p.id !== id && current && p.categoryId !== current.categoryId);
+    return HttpResponse.json([...sameCat, ...others].slice(0, limit));
   }),
 
   // Cart
@@ -1972,11 +2119,17 @@ export const handlers = [
   }),
 
   http.get(`${API}/orders/me`, ({ request }) => {
+    const u = getUser(request);
     const sp = new URL(request.url).searchParams;
     const st = sp.get('status');
-    const list = st ? mockOrders.filter((o) => o.status === st) : mockOrders;
+    let list = mockOrders.filter((o) => {
+      if (!u) return true;
+      if (u.role === 'GUEST') return o.tableId === u.tableId;
+      return o.customerId === u.id;
+    });
+    if (st) list = list.filter((o) => o.status === st);
     return HttpResponse.json<T.Page<T.OrderSummary>>({
-      content: list.map(toOrderSummary), page: 0, size: 20, totalElements: list.length, totalPages: 1,
+      content: list.map(toOrderSummary), page: 0, size: 20, totalElements: list.length, totalPages: Math.max(1, Math.ceil(list.length / 20)),
     });
   }),
 

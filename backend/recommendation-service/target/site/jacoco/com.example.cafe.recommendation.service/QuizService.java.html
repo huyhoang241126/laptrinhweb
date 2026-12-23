@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>QuizService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">recommendation-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.recommendation.service</a> &gt; <span class="el_source">QuizService.java</span></div><h1>QuizService.java</h1><pre class="source lang-java linenums">package com.example.cafe.recommendation.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>QuizService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">recommendation-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.recommendation.service</a> &gt; <span class="el_source">QuizService.java</span></div><h1>QuizService.java</h1><pre class="source lang-java linenums">package com.example.cafe.recommendation.service;
 
 import com.cafe.common.web.AuthContext;
 import com.example.cafe.recommendation.client.ProductClient;
@@ -66,29 +66,45 @@ public class QuizService {
                             new QuizOption(&quot;yes&quot;, &quot;Có sữa / béo mịn&quot;),
                             new QuizOption(&quot;no&quot;, &quot;Không sữa / thanh vị&quot;)
                     )
+            ),
+            new QuizQuestion(
+                    &quot;q_style&quot;,
+                    &quot;Hôm nay bạn muốn thưởng thức kiểu đồ uống nào?&quot;,
+<span class="fc" id="L73">                    List.of(</span>
+                            new QuizOption(&quot;hot&quot;, &quot;Nóng ấm êm dịu&quot;),
+                            new QuizOption(&quot;iced&quot;, &quot;Đá lạnh sảng khoái&quot;),
+                            new QuizOption(&quot;blended&quot;, &quot;Đá xay / sinh tố sánh mịn&quot;),
+                            new QuizOption(&quot;light&quot;, &quot;Trà trái cây thanh mát nhẹ bụng&quot;)
+                    )
             )
     );
 
-<span class="fc" id="L72">    private static final Map&lt;String, Map&lt;String, OptionWeight&gt;&gt; WEIGHTS = Map.of(</span>
-<span class="fc" id="L73">            &quot;q_flavor&quot;, Map.of(</span>
-<span class="fc" id="L74">                    &quot;bold&quot;, new OptionWeight(Map.of(&quot;ROASTY&quot;, 3, &quot;CHOCOLATEY&quot;, 2, &quot;NUTTY&quot;, 1), Map.of(&quot;HIGH&quot;, 1), Map.of(&quot;LOW&quot;, 1), 0, 1),</span>
-<span class="fc" id="L75">                    &quot;fruity&quot;, new OptionWeight(Map.of(&quot;FRUITY&quot;, 3, &quot;FLORAL&quot;, 2, &quot;CITRUS&quot;, 1), Map.of(&quot;NONE&quot;, 1), Map.of(&quot;MEDIUM&quot;, 1), 0, 1),</span>
-<span class="fc" id="L76">                    &quot;creamy&quot;, new OptionWeight(Map.of(&quot;CREAMY&quot;, 3, &quot;CARAMEL&quot;, 2, &quot;NUTTY&quot;, 1), Map.of(&quot;LOW&quot;, 1), Map.of(&quot;HIGH&quot;, 1), 1, 0),</span>
-<span class="fc" id="L77">                    &quot;herbal&quot;, new OptionWeight(Map.of(&quot;HERBAL&quot;, 3, &quot;FLORAL&quot;, 2, &quot;EARTHY&quot;, 1), Map.of(&quot;LOW&quot;, 1), Map.of(&quot;LOW&quot;, 1), 0, 0)</span>
+<span class="fc" id="L82">    private static final Map&lt;String, Map&lt;String, OptionWeight&gt;&gt; WEIGHTS = Map.of(</span>
+<span class="fc" id="L83">            &quot;q_flavor&quot;, Map.of(</span>
+<span class="fc" id="L84">                    &quot;bold&quot;, new OptionWeight(Map.of(&quot;ROASTY&quot;, 3, &quot;CHOCOLATEY&quot;, 2, &quot;NUTTY&quot;, 1), Map.of(&quot;HIGH&quot;, 1), Map.of(&quot;LOW&quot;, 1), 0, 1),</span>
+<span class="fc" id="L85">                    &quot;fruity&quot;, new OptionWeight(Map.of(&quot;FRUITY&quot;, 3, &quot;FLORAL&quot;, 2, &quot;CITRUS&quot;, 1), Map.of(&quot;NONE&quot;, 1), Map.of(&quot;MEDIUM&quot;, 1), 0, 1),</span>
+<span class="fc" id="L86">                    &quot;creamy&quot;, new OptionWeight(Map.of(&quot;CREAMY&quot;, 3, &quot;CARAMEL&quot;, 2, &quot;NUTTY&quot;, 1), Map.of(&quot;LOW&quot;, 1), Map.of(&quot;HIGH&quot;, 1), 1, 0),</span>
+<span class="fc" id="L87">                    &quot;herbal&quot;, new OptionWeight(Map.of(&quot;HERBAL&quot;, 3, &quot;FLORAL&quot;, 2, &quot;EARTHY&quot;, 1), Map.of(&quot;LOW&quot;, 1), Map.of(&quot;LOW&quot;, 1), 0, 0)</span>
             ),
-<span class="fc" id="L79">            &quot;q_caffeine&quot;, Map.of(</span>
-<span class="fc" id="L80">                    &quot;none&quot;, new OptionWeight(Map.of(&quot;FRUITY&quot;, 1), Map.of(&quot;NONE&quot;, 4), Map.of(), 0, 0),</span>
-<span class="fc" id="L81">                    &quot;low&quot;, new OptionWeight(Map.of(), Map.of(&quot;LOW&quot;, 4), Map.of(), 0, 0),</span>
-<span class="fc" id="L82">                    &quot;high&quot;, new OptionWeight(Map.of(&quot;ROASTY&quot;, 1), Map.of(&quot;HIGH&quot;, 4), Map.of(), 0, 0)</span>
+<span class="fc" id="L89">            &quot;q_caffeine&quot;, Map.of(</span>
+<span class="fc" id="L90">                    &quot;none&quot;, new OptionWeight(Map.of(&quot;FRUITY&quot;, 1), Map.of(&quot;NONE&quot;, 4), Map.of(), 0, 0),</span>
+<span class="fc" id="L91">                    &quot;low&quot;, new OptionWeight(Map.of(), Map.of(&quot;LOW&quot;, 4), Map.of(), 0, 0),</span>
+<span class="fc" id="L92">                    &quot;high&quot;, new OptionWeight(Map.of(&quot;ROASTY&quot;, 1), Map.of(&quot;HIGH&quot;, 4), Map.of(), 0, 0)</span>
             ),
-<span class="fc" id="L84">            &quot;q_sweetness&quot;, Map.of(</span>
-<span class="fc" id="L85">                    &quot;low&quot;, new OptionWeight(Map.of(), Map.of(), Map.of(&quot;LOW&quot;, 4), 0, 0),</span>
-<span class="fc" id="L86">                    &quot;medium&quot;, new OptionWeight(Map.of(), Map.of(), Map.of(&quot;MEDIUM&quot;, 4), 0, 0),</span>
-<span class="fc" id="L87">                    &quot;high&quot;, new OptionWeight(Map.of(&quot;CARAMEL&quot;, 1), Map.of(), Map.of(&quot;HIGH&quot;, 4), 0, 0)</span>
+<span class="fc" id="L94">            &quot;q_sweetness&quot;, Map.of(</span>
+<span class="fc" id="L95">                    &quot;low&quot;, new OptionWeight(Map.of(), Map.of(), Map.of(&quot;LOW&quot;, 4), 0, 0),</span>
+<span class="fc" id="L96">                    &quot;medium&quot;, new OptionWeight(Map.of(), Map.of(), Map.of(&quot;MEDIUM&quot;, 4), 0, 0),</span>
+<span class="fc" id="L97">                    &quot;high&quot;, new OptionWeight(Map.of(&quot;CARAMEL&quot;, 1), Map.of(), Map.of(&quot;HIGH&quot;, 4), 0, 0)</span>
             ),
-<span class="fc" id="L89">            &quot;q_milk&quot;, Map.of(</span>
-<span class="fc" id="L90">                    &quot;yes&quot;, new OptionWeight(Map.of(&quot;CREAMY&quot;, 1), Map.of(), Map.of(), 4, 0),</span>
-<span class="fc" id="L91">                    &quot;no&quot;, new OptionWeight(Map.of(), Map.of(), Map.of(), 0, 4)</span>
+<span class="fc" id="L99">            &quot;q_milk&quot;, Map.of(</span>
+<span class="fc" id="L100">                    &quot;yes&quot;, new OptionWeight(Map.of(&quot;CREAMY&quot;, 1), Map.of(), Map.of(), 4, 0),</span>
+<span class="fc" id="L101">                    &quot;no&quot;, new OptionWeight(Map.of(), Map.of(), Map.of(), 0, 4)</span>
+            ),
+<span class="fc" id="L103">            &quot;q_style&quot;, Map.of(</span>
+<span class="fc" id="L104">                    &quot;hot&quot;, new OptionWeight(Map.of(&quot;ROASTY&quot;, 1, &quot;NUTTY&quot;, 1), Map.of(&quot;LOW&quot;, 1), Map.of(&quot;MEDIUM&quot;, 1), 1, 0),</span>
+<span class="fc" id="L105">                    &quot;iced&quot;, new OptionWeight(Map.of(&quot;ROASTY&quot;, 1), Map.of(&quot;HIGH&quot;, 1), Map.of(&quot;LOW&quot;, 1), 0, 1),</span>
+<span class="fc" id="L106">                    &quot;blended&quot;, new OptionWeight(Map.of(&quot;CREAMY&quot;, 2, &quot;CARAMEL&quot;, 1), Map.of(&quot;LOW&quot;, 1), Map.of(&quot;HIGH&quot;, 1), 2, 0),</span>
+<span class="fc" id="L107">                    &quot;light&quot;, new OptionWeight(Map.of(&quot;FRUITY&quot;, 2, &quot;FLORAL&quot;, 1), Map.of(&quot;NONE&quot;, 1), Map.of(&quot;LOW&quot;, 1), 0, 2)</span>
             )
     );
 
@@ -98,122 +114,122 @@ public class QuizService {
 
     public QuizService(ProductClient productClient,
                        StringRedisTemplate redisTemplate,
-<span class="fc" id="L101">                       ObjectMapper objectMapper) {</span>
-<span class="fc" id="L102">        this.productClient = productClient;</span>
-<span class="fc" id="L103">        this.redisTemplate = redisTemplate;</span>
-<span class="fc" id="L104">        this.objectMapper = objectMapper;</span>
-<span class="fc" id="L105">    }</span>
+<span class="fc" id="L117">                       ObjectMapper objectMapper) {</span>
+<span class="fc" id="L118">        this.productClient = productClient;</span>
+<span class="fc" id="L119">        this.redisTemplate = redisTemplate;</span>
+<span class="fc" id="L120">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L121">    }</span>
 
     public List&lt;QuizQuestion&gt; getQuestions() {
-<span class="nc" id="L108">        return QUESTIONS;</span>
+<span class="nc" id="L124">        return QUESTIONS;</span>
     }
 
     public TasteProfile computeTasteProfile(Map&lt;String, String&gt; answers) {
-<span class="fc" id="L112">        Map&lt;String, Integer&gt; flavorScores = new HashMap&lt;&gt;();</span>
-<span class="fc" id="L113">        Map&lt;String, Integer&gt; caffeineScores = new HashMap&lt;&gt;();</span>
-<span class="fc" id="L114">        Map&lt;String, Integer&gt; sweetnessScores = new HashMap&lt;&gt;();</span>
-<span class="fc" id="L115">        int milkYes = 0;</span>
-<span class="fc" id="L116">        int milkNo = 0;</span>
+<span class="fc" id="L128">        Map&lt;String, Integer&gt; flavorScores = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L129">        Map&lt;String, Integer&gt; caffeineScores = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L130">        Map&lt;String, Integer&gt; sweetnessScores = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L131">        int milkYes = 0;</span>
+<span class="fc" id="L132">        int milkNo = 0;</span>
 
-<span class="pc bpc" id="L118" title="1 of 2 branches missed.">        if (answers != null) {</span>
-<span class="fc bfc" id="L119" title="All 2 branches covered.">            for (Map.Entry&lt;String, String&gt; entry : answers.entrySet()) {</span>
-<span class="fc" id="L120">                String qId = entry.getKey();</span>
-<span class="fc" id="L121">                String optId = entry.getValue();</span>
-<span class="pc bpc" id="L122" title="2 of 4 branches missed.">                if (qId == null || optId == null) continue;</span>
-<span class="fc" id="L123">                Map&lt;String, OptionWeight&gt; qWeights = WEIGHTS.get(qId.trim());</span>
-<span class="pc bpc" id="L124" title="1 of 2 branches missed.">                if (qWeights == null) continue;</span>
-<span class="fc" id="L125">                OptionWeight w = qWeights.get(optId.trim().toLowerCase(Locale.ROOT));</span>
-<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                if (w == null) continue;</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">        if (answers != null) {</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">            for (Map.Entry&lt;String, String&gt; entry : answers.entrySet()) {</span>
+<span class="fc" id="L136">                String qId = entry.getKey();</span>
+<span class="fc" id="L137">                String optId = entry.getValue();</span>
+<span class="pc bpc" id="L138" title="2 of 4 branches missed.">                if (qId == null || optId == null) continue;</span>
+<span class="fc" id="L139">                Map&lt;String, OptionWeight&gt; qWeights = WEIGHTS.get(qId.trim());</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">                if (qWeights == null) continue;</span>
+<span class="fc" id="L141">                OptionWeight w = qWeights.get(optId.trim().toLowerCase(Locale.ROOT));</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">                if (w == null) continue;</span>
 
-<span class="fc" id="L128">                w.flavorWeights().forEach((k, v) -&gt; flavorScores.merge(k, v, Integer::sum));</span>
-<span class="fc" id="L129">                w.caffeineWeights().forEach((k, v) -&gt; caffeineScores.merge(k, v, Integer::sum));</span>
-<span class="fc" id="L130">                w.sweetnessWeights().forEach((k, v) -&gt; sweetnessScores.merge(k, v, Integer::sum));</span>
-<span class="fc" id="L131">                milkYes += w.milkYesWeight();</span>
-<span class="fc" id="L132">                milkNo += w.milkNoWeight();</span>
-<span class="fc" id="L133">            }</span>
+<span class="fc" id="L144">                w.flavorWeights().forEach((k, v) -&gt; flavorScores.merge(k, v, Integer::sum));</span>
+<span class="fc" id="L145">                w.caffeineWeights().forEach((k, v) -&gt; caffeineScores.merge(k, v, Integer::sum));</span>
+<span class="fc" id="L146">                w.sweetnessWeights().forEach((k, v) -&gt; sweetnessScores.merge(k, v, Integer::sum));</span>
+<span class="fc" id="L147">                milkYes += w.milkYesWeight();</span>
+<span class="fc" id="L148">                milkNo += w.milkNoWeight();</span>
+<span class="fc" id="L149">            }</span>
         }
 
-<span class="fc" id="L136">        List&lt;String&gt; topFlavors = flavorScores.entrySet().stream()</span>
-<span class="fc" id="L137">                .sorted(Comparator.&lt;Map.Entry&lt;String, Integer&gt;&gt;comparingInt(Map.Entry::getValue).reversed()</span>
-<span class="fc" id="L138">                        .thenComparing(Map.Entry::getKey))</span>
-<span class="fc" id="L139">                .limit(2)</span>
-<span class="fc" id="L140">                .map(Map.Entry::getKey)</span>
-<span class="fc" id="L141">                .toList();</span>
-<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        if (topFlavors.isEmpty()) {</span>
-<span class="nc" id="L143">            topFlavors = List.of(&quot;ROASTY&quot;, &quot;CREAMY&quot;);</span>
+<span class="fc" id="L152">        List&lt;String&gt; topFlavors = flavorScores.entrySet().stream()</span>
+<span class="fc" id="L153">                .sorted(Comparator.&lt;Map.Entry&lt;String, Integer&gt;&gt;comparingInt(Map.Entry::getValue).reversed()</span>
+<span class="fc" id="L154">                        .thenComparing(Map.Entry::getKey))</span>
+<span class="fc" id="L155">                .limit(2)</span>
+<span class="fc" id="L156">                .map(Map.Entry::getKey)</span>
+<span class="fc" id="L157">                .toList();</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">        if (topFlavors.isEmpty()) {</span>
+<span class="nc" id="L159">            topFlavors = List.of(&quot;ROASTY&quot;, &quot;CREAMY&quot;);</span>
         }
 
-<span class="fc" id="L146">        String caffeine = pickTopKey(caffeineScores, List.of(&quot;HIGH&quot;, &quot;LOW&quot;, &quot;NONE&quot;), &quot;LOW&quot;);</span>
-<span class="fc" id="L147">        String sweetness = pickTopKey(sweetnessScores, List.of(&quot;MEDIUM&quot;, &quot;LOW&quot;, &quot;HIGH&quot;), &quot;MEDIUM&quot;);</span>
-<span class="pc bpc" id="L148" title="1 of 4 branches missed.">        boolean milk = milkYes &gt;= milkNo &amp;&amp; milkYes &gt; 0;</span>
+<span class="fc" id="L162">        String caffeine = pickTopKey(caffeineScores, List.of(&quot;HIGH&quot;, &quot;LOW&quot;, &quot;NONE&quot;), &quot;LOW&quot;);</span>
+<span class="fc" id="L163">        String sweetness = pickTopKey(sweetnessScores, List.of(&quot;MEDIUM&quot;, &quot;LOW&quot;, &quot;HIGH&quot;), &quot;MEDIUM&quot;);</span>
+<span class="pc bpc" id="L164" title="1 of 4 branches missed.">        boolean milk = milkYes &gt;= milkNo &amp;&amp; milkYes &gt; 0;</span>
 
-<span class="fc" id="L150">        return new TasteProfile(topFlavors, caffeine, sweetness, milk);</span>
+<span class="fc" id="L166">        return new TasteProfile(topFlavors, caffeine, sweetness, milk);</span>
     }
 
     public QuizResult evaluateAndRecommend(Map&lt;String, String&gt; answers, AuthContext user) {
-<span class="fc" id="L154">        TasteProfile profile = computeTasteProfile(answers);</span>
+<span class="fc" id="L170">        TasteProfile profile = computeTasteProfile(answers);</span>
 
-<span class="pc bpc" id="L156" title="2 of 6 branches missed.">        if (user != null &amp;&amp; user.isCustomer() &amp;&amp; user.userId() != null) {</span>
-<span class="fc" id="L157">            saveProfileToRedis(user.userId(), profile);</span>
+<span class="pc bpc" id="L172" title="2 of 6 branches missed.">        if (user != null &amp;&amp; user.isCustomer() &amp;&amp; user.userId() != null) {</span>
+<span class="fc" id="L173">            saveProfileToRedis(user.userId(), profile);</span>
         }
 
-<span class="fc" id="L160">        List&lt;ProductSummaryDto&gt; queried = queryProducts(profile);</span>
-<span class="fc" id="L161">        Map&lt;Long, ProductSummaryDto&gt; uniqueAvailable = new LinkedHashMap&lt;&gt;();</span>
-<span class="fc bfc" id="L162" title="All 2 branches covered.">        for (ProductSummaryDto p : queried) {</span>
-<span class="pc bpc" id="L163" title="2 of 6 branches missed.">            if (p != null &amp;&amp; p.id() != null &amp;&amp; p.available()) {</span>
-<span class="fc" id="L164">                uniqueAvailable.putIfAbsent(p.id(), p);</span>
+<span class="fc" id="L176">        List&lt;ProductSummaryDto&gt; queried = queryProducts(profile);</span>
+<span class="fc" id="L177">        Map&lt;Long, ProductSummaryDto&gt; uniqueAvailable = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        for (ProductSummaryDto p : queried) {</span>
+<span class="pc bpc" id="L179" title="2 of 6 branches missed.">            if (p != null &amp;&amp; p.id() != null &amp;&amp; p.available()) {</span>
+<span class="fc" id="L180">                uniqueAvailable.putIfAbsent(p.id(), p);</span>
             }
-<span class="fc" id="L166">        }</span>
+<span class="fc" id="L182">        }</span>
 
-<span class="fc" id="L168">        List&lt;ProductSummaryDto&gt; products = uniqueAvailable.values().stream()</span>
-<span class="fc" id="L169">                .limit(MAX_RESULTS)</span>
-<span class="fc" id="L170">                .toList();</span>
+<span class="fc" id="L184">        List&lt;ProductSummaryDto&gt; products = uniqueAvailable.values().stream()</span>
+<span class="fc" id="L185">                .limit(MAX_RESULTS)</span>
+<span class="fc" id="L186">                .toList();</span>
 
-<span class="fc" id="L172">        return new QuizResult(profile, products);</span>
+<span class="fc" id="L188">        return new QuizResult(profile, products);</span>
     }
 
     private List&lt;ProductSummaryDto&gt; queryProducts(TasteProfile profile) {
         try {
-<span class="fc" id="L177">            ProductQueryRequest req = new ProductQueryRequest(</span>
-<span class="fc" id="L178">                    profile.flavors(),</span>
-<span class="fc" id="L179">                    List.of(),</span>
-<span class="fc" id="L180">                    profile.caffeine(),</span>
-<span class="fc" id="L181">                    profile.sweetness(),</span>
-<span class="pc bpc" id="L182" title="1 of 2 branches missed.">                    profile.milk() ? &quot;YES&quot; : &quot;NO&quot;,</span>
-<span class="fc" id="L183">                    12</span>
+<span class="fc" id="L193">            ProductQueryRequest req = new ProductQueryRequest(</span>
+<span class="fc" id="L194">                    profile.flavors(),</span>
+<span class="fc" id="L195">                    List.of(),</span>
+<span class="fc" id="L196">                    profile.caffeine(),</span>
+<span class="fc" id="L197">                    profile.sweetness(),</span>
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">                    profile.milk() ? &quot;YES&quot; : &quot;NO&quot;,</span>
+<span class="fc" id="L199">                    12</span>
             );
-<span class="fc" id="L185">            List&lt;ProductSummaryDto&gt; res = productClient.query(req);</span>
-<span class="pc bpc" id="L186" title="1 of 2 branches missed.">            return res == null ? List.of() : res;</span>
-<span class="nc" id="L187">        } catch (Exception e) {</span>
-<span class="nc" id="L188">            log.warn(&quot;ProductClient.query failed for quiz, returning empty list: {}&quot;, e.getMessage());</span>
-<span class="nc" id="L189">            return List.of();</span>
+<span class="fc" id="L201">            List&lt;ProductSummaryDto&gt; res = productClient.query(req);</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            return res == null ? List.of() : res;</span>
+<span class="nc" id="L203">        } catch (Exception e) {</span>
+<span class="nc" id="L204">            log.warn(&quot;ProductClient.query failed for quiz, returning empty list: {}&quot;, e.getMessage());</span>
+<span class="nc" id="L205">            return List.of();</span>
         }
     }
 
     private void saveProfileToRedis(Long userId, TasteProfile profile) {
         try {
-<span class="fc" id="L195">            String key = PROFILE_KEY_PREFIX + userId;</span>
-<span class="fc" id="L196">            String json = objectMapper.writeValueAsString(profile);</span>
-<span class="fc" id="L197">            redisTemplate.opsForValue().set(key, json, PROFILE_TTL);</span>
-<span class="nc" id="L198">        } catch (Exception e) {</span>
-<span class="nc" id="L199">            log.warn(&quot;Failed to cache quiz profile for user {}: {}&quot;, userId, e.getMessage());</span>
-<span class="fc" id="L200">        }</span>
-<span class="fc" id="L201">    }</span>
+<span class="fc" id="L211">            String key = PROFILE_KEY_PREFIX + userId;</span>
+<span class="fc" id="L212">            String json = objectMapper.writeValueAsString(profile);</span>
+<span class="fc" id="L213">            redisTemplate.opsForValue().set(key, json, PROFILE_TTL);</span>
+<span class="nc" id="L214">        } catch (Exception e) {</span>
+<span class="nc" id="L215">            log.warn(&quot;Failed to cache quiz profile for user {}: {}&quot;, userId, e.getMessage());</span>
+<span class="fc" id="L216">        }</span>
+<span class="fc" id="L217">    }</span>
 
     private static String pickTopKey(Map&lt;String, Integer&gt; scores, List&lt;String&gt; order, String fallback) {
-<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        if (scores.isEmpty()) {</span>
-<span class="nc" id="L205">            return fallback;</span>
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">        if (scores.isEmpty()) {</span>
+<span class="nc" id="L221">            return fallback;</span>
         }
-<span class="fc" id="L207">        String best = fallback;</span>
-<span class="fc" id="L208">        int bestScore = Integer.MIN_VALUE;</span>
-<span class="fc bfc" id="L209" title="All 2 branches covered.">        for (String key : order) {</span>
-<span class="fc" id="L210">            int s = scores.getOrDefault(key, Integer.MIN_VALUE);</span>
-<span class="fc bfc" id="L211" title="All 2 branches covered.">            if (s &gt; bestScore) {</span>
-<span class="fc" id="L212">                bestScore = s;</span>
-<span class="fc" id="L213">                best = key;</span>
+<span class="fc" id="L223">        String best = fallback;</span>
+<span class="fc" id="L224">        int bestScore = Integer.MIN_VALUE;</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        for (String key : order) {</span>
+<span class="fc" id="L226">            int s = scores.getOrDefault(key, Integer.MIN_VALUE);</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">            if (s &gt; bestScore) {</span>
+<span class="fc" id="L228">                bestScore = s;</span>
+<span class="fc" id="L229">                best = key;</span>
             }
-<span class="fc" id="L215">        }</span>
-<span class="fc" id="L216">        return best;</span>
+<span class="fc" id="L231">        }</span>
+<span class="fc" id="L232">        return best;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

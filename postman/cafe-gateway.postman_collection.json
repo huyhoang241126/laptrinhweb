@@ -1,0 +1,918 @@
+{
+  "info": {
+    "_postman_id": "cafe-gateway-collection-lab6",
+    "name": "Mộc Coffee — API Gateway (Lab 6)",
+    "description": "Bộ kiểm thử tự động đi qua Spring Cloud Gateway (http://localhost:8900) bao phủ Xác thực, Thực đơn (Lab 1), Đặt hàng (Lab 2), Sự kiện (Lab 3), Thanh toán, Lỗi mong đợi, Cân bằng tải (Lab 5), Database per Service (Lab 7) và Cache Benchmark (Lab 8).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "accessToken", "value": "" },
+    { "key": "ownerToken", "value": "" },
+    { "key": "staffToken", "value": "" },
+    { "key": "productId", "value": "1" },
+    { "key": "productSelections", "value": "[]" },
+    { "key": "pickupSlotStart", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "orderTotal", "value": "0" },
+    { "key": "notifPollAttempt", "value": "0" },
+    { "key": "lbCounts", "value": "{}" },
+    { "key": "lb429Count", "value": "0" },
+    { "key": "lab7OrigPrice", "value": "0" },
+    { "key": "lab7NewPrice", "value": "0" },
+    { "key": "lab7UpdatedPayload", "value": "{}" },
+    { "key": "lab7RestorePayload", "value": "{}" },
+    { "key": "lab7OrderAId", "value": "" },
+    { "key": "lab7OrderAUnitPrice", "value": "0" },
+    { "key": "lab7OrderATotal", "value": "0" }
+  ],
+  "item": [
+    {
+      "name": "Xác thực",
+      "item": [
+        {
+          "name": "Đăng nhập Customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Nhận được accessToken cho Customer', function () {",
+                  "  pm.expect(json).to.have.property('tokens');",
+                  "  pm.expect(json.tokens.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('accessToken', json.tokens.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Đăng nhập Owner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Nhận được ownerToken cho Owner', function () {",
+                  "  pm.expect(json).to.have.property('tokens');",
+                  "  pm.expect(json.tokens.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('ownerToken', json.tokens.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{ownerEmail}}\",\n  \"password\": \"{{ownerPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Đăng nhập Staff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Nhận được staffToken cho Staff', function () {",
+                  "  pm.expect(json).to.have.property('tokens');",
+                  "  pm.expect(json.tokens.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('staffToken', json.tokens.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Thực đơn (Lab 1)",
+      "item": [
+        {
+          "name": "Danh sách danh mục",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Có header X-Gateway và X-Route-Group', function () {",
+                  "  pm.expect(pm.response.headers.get('X-Gateway')).to.eql('cafe-api-gateway');",
+                  "  pm.expect(pm.response.headers.get('X-Route-Group')).to.eql('catalog');",
+                  "});",
+                  "pm.test('Trả về mảng danh mục không rỗng', function () {",
+                  "  const arr = pm.response.json();",
+                  "  pm.expect(arr).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/categories"
+          }
+        },
+        {
+          "name": "Danh sách sản phẩm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Trả về trang sản phẩm có dữ liệu', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.content).to.be.an('array').and.not.empty;",
+                  "  pm.collectionVariables.set('productId', String(json.content[0].id));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products"
+          }
+        },
+        {
+          "name": "Chi tiết sản phẩm #1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Có đầy đủ header X-Instance-Id, X-Gateway, X-Route-Group', function () {",
+                  "  pm.expect(pm.response.headers.get('X-Instance-Id')).to.be.a('string').and.not.empty;",
+                  "  pm.expect(pm.response.headers.get('X-Gateway')).to.eql('cafe-api-gateway');",
+                  "  pm.expect(pm.response.headers.get('X-Route-Group')).to.eql('catalog');",
+                  "});",
+                  "const p = pm.response.json();",
+                  "pm.test('Sản phẩm có id và basePrice hợp lệ', function () {",
+                  "  pm.expect(p).to.have.property('id');",
+                  "  pm.expect(p.basePrice).to.be.a('number').and.above(0);",
+                  "});",
+                  "const selections = (p.optionGroups || []).filter(g => g.required).map(g => {",
+                  "  const avail = (g.options || []).filter(o => o.available);",
+                  "  const chosen = avail.find(o => o.isDefault) || avail[0];",
+                  "  return { groupId: g.id, optionIds: chosen ? [chosen.id] : [] };",
+                  "});",
+                  "pm.collectionVariables.set('productSelections', JSON.stringify(selections));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Đặt hàng (Lab 2)",
+      "item": [
+        {
+          "name": "Lấy khung giờ nhận hàng (Pickup Slots)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const slots = pm.response.json();",
+                  "pm.test('Trả về danh sách khung giờ nhận hàng', function () {",
+                  "  pm.expect(slots).to.be.an('array');",
+                  "  const openSlot = slots.find(s => s.available !== false) || slots[0];",
+                  "  if (openSlot && openSlot.start) {",
+                  "    pm.collectionVariables.set('pickupSlotStart', openSlot.start);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/store/pickup-slots"
+          }
+        },
+        {
+          "name": "Thêm món vào giỏ hàng",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Giỏ hàng có ít nhất 1 món', function () {",
+                  "  const cart = pm.response.json();",
+                  "  pm.expect(cart.items).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 1,\n  \"selections\": {{productSelections}},\n  \"note\": \"Lab 6 Postman order\"\n}"
+            },
+            "url": "{{baseUrl}}/api/cart/items"
+          }
+        },
+        {
+          "name": "Tạo đơn hàng (Idempotency-Key)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const order = pm.response.json();",
+                  "pm.test('Đơn hàng có id và total > 0', function () {",
+                  "  pm.expect(order).to.have.property('id');",
+                  "  pm.expect(order.total).to.be.a('number').and.above(0);",
+                  "  pm.collectionVariables.set('orderId', String(order.id));",
+                  "  pm.collectionVariables.set('orderTotal', String(order.total));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel\": \"PICKUP\",\n  \"serviceType\": null,\n  \"tableToken\": null,\n  \"tableId\": null,\n  \"pickupSlotStart\": \"{{pickupSlotStart}}\",\n  \"delivery\": null,\n  \"items\": null,\n  \"voucherCode\": null,\n  \"usePoints\": 0,\n  \"paymentMethod\": \"CASH\",\n  \"customerPhone\": null,\n  \"customerName\": null,\n  \"note\": \"Lab 6 Postman\"\n}"
+            },
+            "url": "{{baseUrl}}/api/orders"
+          }
+        },
+        {
+          "name": "Xem chi tiết đơn hàng vừa tạo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Khớp orderId và tổng tiền', function () {",
+                  "  const order = pm.response.json();",
+                  "  pm.expect(String(order.id)).to.eql(pm.collectionVariables.get('orderId'));",
+                  "  pm.expect(String(order.total)).to.eql(pm.collectionVariables.get('orderTotal'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sự kiện (Lab 3)",
+      "item": [
+        {
+          "name": "Danh sách thông báo trước xác nhận",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.collectionVariables.set('notifPollAttempt', '0');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/notifications"
+          }
+        },
+        {
+          "name": "Nhân viên xác nhận đơn (CONFIRMED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Trạng thái đơn chuyển sang CONFIRMED', function () {",
+                  "  const order = pm.response.json();",
+                  "  pm.expect(order.status).to.eql('CONFIRMED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{staffToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"etaMinutes\": 10\n}"
+            },
+            "url": "{{baseUrl}}/api/staff/orders/{{orderId}}/confirm"
+          }
+        },
+        {
+          "name": "Kiểm tra thông báo sau xác nhận (bounded poll)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "const list = Array.isArray(body) ? body : (body.content || []);",
+                  "const orderId = pm.collectionVariables.get('orderId');",
+                  "const found = list.some(n => String(n.orderId || n.refId || '') === String(orderId) || (n.message && n.message.includes(orderId)) || (n.type === 'ORDER_STATUS'));",
+                  "const attempt = parseInt(pm.collectionVariables.get('notifPollAttempt') || '0', 10);",
+                  "if (!found && attempt < 4) {",
+                  "  pm.collectionVariables.set('notifPollAttempt', String(attempt + 1));",
+                  "  setTimeout(() => {}, 1000);",
+                  "  postman.setNextRequest('Kiểm tra thông báo sau xác nhận (bounded poll)');",
+                  "} else {",
+                  "  pm.collectionVariables.set('notifPollAttempt', '0');",
+                  "  pm.test('Đã nhận thông báo ORDER_STATUS từ Kafka event', function () {",
+                  "    pm.expect(found).to.be.true;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/notifications"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Thanh toán",
+      "item": [
+        {
+          "name": "Thu tiền mặt cho đơn hàng",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 hoặc 201', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "pm.test('Thanh toán CASH thành công và có số hoá đơn', function () {",
+                  "  const pay = pm.response.json();",
+                  "  pm.expect(pay.method).to.eql('CASH');",
+                  "  pm.expect(pay.invoiceNumber).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{staffToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"CASH\",\n  \"billId\": null,\n  \"tendered\": {{orderTotal}},\n  \"reference\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/payments/orders/{{orderId}}/pay"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lỗi mong đợi",
+      "item": [
+        {
+          "name": "Đường dẫn không tồn tại (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test('ErrorResponse có trường code', function () {",
+                  "  const err = pm.response.json();",
+                  "  pm.expect(err).to.have.property('code');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/duong-dan-khong-ton-tai"
+          }
+        },
+        {
+          "name": "Gọi endpoint cần đăng nhập không có token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('ErrorResponse có mã UNAUTHORIZED', function () {",
+                  "  const err = pm.response.json();",
+                  "  pm.expect(err.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/orders/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cân bằng tải (Lab 5)",
+      "item": [
+        {
+          "name": "Gọi GET /api/products?size=1 để đếm X-Instance-Id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.info.iteration === 0) {",
+                  "  pm.collectionVariables.set('lbCounts', '{}');",
+                  "  pm.collectionVariables.set('lb429Count', '0');",
+                  "}",
+                  "const counts = JSON.parse(pm.collectionVariables.get('lbCounts') || '{}');",
+                  "let c429 = parseInt(pm.collectionVariables.get('lb429Count') || '0', 10);",
+                  "if (pm.response.code === 429) {",
+                  "  c429 += 1;",
+                  "  pm.collectionVariables.set('lb429Count', String(c429));",
+                  "} else {",
+                  "  const inst = pm.response.headers.get('X-Instance-Id') || 'unknown';",
+                  "  counts[inst] = (counts[inst] || 0) + 1;",
+                  "  pm.collectionVariables.set('lbCounts', JSON.stringify(counts));",
+                  "}",
+                  "pm.test('Status 200 OK (hoặc ghi nhận 429 nếu vượt rate limit)', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 429]);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Có header X-Instance-Id và X-Gateway', function () {",
+                  "    pm.expect(pm.response.headers.get('X-Instance-Id')).to.be.a('string').and.not.empty;",
+                  "    pm.expect(pm.response.headers.get('X-Gateway')).to.eql('cafe-api-gateway');",
+                  "  });",
+                  "}",
+                  "if (pm.info.iteration === pm.info.iterationCount - 1) {",
+                  "  console.log('=== LB SUMMARY === instances=' + JSON.stringify(counts) + ' rateLimited429=' + c429);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products?size=1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lab 7 - Database per Service",
+      "item": [
+        {
+          "name": "1. Đọc giá gốc sản phẩm X",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const p = pm.response.json();",
+                  "const origPrice = p.basePrice;",
+                  "const newPrice = origPrice + 10000;",
+                  "const optionGroupIds = (p.optionGroups || []).map(g => g.id);",
+                  "const basePayload = {",
+                  "  name: p.name,",
+                  "  slug: p.slug,",
+                  "  shortDescription: p.shortDescription,",
+                  "  description: p.description,",
+                  "  imageUrl: p.imageUrl,",
+                  "  categoryId: p.categoryId,",
+                  "  basePrice: origPrice,",
+                  "  dietaryTags: p.dietaryTags || [],",
+                  "  flavorTags: p.flavorTags || [],",
+                  "  caffeineMg: p.caffeineMg,",
+                  "  prepSeconds: p.prepSeconds,",
+                  "  optionGroupIds: optionGroupIds,",
+                  "  active: p.active",
+                  "};",
+                  "pm.collectionVariables.set('lab7OrigPrice', String(origPrice));",
+                  "pm.collectionVariables.set('lab7NewPrice', String(newPrice));",
+                  "pm.collectionVariables.set('lab7RestorePayload', JSON.stringify(basePayload));",
+                  "pm.collectionVariables.set('lab7UpdatedPayload', JSON.stringify(Object.assign({}, basePayload, { basePrice: newPrice })));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          }
+        },
+        {
+          "name": "2. Thêm sản phẩm X vào giỏ cho đơn A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 1,\n  \"selections\": {{productSelections}},\n  \"note\": \"Lab 7 Order A\"\n}"
+            },
+            "url": "{{baseUrl}}/api/cart/items"
+          }
+        },
+        {
+          "name": "3. Tạo đơn A với giá cũ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const orderA = pm.response.json();",
+                  "pm.test('Lưu snapshot đơn A', function () {",
+                  "  pm.expect(orderA.items).to.be.an('array').and.not.empty;",
+                  "  pm.collectionVariables.set('lab7OrderAId', String(orderA.id));",
+                  "  pm.collectionVariables.set('lab7OrderAUnitPrice', String(orderA.items[0].unitPrice));",
+                  "  pm.collectionVariables.set('lab7OrderATotal', String(orderA.total));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel\": \"PICKUP\",\n  \"serviceType\": null,\n  \"tableToken\": null,\n  \"tableId\": null,\n  \"pickupSlotStart\": \"{{pickupSlotStart}}\",\n  \"delivery\": null,\n  \"items\": null,\n  \"voucherCode\": null,\n  \"usePoints\": 0,\n  \"paymentMethod\": \"CASH\",\n  \"customerPhone\": null,\n  \"customerName\": null,\n  \"note\": \"Lab 7 Order A\"\n}"
+            },
+            "url": "{{baseUrl}}/api/orders"
+          }
+        },
+        {
+          "name": "4. Chủ quán tăng giá sản phẩm X (+10.000đ)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Giá mới đã cập nhật trong product_db', function () {",
+                  "  const updated = pm.response.json();",
+                  "  pm.expect(String(updated.basePrice)).to.eql(pm.collectionVariables.get('lab7NewPrice'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{lab7UpdatedPayload}}"
+            },
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          }
+        },
+        {
+          "name": "5. Kiểm tra GET sản phẩm X trả giá mới",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('GET sản phẩm X phản ánh giá mới', function () {",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(String(p.basePrice)).to.eql(pm.collectionVariables.get('lab7NewPrice'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          }
+        },
+        {
+          "name": "6. Kiểm tra đơn A giữ nguyên giá cũ (snapshot)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Đơn A trong order_db không bị ảnh hưởng khi product_db đổi giá', function () {",
+                  "  const orderA = pm.response.json();",
+                  "  pm.expect(String(orderA.items[0].unitPrice)).to.eql(pm.collectionVariables.get('lab7OrderAUnitPrice'));",
+                  "  pm.expect(String(orderA.total)).to.eql(pm.collectionVariables.get('lab7OrderATotal'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{lab7OrderAId}}"
+          }
+        },
+        {
+          "name": "7. Thêm sản phẩm X vào giỏ cho đơn B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 1,\n  \"selections\": {{productSelections}},\n  \"note\": \"Lab 7 Order B\"\n}"
+            },
+            "url": "{{baseUrl}}/api/cart/items"
+          }
+        },
+        {
+          "name": "8. Tạo đơn B nhận giá mới (+10.000đ)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Đơn B có đơn giá tăng đúng 10.000đ so với đơn A', function () {",
+                  "  const orderB = pm.response.json();",
+                  "  const oldUnit = parseInt(pm.collectionVariables.get('lab7OrderAUnitPrice'), 10);",
+                  "  pm.expect(orderB.items[0].unitPrice).to.eql(oldUnit + 10000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel\": \"PICKUP\",\n  \"serviceType\": null,\n  \"tableToken\": null,\n  \"tableId\": null,\n  \"pickupSlotStart\": \"{{pickupSlotStart}}\",\n  \"delivery\": null,\n  \"items\": null,\n  \"voucherCode\": null,\n  \"usePoints\": 0,\n  \"paymentMethod\": \"CASH\",\n  \"customerPhone\": null,\n  \"customerName\": null,\n  \"note\": \"Lab 7 Order B\"\n}"
+            },
+            "url": "{{baseUrl}}/api/orders"
+          }
+        },
+        {
+          "name": "9. Khôi phục giá gốc sản phẩm X",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Đã khôi phục giá gốc sản phẩm X', function () {",
+                  "  const restored = pm.response.json();",
+                  "  pm.expect(String(restored.basePrice)).to.eql(pm.collectionVariables.get('lab7OrigPrice'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{lab7RestorePayload}}"
+            },
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lab 8 - Cache Benchmark",
+      "item": [
+        {
+          "name": "Benchmark GET /api/products?size=20",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Thời gian phản hồi dưới 2000ms', function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "console.log('Cache benchmark latency: ' + pm.response.responseTime + 'ms');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products?size=20"
+          }
+        }
+      ]
+    }
+  ]
+}

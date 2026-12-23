@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RefundService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">RefundService.java</span></div><h1>RefundService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RefundService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">RefundService.java</span></div><h1>RefundService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -47,14 +47,14 @@ public class RefundService {
     private final Clock clock;
     private final int appTier;
 
-    public RefundService(RefundRepository refundRepo,
+<span class="fc" id="L50">    public RefundService(RefundRepository refundRepo,</span>
                          PaymentRepository paymentRepo,
                          CashShiftService cashShiftService,
                          OrderClient orderClient,
                          UserClient userClient,
                          OutboxRelay outboxRelay,
                          Clock clock,
-<span class="fc" id="L57">                         @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+                         @Value(&quot;${app.tier:1}&quot;) int appTier) {
 <span class="fc" id="L58">        this.refundRepo = refundRepo;</span>
 <span class="fc" id="L59">        this.paymentRepo = paymentRepo;</span>
 <span class="fc" id="L60">        this.cashShiftService = cashShiftService;</span>
@@ -117,7 +117,7 @@ public class RefundService {
 <span class="nc" id="L117">                refund.getAmount(),</span>
 <span class="nc" id="L118">                refund.getMethod().name(),</span>
 <span class="nc" id="L119">                RefundStatus.REQUESTED.name(),</span>
-                false,
+<span class="nc" id="L120">                false,</span>
 <span class="nc" id="L121">                order.customerId(),</span>
 <span class="nc" id="L122">                TimeUtil.toVn(now)</span>
         );
@@ -165,11 +165,11 @@ public class RefundService {
 <span class="fc" id="L165">                userClient.consumeApproval(new UserClient.ApprovalVerifyRequest(</span>
 <span class="fc" id="L166">                        req.approvalCode().trim(), &quot;REFUND&quot;, req.orderId()</span>
                 ));
-<span class="nc" id="L168">            } catch (ApiException e) {</span>
+<span class="pc" id="L168">            } catch (ApiException e) {</span>
 <span class="nc" id="L169">                throw new ApiException(ErrorCode.APPROVAL_INVALID, &quot;Mã phê duyệt không hợp lệ hoặc đã hết hạn&quot;);</span>
 <span class="fc" id="L170">            } catch (Exception e) {</span>
 <span class="fc" id="L171">                throw new ApiException(ErrorCode.APPROVAL_INVALID, &quot;Mã phê duyệt không hợp lệ hoặc đã hết hạn&quot;);</span>
-<span class="fc" id="L172">            }</span>
+            }
         }
 
 <span class="fc" id="L175">        OrderClient.OrderInfo order = orderClient.getOrder(req.orderId());</span>
@@ -269,7 +269,7 @@ public class RefundService {
 <span class="nc" id="L269">            OrderClient.OrderInfo order = orderClient.getOrder(refund.getOrderId());</span>
 <span class="nc bnc" id="L270" title="All 2 branches missed.">            if (order != null) customerId = order.customerId();</span>
 <span class="nc" id="L271">        } catch (Exception ignored) {</span>
-<span class="nc" id="L272">        }</span>
+        }
 
 <span class="nc" id="L274">        EventPayloads.RefundEventPayload event = new EventPayloads.RefundEventPayload(</span>
 <span class="nc" id="L275">                refund.getId(),</span>
@@ -278,8 +278,8 @@ public class RefundService {
 <span class="nc" id="L278">                refund.getAmount(),</span>
 <span class="nc" id="L279">                refund.getMethod().name(),</span>
 <span class="nc" id="L280">                RefundStatus.REJECTED.name(),</span>
-                false,
-                customerId,
+<span class="nc" id="L281">                false,</span>
+<span class="nc" id="L282">                customerId,</span>
 <span class="nc" id="L283">                TimeUtil.toVn(now)</span>
         );
 <span class="nc" id="L285">        outboxRelay.enqueue(Topics.PAYMENT_EVENTS, String.valueOf(refund.getOrderId()), EventPayloads.REFUND_REJECTED, event);</span>
@@ -312,7 +312,7 @@ public class RefundService {
 <span class="fc" id="L312">        PaymentMethod method = resolvePaymentMethod(order);</span>
 <span class="pc bpc" id="L313" title="2 of 4 branches missed.">        String effectiveReason = (reason != null &amp;&amp; !reason.isBlank())</span>
 <span class="fc" id="L314">                ? reason.trim()</span>
-<span class="pc" id="L315">                : &quot;Tự động hoàn tiền do hủy đơn đã thanh toán&quot;;</span>
+<span class="nc" id="L315">                : &quot;Tự động hoàn tiền do hủy đơn đã thanh toán&quot;;</span>
 
 <span class="fc" id="L317">        RefundEntity refund = new RefundEntity();</span>
 <span class="fc" id="L318">        refund.setOrderId(order.id());</span>
@@ -356,7 +356,7 @@ public class RefundService {
 <span class="fc" id="L356">                refund.getAmount(),</span>
 <span class="fc" id="L357">                refund.getMethod().name(),</span>
 <span class="fc" id="L358">                RefundStatus.PROCESSED.name(),</span>
-                full,
+<span class="fc" id="L359">                full,</span>
 <span class="fc" id="L360">                order.customerId(),</span>
 <span class="fc" id="L361">                TimeUtil.toVn(now)</span>
         );
@@ -376,11 +376,11 @@ public class RefundService {
 <span class="pc bpc" id="L376" title="1 of 2 branches missed.">                actorId != null ? actorId : 0L,</span>
 <span class="pc bpc" id="L377" title="1 of 2 branches missed.">                actorName != null ? actorName : &quot;SYSTEM&quot;,</span>
 <span class="pc bpc" id="L378" title="1 of 2 branches missed.">                actorRole != null ? actorRole : &quot;SYSTEM&quot;,</span>
-                &quot;REFUND&quot;,
-                &quot;REFUND&quot;,
+<span class="fc" id="L379">                &quot;REFUND&quot;,</span>
+<span class="fc" id="L380">                &quot;REFUND&quot;,</span>
 <span class="fc" id="L381">                String.valueOf(refund.getId()),</span>
-                null,
-                after,
+<span class="fc" id="L382">                null,</span>
+<span class="fc" id="L383">                after,</span>
 <span class="fc" id="L384">                refund.getReason(),</span>
 <span class="pc bpc" id="L385" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
 <span class="fc" id="L386">                TimeUtil.toVn(now)</span>
@@ -409,10 +409,10 @@ public class RefundService {
 <span class="fc" id="L409">        Runnable syncTask = () -&gt; {</span>
             try {
 <span class="fc" id="L411">                orderClient.updatePaymentStatus(orderId, req);</span>
-<span class="nc" id="L412">            } catch (Exception e) {</span>
+<span class="pc" id="L412">            } catch (Exception e) {</span>
 <span class="nc" id="L413">                log.warn(&quot;Failed to sync refund payment-status to order-service for order {} (version={}): {}&quot;,</span>
 <span class="nc" id="L414">                        orderId, version, e.getMessage());</span>
-<span class="fc" id="L415">            }</span>
+            }
 <span class="fc" id="L416">        };</span>
 <span class="pc bpc" id="L417" title="1 of 2 branches missed.">        if (TransactionSynchronizationManager.isActualTransactionActive()) {</span>
 <span class="nc" id="L418">            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {</span>
@@ -421,7 +421,7 @@ public class RefundService {
 <span class="nc" id="L421">                    syncTask.run();</span>
 <span class="nc" id="L422">                }</span>
             });
-        } else {
+<span class="nc" id="L424">        } else {</span>
 <span class="fc" id="L425">            syncTask.run();</span>
         }
 <span class="fc" id="L427">    }</span>
@@ -483,7 +483,7 @@ public class RefundService {
 <span class="nc" id="L483">                return u.fullName();</span>
             }
 <span class="nc" id="L485">        } catch (Exception ignored) {</span>
-<span class="fc" id="L486">        }</span>
+        }
 <span class="fc" id="L487">        return &quot;User #&quot; + userId;</span>
     }
 
@@ -498,8 +498,8 @@ public class RefundService {
 <span class="fc" id="L498">                r.getReason(),</span>
 <span class="fc" id="L499">                r.getStatus(),</span>
 <span class="fc" id="L500">                r.getMethod(),</span>
-                requestedBy,
-                decidedBy,
+<span class="fc" id="L501">                requestedBy,</span>
+<span class="fc" id="L502">                decidedBy,</span>
 <span class="fc" id="L503">                r.getDecisionNote(),</span>
 <span class="fc" id="L504">                TimeUtil.toVn(r.getCreatedAt()),</span>
 <span class="fc" id="L505">                TimeUtil.toVn(r.getDecidedAt())</span>

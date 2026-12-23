@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderStatusMachine.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderStatusMachine.java</span></div><h1>OrderStatusMachine.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderStatusMachine.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderStatusMachine.java</span></div><h1>OrderStatusMachine.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -16,8 +16,8 @@ import java.util.Set;
  */
 public final class OrderStatusMachine {
 <span class="fc" id="L18">    private static final Set&lt;OrderStatus&gt; TERMINAL = Set.of(</span>
-            OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED
-    );
+<span class="fc" id="L19">            OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED</span>
+<span class="fc" id="L20">    );</span>
 
     private OrderStatusMachine() {}
 
@@ -28,8 +28,8 @@ public final class OrderStatusMachine {
     public static void requireNotClosed(OrderStatus status) {
 <span class="fc bfc" id="L29" title="All 2 branches covered.">        if (isTerminal(status)) {</span>
 <span class="fc" id="L30">            throw new ApiException(</span>
-                    ErrorCode.ORDER_CLOSED,
-                    &quot;Đơn hàng đã đóng (&quot; + status + &quot;)&quot;,
+<span class="fc" id="L31">                    ErrorCode.ORDER_CLOSED,</span>
+<span class="fc" id="L32">                    &quot;Đơn hàng đã đóng (&quot; + status + &quot;)&quot;,</span>
 <span class="fc" id="L33">                    Map.of(&quot;status&quot;, status.name())</span>
             );
         }
@@ -50,11 +50,11 @@ public final class OrderStatusMachine {
 <span class="fc bfc" id="L50" title="All 6 branches covered.">            case PENDING -&gt; to == OrderStatus.CONFIRMED || to == OrderStatus.REJECTED || to == OrderStatus.CANCELLED;</span>
 <span class="fc bfc" id="L51" title="All 4 branches covered.">            case CONFIRMED -&gt; to == OrderStatus.PREPARING || to == OrderStatus.CANCELLED;</span>
 <span class="pc bpc" id="L52" title="3 of 4 branches missed.">            case PREPARING -&gt; to == OrderStatus.READY || to == OrderStatus.CANCELLED;</span>
-<span class="fc bfc" id="L53" title="All 8 branches covered.">            case READY -&gt; (to == OrderStatus.DELIVERING &amp;&amp; isDelivery)</span>
-                    || to == OrderStatus.COMPLETED
-                    || to == OrderStatus.CANCELLED;
+<span class="fc bfc" id="L53" title="All 4 branches covered.">            case READY -&gt; (to == OrderStatus.DELIVERING &amp;&amp; isDelivery)</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">                    || to == OrderStatus.COMPLETED</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">                    || to == OrderStatus.CANCELLED;</span>
 <span class="pc bpc" id="L56" title="2 of 6 branches missed.">            case DELIVERING -&gt; (isDelivery &amp;&amp; (to == OrderStatus.COMPLETED || to == OrderStatus.CANCELLED));</span>
-<span class="pc" id="L57">            case COMPLETED, CANCELLED, REJECTED -&gt; false;</span>
+<span class="nc" id="L57">            case COMPLETED, CANCELLED, REJECTED -&gt; false;</span>
         };
 <span class="fc bfc" id="L59" title="All 2 branches covered.">        if (!allowed) {</span>
 <span class="fc" id="L60">            throw invalidTransition(from, to);</span>
@@ -108,16 +108,16 @@ public final class OrderStatusMachine {
 
     public static ApiException invalidTransition(OrderStatus from, OrderStatus to) {
 <span class="fc" id="L110">        return new ApiException(</span>
-                ErrorCode.INVALID_STATUS_TRANSITION,
-                &quot;Không thể chuyển trạng thái từ &quot; + from + &quot; sang &quot; + to,
+<span class="fc" id="L111">                ErrorCode.INVALID_STATUS_TRANSITION,</span>
+<span class="fc" id="L112">                &quot;Không thể chuyển trạng thái từ &quot; + from + &quot; sang &quot; + to,</span>
 <span class="pc bpc" id="L113" title="1 of 4 branches missed.">                Map.of(&quot;from&quot;, from != null ? from.name() : &quot;null&quot;, &quot;to&quot;, to != null ? to.name() : &quot;null&quot;)</span>
         );
     }
 
     public static ApiException invalidPrepTransition(PrepStatus from, PrepStatus to) {
 <span class="fc" id="L118">        return new ApiException(</span>
-                ErrorCode.INVALID_STATUS_TRANSITION,
-                &quot;Không thể chuyển trạng thái món từ &quot; + from + &quot; sang &quot; + to,
+<span class="fc" id="L119">                ErrorCode.INVALID_STATUS_TRANSITION,</span>
+<span class="fc" id="L120">                &quot;Không thể chuyển trạng thái món từ &quot; + from + &quot; sang &quot; + to,</span>
 <span class="pc bpc" id="L121" title="1 of 4 branches missed.">                Map.of(&quot;from&quot;, from != null ? from.name() : &quot;null&quot;, &quot;to&quot;, to != null ? to.name() : &quot;null&quot;)</span>
         );
     }

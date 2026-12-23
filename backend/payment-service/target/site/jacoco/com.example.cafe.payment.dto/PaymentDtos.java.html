@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.dto</a> &gt; <span class="el_source">PaymentDtos.java</span></div><h1>PaymentDtos.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.dto;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.dto</a> &gt; <span class="el_source">PaymentDtos.java</span></div><h1>PaymentDtos.java</h1><pre class="source lang-java linenums"><span class="pc" id="L1">package com.example.cafe.payment.dto;</span>
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.Valid;
@@ -20,18 +20,18 @@ public final class PaymentDtos {
 <span class="fc" id="L20">    public enum ShiftStatus { OPEN, CLOSED }</span>
 <span class="fc" id="L21">    public enum RefundStatus { REQUESTED, APPROVED, REJECTED, PROCESSED }</span>
 
-<span class="fc" id="L23">    public record PayRequest(</span>
+    public record PayRequest(
             @NotNull PaymentMethod method,
             Long billId,
             Long tendered,
             String reference
     ) {}
 
-<span class="nc" id="L30">    public record VietQrConfirmRequest(String reference) {}</span>
+    public record VietQrConfirmRequest(String reference) {}
 
-<span class="nc" id="L32">    public record EwalletInitRequest(@NotBlank String provider) {}</span>
+    public record EwalletInitRequest(@NotBlank String provider) {}
 
-<span class="nc" id="L34">    public record EwalletSessionDto(</span>
+    public record EwalletSessionDto(
             Long paymentId,
             String provider,
             String checkoutPath,
@@ -39,15 +39,15 @@ public final class PaymentDtos {
     ) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-<span class="fc" id="L42">    public record EwalletCallbackPayload(</span>
+    public record EwalletCallbackPayload(
             Long paymentId,
             String result,
             String reference
     ) {}
 
-<span class="nc" id="L48">    public record EwalletMockCompleteRequest(String result) {}</span>
+    public record EwalletMockCompleteRequest(String result) {}
 
-<span class="fc" id="L50">    public record PaymentDto(</span>
+    public record PaymentDto(
             Long id,
             Long orderId,
             Long billId,
@@ -64,14 +64,14 @@ public final class PaymentDtos {
     ) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-<span class="fc" id="L67">    public record VietQrInfo(</span>
+    public record VietQrInfo(
             String bankBin,
             String bankName,
             String accountNo,
             String accountName
     ) {}
 
-<span class="fc" id="L74">    public record VietQrPayload(</span>
+    public record VietQrPayload(
             Long orderId,
             long amount,
             String transferContent,
@@ -79,7 +79,7 @@ public final class PaymentDtos {
             String qrString
     ) {}
 
-<span class="nc" id="L82">    public record InvoiceLine(</span>
+    public record InvoiceLine(
             String name,
             List&lt;String&gt; options,
             int quantity,
@@ -87,7 +87,7 @@ public final class PaymentDtos {
             long lineTotal
     ) {}
 
-<span class="nc" id="L90">    public record InvoiceDto(</span>
+    public record InvoiceDto(
             String number,
             Long orderId,
             String orderCode,
@@ -108,13 +108,13 @@ public final class PaymentDtos {
             String footer
     ) {}
 
-<span class="fc" id="L111">    public record OpenShiftRequest(@NotNull @Min(0) Long openingFloat) {}</span>
+    public record OpenShiftRequest(@NotNull @Min(0) Long openingFloat) {}
 
-<span class="fc" id="L113">    public record CloseShiftRequest(@NotNull @Min(0) Long countedCash, String note) {}</span>
+    public record CloseShiftRequest(@NotNull @Min(0) Long countedCash, String note) {}
 
-<span class="nc" id="L115">    public record DrawerOpenRequest(@NotBlank String reason) {}</span>
+    public record DrawerOpenRequest(@NotBlank String reason) {}
 
-<span class="fc" id="L117">    public record CashShiftDto(</span>
+    public record CashShiftDto(
             Long id,
             Long cashierId,
             String cashierName,
@@ -132,9 +132,9 @@ public final class PaymentDtos {
             String note
     ) {}
 
-<span class="fc" id="L135">    public record ActorRef(Long id, String name) {}</span>
+    public record ActorRef(Long id, String name) {}
 
-<span class="fc" id="L137">    public record RefundDto(</span>
+    public record RefundDto(
             Long id,
             Long orderId,
             String orderCode,
@@ -149,22 +149,22 @@ public final class PaymentDtos {
             OffsetDateTime decidedAt
     ) {}
 
-<span class="nc" id="L152">    public record RefundCustomerRequest(</span>
+    public record RefundCustomerRequest(
             @NotNull Long orderId,
             @NotBlank String reason,
             @NotNull @Positive Long amount
     ) {}
 
-<span class="fc" id="L158">    public record RefundDirectRequest(</span>
+    public record RefundDirectRequest(
             @NotNull Long orderId,
             @NotNull @Positive Long amount,
             @NotBlank String reason,
             String approvalCode
     ) {}
 
-<span class="nc" id="L165">    public record RefundDecisionRequest(String note) {}</span>
+    public record RefundDecisionRequest(String note) {}
 
-<span class="fc" id="L167">    public record BillDto(</span>
+    public record BillDto(
             Long id,
             Long orderId,
             String label,
@@ -173,12 +173,12 @@ public final class PaymentDtos {
             boolean paid
     ) {}
 
-<span class="fc" id="L176">    public record SplitBillGroupInput(</span>
+    public record SplitBillGroupInput(
             @NotBlank String label,
             @NotEmpty List&lt;Long&gt; orderItemIds
     ) {}
 
-<span class="fc" id="L181">    public record SplitBillRequest(</span>
+    public record SplitBillRequest(
             @NotEmpty List&lt;@Valid SplitBillGroupInput&gt; groups
     ) {}
 }

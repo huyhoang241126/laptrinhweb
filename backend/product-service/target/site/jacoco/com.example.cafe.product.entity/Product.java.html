@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Product.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.entity</a> &gt; <span class="el_source">Product.java</span></div><h1>Product.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.entity;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Product.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.entity</a> &gt; <span class="el_source">Product.java</span></div><h1>Product.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.entity;
 
 import jakarta.persistence.*;
 import java.time.Instant;
@@ -19,11 +19,11 @@ import java.time.Instant;
     @Column(nullable = false, unique = true, length = 140)
     private String slug;
 
-<span class="fc" id="L22">    @Column(name = &quot;short_description&quot;, nullable = false, length = 255)</span>
-    private String shortDescription = &quot;&quot;;
+    @Column(name = &quot;short_description&quot;, nullable = false, length = 255)
+<span class="fc" id="L23">    private String shortDescription = &quot;&quot;;</span>
 
-<span class="fc" id="L25">    @Column(nullable = false, columnDefinition = &quot;TEXT&quot;)</span>
-    private String description = &quot;&quot;;
+    @Column(nullable = false, columnDefinition = &quot;TEXT&quot;)
+<span class="fc" id="L26">    private String description = &quot;&quot;;</span>
 
     @Column(name = &quot;image_url&quot;, length = 500)
     private String imageUrl;
@@ -34,40 +34,40 @@ import java.time.Instant;
     @Column(name = &quot;base_price&quot;, nullable = false)
     private long basePrice;
 
-<span class="fc" id="L37">    @Column(name = &quot;dietary_tags&quot;, nullable = false, length = 255)</span>
-    private String dietaryTags = &quot;&quot;;
+    @Column(name = &quot;dietary_tags&quot;, nullable = false, length = 255)
+<span class="fc" id="L38">    private String dietaryTags = &quot;&quot;;</span>
 
-<span class="fc" id="L40">    @Column(name = &quot;flavor_tags&quot;, nullable = false, length = 255)</span>
-    private String flavorTags = &quot;&quot;;
+    @Column(name = &quot;flavor_tags&quot;, nullable = false, length = 255)
+<span class="fc" id="L41">    private String flavorTags = &quot;&quot;;</span>
 
     @Column(name = &quot;caffeine_mg&quot;)
     private Integer caffeineMg;
 
-<span class="fc" id="L46">    @Column(name = &quot;prep_seconds&quot;, nullable = false)</span>
-    private int prepSeconds = 120;
+    @Column(name = &quot;prep_seconds&quot;, nullable = false)
+<span class="fc" id="L47">    private int prepSeconds = 120;</span>
 
-<span class="fc" id="L49">    @Column(name = &quot;manual_available&quot;, nullable = false)</span>
-    private boolean manualAvailable = true;
+    @Column(name = &quot;manual_available&quot;, nullable = false)
+<span class="fc" id="L50">    private boolean manualAvailable = true;</span>
 
-<span class="fc" id="L52">    @Column(name = &quot;out_of_stock&quot;, nullable = false)</span>
-    private boolean outOfStock = false;
+    @Column(name = &quot;out_of_stock&quot;, nullable = false)
+<span class="fc" id="L53">    private boolean outOfStock = false;</span>
 
-<span class="fc" id="L55">    @Column(name = &quot;rating_avg&quot;, nullable = false)</span>
-    private double ratingAvg = 0.0;
+    @Column(name = &quot;rating_avg&quot;, nullable = false)
+<span class="fc" id="L56">    private double ratingAvg = 0.0;</span>
 
-<span class="fc" id="L58">    @Column(name = &quot;rating_count&quot;, nullable = false)</span>
-    private int ratingCount = 0;
+    @Column(name = &quot;rating_count&quot;, nullable = false)
+<span class="fc" id="L59">    private int ratingCount = 0;</span>
 
-<span class="fc" id="L61">    @Column(name = &quot;popularity_score&quot;, nullable = false)</span>
-    private int popularityScore = 0;
+    @Column(name = &quot;popularity_score&quot;, nullable = false)
+<span class="fc" id="L62">    private int popularityScore = 0;</span>
 
-<span class="fc" id="L64">    @Column(nullable = false)</span>
-    private boolean active = true;
+    @Column(nullable = false)
+<span class="fc" id="L65">    private boolean active = true;</span>
 
-<span class="fc" id="L67">    @Column(name = &quot;created_at&quot;, nullable = false, updatable = false)</span>
+    @Column(name = &quot;created_at&quot;, nullable = false, updatable = false)
 <span class="fc" id="L68">    private Instant createdAt = Instant.now();</span>
 
-<span class="fc" id="L70">    @Column(name = &quot;updated_at&quot;, nullable = false)</span>
+    @Column(name = &quot;updated_at&quot;, nullable = false)
 <span class="fc" id="L71">    private Instant updatedAt = Instant.now();</span>
 
     @PrePersist

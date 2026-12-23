@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.dto</a> &gt; <span class="el_source">ProductDtos.java</span></div><h1>ProductDtos.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.dto;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.dto</a> &gt; <span class="el_source">ProductDtos.java</span></div><h1>ProductDtos.java</h1><pre class="source lang-java linenums"><span class="pc" id="L1">package com.example.cafe.product.dto;</span>
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -11,18 +11,18 @@ import java.util.List;
 public final class ProductDtos {
     private ProductDtos() {}
 
-<span class="nc" id="L14">    public record CategoryDto(Long id, String name, String slug, int sortOrder, boolean active) {}</span>
+    public record CategoryDto(Long id, String name, String slug, int sortOrder, boolean active) {}
 
-<span class="nc" id="L16">    public record CategoryInput(</span>
+    public record CategoryInput(
             @NotBlank @Size(max = 80) String name,
             @Size(max = 100) String slug,
             Integer sortOrder,
             Boolean active
     ) {}
 
-<span class="nc" id="L23">    public record OptionDto(Long id, String name, long extraPrice, boolean available, boolean isDefault) {}</span>
+    public record OptionDto(Long id, String name, long extraPrice, boolean available, boolean isDefault) {}
 
-<span class="nc" id="L25">    public record OptionGroupDto(</span>
+    public record OptionGroupDto(
             Long id,
             String code,
             String name,
@@ -33,7 +33,7 @@ public final class ProductDtos {
             List&lt;OptionDto&gt; options
     ) {}
 
-<span class="nc" id="L36">    public record OptionInput(</span>
+    public record OptionInput(
             Long id,
             @NotBlank @Size(max = 80) String name,
             @Min(0) long extraPrice,
@@ -41,7 +41,7 @@ public final class ProductDtos {
             boolean available
     ) {}
 
-<span class="nc" id="L44">    public record OptionGroupInput(</span>
+    public record OptionGroupInput(
             @NotBlank @Size(max = 40) String code,
             @NotBlank @Size(max = 80) String name,
             @NotBlank String selectionType,
@@ -51,7 +51,7 @@ public final class ProductDtos {
             @Valid List&lt;OptionInput&gt; options
     ) {}
 
-<span class="fc" id="L54">    public record ProductSummaryDto(</span>
+    public record ProductSummaryDto(
             Long id,
             String name,
             String slug,
@@ -68,7 +68,7 @@ public final class ProductDtos {
             int ratingCount
     ) {}
 
-<span class="nc" id="L71">    public record ProductDto(</span>
+    public record ProductDto(
             Long id,
             String name,
             String slug,
@@ -89,7 +89,7 @@ public final class ProductDtos {
             boolean active
     ) {}
 
-<span class="nc" id="L92">    public record ProductInput(</span>
+    public record ProductInput(
             @NotBlank @Size(max = 120) String name,
             @Size(max = 140) String slug,
             @Size(max = 255) String shortDescription,
@@ -105,20 +105,20 @@ public final class ProductDtos {
             boolean active
     ) {}
 
-<span class="nc" id="L108">    public record AvailabilityRequest(@NotNull Boolean available) {}</span>
+    public record AvailabilityRequest(@NotNull Boolean available) {}
 
-<span class="nc" id="L110">    public record ImageUploadResponse(String imageUrl) {}</span>
+    public record ImageUploadResponse(String imageUrl) {}
 
-<span class="fc" id="L112">    public record OptionSelection(Long groupId, List&lt;Long&gt; optionIds) {}</span>
+    public record OptionSelection(Long groupId, List&lt;Long&gt; optionIds) {}
 
-<span class="fc" id="L114">    public record CartLineInput(</span>
+    public record CartLineInput(
             @NotNull Long productId,
             @Min(1) int quantity,
             List&lt;OptionSelection&gt; selections,
             String note
     ) {}
 
-<span class="fc" id="L121">    public record ChosenOption(</span>
+    public record ChosenOption(
             Long groupId,
             String groupName,
             Long optionId,
@@ -126,7 +126,7 @@ public final class ProductDtos {
             long extraPrice
     ) {}
 
-<span class="fc" id="L129">    public record CheckedLine(</span>
+    public record CheckedLine(
             Long productId,
             String productName,
             String imageUrl,
@@ -139,17 +139,17 @@ public final class ProductDtos {
             String issue
     ) {}
 
-<span class="fc" id="L142">    public record ResolveItem(</span>
+    public record ResolveItem(
             int ref,
             long productId,
             List&lt;OptionSelection&gt; selections
     ) {}
 
-<span class="nc" id="L148">    public record ResolveRequest(</span>
+    public record ResolveRequest(
             @NotNull @Valid List&lt;ResolveItem&gt; items
     ) {}
 
-<span class="fc" id="L152">    public record ResolvedLine(</span>
+    public record ResolvedLine(
             int ref,
             long productId,
             String productName,
@@ -160,23 +160,23 @@ public final class ProductDtos {
             int prepSeconds
     ) {}
 
-<span class="fc" id="L163">    public record ResolveProblem(</span>
+    public record ResolveProblem(
             int ref,
             String code,
             long productId,
             List&lt;Long&gt; optionIds
     ) {}
 
-<span class="fc" id="L170">    public record ResolveResponse(</span>
+    public record ResolveResponse(
             List&lt;ResolvedLine&gt; lines,
             List&lt;ResolveProblem&gt; problems
     ) {}
 
-<span class="nc" id="L175">    public record SummariesRequest(</span>
+    public record SummariesRequest(
             List&lt;Long&gt; ids
     ) {}
 
-<span class="fc" id="L179">    public record ProductQueryRequest(</span>
+    public record ProductQueryRequest(
             List&lt;String&gt; flavorTags,
             List&lt;String&gt; dietaryTags,
             String caffeine,

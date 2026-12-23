@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderTimeoutScheduler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderTimeoutScheduler.java</span></div><h1>OrderTimeoutScheduler.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderTimeoutScheduler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderTimeoutScheduler.java</span></div><h1>OrderTimeoutScheduler.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
 
 import com.example.cafe.order.client.StoreClient;
 import org.slf4j.Logger;
@@ -26,10 +26,10 @@ public class OrderTimeoutScheduler {
     private final StringRedisTemplate redis;
     private final int defaultAcceptTimeoutMinutes;
 
-    public OrderTimeoutScheduler(OrderService orderService,
+<span class="nc" id="L29">    public OrderTimeoutScheduler(OrderService orderService,</span>
                                  StoreClient storeClient,
                                  StringRedisTemplate redis,
-<span class="nc" id="L32">                                 @Value(&quot;${order.accept-timeout-minutes:10}&quot;) int defaultAcceptTimeoutMinutes) {</span>
+                                 @Value(&quot;${order.accept-timeout-minutes:10}&quot;) int defaultAcceptTimeoutMinutes) {
 <span class="nc" id="L33">        this.orderService = orderService;</span>
 <span class="nc" id="L34">        this.storeClient = storeClient;</span>
 <span class="nc" id="L35">        this.redis = redis;</span>
@@ -45,7 +45,7 @@ public class OrderTimeoutScheduler {
 <span class="nc" id="L45">        } catch (Exception e) {</span>
 <span class="nc" id="L46">            log.warn(&quot;Failed to acquire Redis lock {}: {}&quot;, LOCK_KEY, e.getMessage());</span>
 <span class="nc" id="L47">            return;</span>
-<span class="nc" id="L48">        }</span>
+        }
 <span class="nc bnc" id="L49" title="All 2 branches missed.">        if (!Boolean.TRUE.equals(acquired)) {</span>
 <span class="nc" id="L50">            return;</span>
         }
@@ -63,7 +63,7 @@ public class OrderTimeoutScheduler {
 <span class="nc" id="L63">                    redis.delete(LOCK_KEY);</span>
                 }
 <span class="nc" id="L65">            } catch (Exception ignored) {</span>
-<span class="nc" id="L66">            }</span>
+            }
         }
 <span class="nc" id="L68">    }</span>
 
@@ -74,7 +74,7 @@ public class OrderTimeoutScheduler {
 <span class="nc" id="L74">                return ctx.acceptTimeoutMinutes();</span>
             }
 <span class="nc" id="L76">        } catch (Exception ignored) {</span>
-<span class="nc" id="L77">        }</span>
+        }
 <span class="nc" id="L78">        return defaultAcceptTimeoutMinutes;</span>
     }
 }

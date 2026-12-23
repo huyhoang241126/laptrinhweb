@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CartService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">CartService.java</span></div><h1>CartService.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CartService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">CartService.java</span></div><h1>CartService.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -63,7 +63,7 @@ public class CartService {
 <span class="nc" id="L63">            redis.opsForValue().set(key, objectMapper.writeValueAsString(items), cartTtl(user));</span>
 <span class="nc" id="L64">        } catch (Exception e) {</span>
 <span class="nc" id="L65">            throw new IllegalStateException(&quot;Cannot serialize cart&quot;, e);</span>
-<span class="nc" id="L66">        }</span>
+        }
 <span class="nc" id="L67">    }</span>
 
     public void clear(AuthContext user) {
@@ -137,7 +137,7 @@ public class CartService {
 <span class="nc" id="L137">        String newKey = computeItemKey(existing.productId(), normSel, normNote);</span>
 <span class="nc bnc" id="L138" title="All 2 branches missed.">        if (newKey.equals(itemKey)) {</span>
 <span class="nc" id="L139">            stored.set(idx, new StoredCartItem(newKey, existing.productId(), req.quantity(), normSel, normNote));</span>
-        } else {
+<span class="nc" id="L140">        } else {</span>
 <span class="nc" id="L141">            stored.remove(idx);</span>
 <span class="nc" id="L142">            boolean merged = false;</span>
 <span class="nc bnc" id="L143" title="All 2 branches missed.">            for (int i = 0; i &lt; stored.size(); i++) {</span>
@@ -223,13 +223,13 @@ public class CartService {
 <span class="nc bnc" id="L223" title="All 4 branches missed.">        if (resolved != null &amp;&amp; resolved.lines() != null) {</span>
 <span class="nc bnc" id="L224" title="All 2 branches missed.">            for (ProductClient.ResolvedLine l : resolved.lines()) {</span>
 <span class="nc" id="L225">                lineByRef.put(l.ref(), l);</span>
-<span class="nc" id="L226">            }</span>
+            }
         }
 <span class="nc" id="L228">        Map&lt;Integer, ProductClient.ResolveProblem&gt; problemByRef = new HashMap&lt;&gt;();</span>
 <span class="nc bnc" id="L229" title="All 4 branches missed.">        if (resolved != null &amp;&amp; resolved.problems() != null) {</span>
 <span class="nc bnc" id="L230" title="All 2 branches missed.">            for (ProductClient.ResolveProblem p : resolved.problems()) {</span>
 <span class="nc" id="L231">                problemByRef.putIfAbsent(p.ref(), p);</span>
-<span class="nc" id="L232">            }</span>
+            }
         }
 
 <span class="nc" id="L235">        List&lt;CartLine&gt; lines = new ArrayList&lt;&gt;();</span>
@@ -250,11 +250,11 @@ public class CartService {
 <span class="nc bnc" id="L250" title="All 2 branches missed.">                    rl != null ? rl.imageUrl() : null,</span>
 <span class="nc bnc" id="L251" title="All 4 branches missed.">                    rl != null &amp;&amp; rl.chosen() != null ? rl.chosen() : List.of(),</span>
 <span class="nc" id="L252">                    s.quantity(),</span>
-                    unitPrice,
-                    lineTotal,
+<span class="nc" id="L253">                    unitPrice,</span>
+<span class="nc" id="L254">                    lineTotal,</span>
 <span class="nc" id="L255">                    s.note(),</span>
-                    available,
-                    issue
+<span class="nc" id="L256">                    available,</span>
+<span class="nc" id="L257">                    issue</span>
             ));
 <span class="nc" id="L259">            itemCount += s.quantity();</span>
 <span class="nc" id="L260">            subtotal += lineTotal;</span>
@@ -269,7 +269,7 @@ public class CartService {
 <span class="fc" id="L269">                .map(s -&gt; new OptionSelection(</span>
 <span class="fc" id="L270">                        s.groupId(),</span>
 <span class="fc" id="L271">                        s.optionIds().stream().distinct().sorted().toList()</span>
-                ))
+<span class="fc" id="L272">                ))</span>
 <span class="fc" id="L273">                .sorted(Comparator.comparing(OptionSelection::groupId))</span>
 <span class="fc" id="L274">                .toList();</span>
     }

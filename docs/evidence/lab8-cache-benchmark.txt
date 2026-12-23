@@ -1,0 +1,53 @@
+=== Lab 8: Benchmark Redis Cache & Kiểm chứng Cache Eviction ===
+Thời điểm: 2026-12-23T22:30:03+07:00
+
+------------------------------------------------------------
+Chế độ: TẮT CACHE (NoOpCacheManager) (CACHE_ENABLED=false)
+------------------------------------------------------------
+ Container cafe-product-service-2-1 Recreate 
+ Container cafe-product-service-1-1 Recreate 
+ Container cafe-product-service-2-1 Recreated 
+ Container cafe-product-service-1-1 Recreated 
+ Container cafe-product-service-1-1 Starting 
+ Container cafe-product-service-2-1 Starting 
+ Container cafe-product-service-1-1 Started 
+ Container cafe-product-service-2-1 Started 
+   Đang chờ product-service-1 và product-service-2 healthy + sẵn sàng qua Gateway...
+   Kết quả 100 req tuần tự GET /api/products?size=20 (delay 30ms):
+   Latency : avg=23.18ms p50=21.68ms p95=33.10ms
+   Non-200 : 0
+   MySQL Com_select delta: 879 (before=6835, after=7714)
+
+------------------------------------------------------------
+Chế độ: BẬT CACHE (RedisCacheManager) (CACHE_ENABLED=true)
+------------------------------------------------------------
+ Container cafe-product-service-1-1 Recreate 
+ Container cafe-product-service-2-1 Recreate 
+ Container cafe-product-service-2-1 Recreated 
+ Container cafe-product-service-1-1 Recreated 
+ Container cafe-product-service-2-1 Starting 
+ Container cafe-product-service-1-1 Starting 
+ Container cafe-product-service-2-1 Started 
+ Container cafe-product-service-1-1 Started 
+   Đang chờ product-service-1 và product-service-2 healthy + sẵn sàng qua Gateway...
+   Kết quả 100 req tuần tự GET /api/products?size=20 (delay 30ms):
+   Latency : avg=10.10ms p50=9.40ms p95=15.51ms
+   Non-200 : 0
+   MySQL Com_select delta: 64 (before=8400, after=8464)
+
+------------------------------------------------------------
+Kiểm chứng Cache Eviction khi Owner cập nhật giá sản phẩm #1
+------------------------------------------------------------
+1. Gọi GET /api/products/1 hai lần để nạp cache::product::1:
+   Giá ban đầu sản phẩm #1: 29000
+2. Kiểm tra khóa cache::product::1 và TTL trong Redis:
+   cache::product::1 (TTL=300s)
+3. Owner cập nhật giá sản phẩm #1 -> 30000 (PUT /api/products/1):
+{"id":1,"name":"Cà phê sữa","basePrice":30000}
+   EXISTS cache::product::1 ngay sau PUT: 0 (kỳ vọng 0)
+   GET /api/products/1 trả về basePrice=30000 (kỳ vọng 30000)
+4. Kiểm tra giỏ hàng (PriceCheckService.resolve) nhận đúng giá mới 30000:
+   unitPrice từ luồng resolve/cart: 30000 (kỳ vọng 30000)
+   Khôi phục giá gốc cho sản phẩm #1...
+   Giá sau khi khôi phục: 29000
+=== [PASS] Lab 8 Benchmark & Cache Eviction hoàn tất ===

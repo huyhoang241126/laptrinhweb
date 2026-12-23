@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.example.cafe.product.PriceCheckNoCacheTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.777 s -- in com.example.cafe.product.PriceCheckNoCacheTest

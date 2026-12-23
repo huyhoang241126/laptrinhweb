@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Star } from 'lucide-react';
 import { toast } from 'sonner';
@@ -156,8 +156,8 @@ export function MenuPage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                 {data.content.map((p) => (
                   <Card key={p.id} className={`overflow-hidden flex flex-col ${!p.available ? 'opacity-70' : ''}`}>
-                    <div className="relative">
-                      <ProductImage imageUrl={p.imageUrl} alt={p.name} className="w-full h-36 sm:h-44" />
+                    <Link to={`/menu/${p.id}`} className="relative block group">
+                      <ProductImage imageUrl={p.imageUrl} alt={p.name} className="w-full h-36 sm:h-44 group-hover:scale-[1.02] transition-transform" />
                       {!p.available && (
                         <Badge className="absolute top-2 left-2 bg-brick text-white">Hết hàng</Badge>
                       )}
@@ -166,10 +166,12 @@ export function MenuPage() {
                           <Star className="w-3 h-3 fill-caramel text-caramel" />{p.ratingAvg.toFixed(1)}
                         </span>
                       )}
-                    </div>
+                    </Link>
                     <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                       <div>
-                        <h3 className="font-heading font-semibold text-base line-clamp-1">{p.name}</h3>
+                        <Link to={`/menu/${p.id}`} className="hover:text-caramel transition-colors">
+                          <h3 className="font-heading font-semibold text-base line-clamp-1">{p.name}</h3>
+                        </Link>
                         <p className="text-xs text-roast/80 line-clamp-2 mt-0.5">{p.shortDescription}</p>
                         <div className="flex flex-wrap gap-1 mt-2">
                           {p.dietaryTags.map((t) => (

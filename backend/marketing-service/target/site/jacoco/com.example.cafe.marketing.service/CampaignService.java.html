@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CampaignService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">CampaignService.java</span></div><h1>CampaignService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CampaignService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">CampaignService.java</span></div><h1>CampaignService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -39,14 +39,14 @@ public class CampaignService {
     private final OutboxPublisher outboxPublisher;
     private final Clock clock;
 
-    public CampaignService(CampaignRepository campaignRepo,
+<span class="fc" id="L42">    public CampaignService(CampaignRepository campaignRepo,</span>
                            CampaignDeliveryRepository deliveryRepo,
                            LoyaltyAccountRepository accountRepo,
                            VoucherRepository voucherRepo,
                            SettingsService settingsService,
                            LoyaltyCalculator calculator,
                            OutboxPublisher outboxPublisher,
-<span class="fc" id="L49">                           Clock clock) {</span>
+                           Clock clock) {
 <span class="fc" id="L50">        this.campaignRepo = campaignRepo;</span>
 <span class="fc" id="L51">        this.deliveryRepo = deliveryRepo;</span>
 <span class="fc" id="L52">        this.accountRepo = accountRepo;</span>
@@ -130,15 +130,15 @@ public class CampaignService {
 <span class="fc" id="L130">                    acc.getUserId(),</span>
 <span class="fc" id="L131">                    campaign.getName(),</span>
 <span class="fc" id="L132">                    campaign.getMessage(),</span>
-                    issuedVoucherId
+<span class="fc" id="L133">                    issuedVoucherId</span>
             );
 <span class="fc" id="L135">            outboxPublisher.enqueue(</span>
-                    Topics.CAMPAIGN_EVENTS,
+<span class="fc" id="L136">                    Topics.CAMPAIGN_EVENTS,</span>
 <span class="fc" id="L137">                    String.valueOf(acc.getUserId()),</span>
-                    EventPayloads.CAMPAIGN_DELIVERY,
-                    payload
+<span class="fc" id="L138">                    EventPayloads.CAMPAIGN_DELIVERY,</span>
+<span class="fc" id="L139">                    payload</span>
             );
-<span class="fc" id="L141">        }</span>
+        }
 
 <span class="fc" id="L143">        return new CampaignDto(</span>
 <span class="fc" id="L144">                campaign.getId(),</span>
@@ -146,7 +146,7 @@ public class CampaignService {
 <span class="fc" id="L146">                campaign.getSegment(),</span>
 <span class="fc" id="L147">                campaign.getVoucherId(),</span>
 <span class="fc" id="L148">                campaign.getMessage(),</span>
-                &quot;SENT&quot;,
+<span class="fc" id="L149">                &quot;SENT&quot;,</span>
 <span class="fc" id="L150">                targets.size(),</span>
 <span class="fc" id="L151">                TimeUtil.toVn(now)</span>
         );

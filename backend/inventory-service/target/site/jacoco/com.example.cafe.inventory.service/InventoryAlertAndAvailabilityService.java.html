@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryAlertAndAvailabilityService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.service</a> &gt; <span class="el_source">InventoryAlertAndAvailabilityService.java</span></div><h1>InventoryAlertAndAvailabilityService.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryAlertAndAvailabilityService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.service</a> &gt; <span class="el_source">InventoryAlertAndAvailabilityService.java</span></div><h1>InventoryAlertAndAvailabilityService.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.service;
 
 import com.cafe.common.util.TimeUtil;
 import com.cafe.events.EventPayloads;
@@ -41,13 +41,13 @@ public class InventoryAlertAndAvailabilityService {
     private final OutboxPublisher outboxPublisher;
     private final Clock clock;
 
-    public InventoryAlertAndAvailabilityService(IngredientRepository ingredientRepo,
+<span class="fc" id="L44">    public InventoryAlertAndAvailabilityService(IngredientRepository ingredientRepo,</span>
                                                 RecipeRepository recipeRepo,
                                                 RecipeLineRepository recipeLineRepo,
                                                 OptionAdjustmentRepository optionAdjRepo,
                                                 StockAlertRepository alertRepo,
                                                 OutboxPublisher outboxPublisher,
-<span class="fc" id="L50">                                                Clock clock) {</span>
+                                                Clock clock) {
 <span class="fc" id="L51">        this.ingredientRepo = ingredientRepo;</span>
 <span class="fc" id="L52">        this.recipeRepo = recipeRepo;</span>
 <span class="fc" id="L53">        this.recipeLineRepo = recipeLineRepo;</span>
@@ -69,20 +69,20 @@ public class InventoryAlertAndAvailabilityService {
 
 <span class="fc bfc" id="L70" title="All 2 branches covered.">        if (newStatus == IngredientStatus.OUT) {</span>
 <span class="fc" id="L71">            createAlertIfAbsent(</span>
-                    ingredient,
-                    AlertType.OUT_OF_STOCK,
+<span class="fc" id="L72">                    ingredient,</span>
+<span class="fc" id="L73">                    AlertType.OUT_OF_STOCK,</span>
 <span class="fc" id="L74">                    &quot;Nguyên liệu '&quot; + ingredient.getName() + &quot;' đã hết tồn kho (tồn: &quot;</span>
 <span class="fc" id="L75">                            + ingredient.getOnHand().stripTrailingZeros().toPlainString() + &quot; &quot; + ingredient.getUnit() + &quot;)&quot;,</span>
-                    traceId
+<span class="fc" id="L76">                    traceId</span>
             );
 <span class="fc bfc" id="L78" title="All 2 branches covered.">        } else if (newStatus == IngredientStatus.LOW) {</span>
 <span class="fc" id="L79">            createAlertIfAbsent(</span>
-                    ingredient,
-                    AlertType.LOW_STOCK,
+<span class="fc" id="L80">                    ingredient,</span>
+<span class="fc" id="L81">                    AlertType.LOW_STOCK,</span>
 <span class="fc" id="L82">                    &quot;Nguyên liệu '&quot; + ingredient.getName() + &quot;' dưới ngưỡng tối thiểu (tồn: &quot;</span>
 <span class="fc" id="L83">                            + ingredient.getOnHand().stripTrailingZeros().toPlainString() + &quot;/&quot;</span>
 <span class="fc" id="L84">                            + ingredient.getMinLevel().stripTrailingZeros().toPlainString() + &quot; &quot; + ingredient.getUnit() + &quot;)&quot;,</span>
-                    traceId
+<span class="fc" id="L85">                    traceId</span>
             );
         }
 
@@ -118,11 +118,11 @@ public class InventoryAlertAndAvailabilityService {
 <span class="fc" id="L118">                OffsetDateTime.ofInstant(now, TimeUtil.VN_ZONE)</span>
         );
 <span class="fc" id="L120">        outboxPublisher.enqueue(</span>
-                Topics.INVENTORY_EVENTS,
+<span class="fc" id="L121">                Topics.INVENTORY_EVENTS,</span>
 <span class="fc" id="L122">                String.valueOf(ingredient.getId()),</span>
-                EventPayloads.STOCK_ALERT,
-                payload,
-                traceId
+<span class="fc" id="L123">                EventPayloads.STOCK_ALERT,</span>
+<span class="fc" id="L124">                payload,</span>
+<span class="fc" id="L125">                traceId</span>
         );
 <span class="fc" id="L127">        return saved;</span>
     }
@@ -134,11 +134,11 @@ public class InventoryAlertAndAvailabilityService {
 <span class="nc" id="L134">            return;</span>
         }
 <span class="fc" id="L136">        outboxPublisher.enqueue(</span>
-                Topics.INVENTORY_EVENTS,
+<span class="fc" id="L137">                Topics.INVENTORY_EVENTS,</span>
 <span class="fc" id="L138">                String.valueOf(ingredientId),</span>
-                EventPayloads.AVAILABILITY_CHANGE,
-                new EventPayloads.AvailabilityChangePayload(productIds, optionIds, false),
-                traceId
+<span class="fc" id="L139">                EventPayloads.AVAILABILITY_CHANGE,</span>
+<span class="fc" id="L140">                new EventPayloads.AvailabilityChangePayload(productIds, optionIds, false),</span>
+<span class="fc" id="L141">                traceId</span>
         );
 <span class="fc" id="L143">    }</span>
 
@@ -174,7 +174,7 @@ public class InventoryAlertAndAvailabilityService {
 <span class="fc" id="L174">                        reopenedProductIds.add(recipe.getProductId());</span>
                     }
                 }
-<span class="fc" id="L177">            }</span>
+            }
         }
 
 <span class="fc" id="L180">        List&lt;Long&gt; candidateOptionIds = findAffectedOptionIds(ingredientId);</span>
@@ -200,16 +200,16 @@ public class InventoryAlertAndAvailabilityService {
 <span class="pc bpc" id="L200" title="1 of 2 branches missed.">                if (allAvailable) {</span>
 <span class="fc" id="L201">                    reopenedOptionIds.add(optionId);</span>
                 }
-<span class="fc" id="L203">            }</span>
+            }
         }
 
 <span class="pc bpc" id="L206" title="1 of 4 branches missed.">        if (!reopenedProductIds.isEmpty() || !reopenedOptionIds.isEmpty()) {</span>
 <span class="fc" id="L207">            outboxPublisher.enqueue(</span>
-                    Topics.INVENTORY_EVENTS,
+<span class="fc" id="L208">                    Topics.INVENTORY_EVENTS,</span>
 <span class="fc" id="L209">                    String.valueOf(ingredientId),</span>
-                    EventPayloads.AVAILABILITY_CHANGE,
-                    new EventPayloads.AvailabilityChangePayload(reopenedProductIds, reopenedOptionIds, true),
-                    traceId
+<span class="fc" id="L210">                    EventPayloads.AVAILABILITY_CHANGE,</span>
+<span class="fc" id="L211">                    new EventPayloads.AvailabilityChangePayload(reopenedProductIds, reopenedOptionIds, true),</span>
+<span class="fc" id="L212">                    traceId</span>
             );
         }
 <span class="fc" id="L215">    }</span>

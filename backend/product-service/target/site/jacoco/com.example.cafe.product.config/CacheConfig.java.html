@@ -1,12 +1,17 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CacheConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.config</a> &gt; <span class="el_source">CacheConfig.java</span></div><h1>CacheConfig.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.config;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CacheConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.config</a> &gt; <span class="el_source">CacheConfig.java</span></div><h1>CacheConfig.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.config;
 
 import com.cafe.common.redis.FailOpenCacheErrorHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.cache.support.NoOpCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -19,32 +24,42 @@ import java.util.Map;
 
 @Configuration
 @EnableCaching
-<span class="nc" id="L22">public class CacheConfig implements CachingConfigurer {</span>
+<span class="nc" id="L27">public class CacheConfig implements CachingConfigurer {</span>
+<span class="nc" id="L28">    private static final Logger log = LoggerFactory.getLogger(CacheConfig.class);</span>
 
     public static final String MENU_CACHE = &quot;menu&quot;;
-    public static final String PRODUCT_CACHE = &quot;product&quot;;
+<span class="nc" id="L31">    public static final String PRODUCT_CACHE = &quot;product&quot;;</span>
 
     @Bean
+    @ConditionalOnProperty(name = &quot;app.cache.enabled&quot;, havingValue = &quot;true&quot;, matchIfMissing = true)
     public CacheManager cacheManager(RedisConnectionFactory connectionFactory) {
-<span class="nc" id="L29">        RedisCacheConfiguration baseConfig = RedisCacheConfiguration.defaultCacheConfig()</span>
-<span class="nc" id="L30">                .entryTtl(Duration.ofSeconds(60))</span>
-<span class="nc" id="L31">                .prefixCacheNameWith(&quot;cache::&quot;)</span>
-<span class="nc" id="L32">                .disableCachingNullValues()</span>
-<span class="nc" id="L33">                .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))</span>
-<span class="nc" id="L34">                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer()));</span>
+<span class="nc" id="L36">        RedisCacheConfiguration baseConfig = RedisCacheConfiguration.defaultCacheConfig()</span>
+<span class="nc" id="L37">                .entryTtl(Duration.ofSeconds(60))</span>
+<span class="nc" id="L38">                .prefixCacheNameWith(&quot;cache::&quot;)</span>
+<span class="nc" id="L39">                .disableCachingNullValues()</span>
+<span class="nc" id="L40">                .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))</span>
+<span class="nc" id="L41">                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer()));</span>
 
-<span class="nc" id="L36">        return RedisCacheManager.builder(connectionFactory)</span>
-<span class="nc" id="L37">                .cacheDefaults(baseConfig)</span>
-<span class="nc" id="L38">                .withInitialCacheConfigurations(Map.of(</span>
-<span class="nc" id="L39">                        MENU_CACHE, baseConfig.entryTtl(Duration.ofSeconds(60)),</span>
-<span class="nc" id="L40">                        PRODUCT_CACHE, baseConfig.entryTtl(Duration.ofMinutes(5))</span>
+<span class="nc" id="L43">        return RedisCacheManager.builder(connectionFactory)</span>
+<span class="nc" id="L44">                .cacheDefaults(baseConfig)</span>
+<span class="nc" id="L45">                .withInitialCacheConfigurations(Map.of(</span>
+<span class="nc" id="L46">                        MENU_CACHE, baseConfig.entryTtl(Duration.ofSeconds(60)),</span>
+<span class="nc" id="L47">                        PRODUCT_CACHE, baseConfig.entryTtl(Duration.ofMinutes(5))</span>
                 ))
-<span class="nc" id="L42">                .build();</span>
+<span class="nc" id="L49">                .build();</span>
+    }
+
+    @Bean
+    @Primary
+    @ConditionalOnProperty(name = &quot;app.cache.enabled&quot;, havingValue = &quot;false&quot;)
+    public CacheManager noOpCacheManager() {
+<span class="nc" id="L56">        log.info(&quot;Spring Cache disabled (app.cache.enabled=false) — registering NoOpCacheManager&quot;);</span>
+<span class="nc" id="L57">        return new NoOpCacheManager();</span>
     }
 
     @Override
     public CacheErrorHandler errorHandler() {
-<span class="nc" id="L47">        return new FailOpenCacheErrorHandler();</span>
+<span class="nc" id="L62">        return new FailOpenCacheErrorHandler();</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

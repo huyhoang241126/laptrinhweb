@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SequenceGeneratorService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.service</a> &gt; <span class="el_source">SequenceGeneratorService.java</span></div><h1>SequenceGeneratorService.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.service;
+
+import com.example.cafe.notification.document.CounterDocument;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.stereotype.Service;
+
+/**
+ * Sinh ID số nguyên tăng dần (Long) nguyên tử qua collection `counters` bằng MongoDB findAndModify ($inc + upsert)
+ * để giữ nguyên hợp đồng API `AppNotification.id: number` với frontend.
+ */
+@Service
+public class SequenceGeneratorService {
+
+    public static final String NOTIFICATIONS_SEQUENCE = &quot;notifications&quot;;
+
+    private final MongoTemplate mongoTemplate;
+
+<span class="nc" id="L22">    public SequenceGeneratorService(MongoTemplate mongoTemplate) {</span>
+<span class="nc" id="L23">        this.mongoTemplate = mongoTemplate;</span>
+<span class="nc" id="L24">    }</span>
+
+    public long nextSequence(String seqName) {
+<span class="nc" id="L27">        Query query = Query.query(Criteria.where(&quot;_id&quot;).is(seqName));</span>
+<span class="nc" id="L28">        Update update = new Update().inc(&quot;seq&quot;, 1L);</span>
+<span class="nc" id="L29">        FindAndModifyOptions options = FindAndModifyOptions.options().returnNew(true).upsert(true);</span>
+<span class="nc" id="L30">        CounterDocument counter = mongoTemplate.findAndModify(query, update, options, CounterDocument.class);</span>
+<span class="nc bnc" id="L31" title="All 2 branches missed.">        return counter != null ? counter.getSeq() : 1L;</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

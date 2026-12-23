@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReservationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.service</a> &gt; <span class="el_source">ReservationService.java</span></div><h1>ReservationService.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.service;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="vi"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReservationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.service</a> &gt; <span class="el_source">ReservationService.java</span></div><h1>ReservationService.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
@@ -46,13 +46,13 @@ public class ReservationService {
     private final Clock clock;
     private final int appTier;
 
-    public ReservationService(ReservationRepository reservationRepository,
+<span class="fc" id="L49">    public ReservationService(ReservationRepository reservationRepository,</span>
                               DiningTableRepository tableRepository,
                               BranchRepository branchRepository,
                               BranchConfigCache branchConfigCache,
                               StoreEventPublisher eventPublisher,
                               Clock clock,
-<span class="fc" id="L55">                              @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+                              @Value(&quot;${app.tier:1}&quot;) int appTier) {
 <span class="fc" id="L56">        this.reservationRepository = reservationRepository;</span>
 <span class="fc" id="L57">        this.tableRepository = tableRepository;</span>
 <span class="fc" id="L58">        this.branchRepository = branchRepository;</span>
@@ -81,12 +81,12 @@ public class ReservationService {
         LocalDate requestedDate;
 <span class="nc bnc" id="L82" title="All 4 branches missed.">        if (dateStr == null || dateStr.isBlank()) {</span>
 <span class="nc" id="L83">            requestedDate = nowVn.toLocalDate();</span>
-        } else {
+<span class="nc" id="L84">        } else {</span>
             try {
 <span class="nc" id="L86">                requestedDate = LocalDate.parse(dateStr.trim());</span>
 <span class="nc" id="L87">            } catch (DateTimeParseException e) {</span>
 <span class="nc" id="L88">                throw ApiException.validation(&quot;Định dạng ngày phải là YYYY-MM-DD&quot;);</span>
-<span class="nc" id="L89">            }</span>
+            }
         }
 <span class="nc bnc" id="L91" title="All 2 branches missed.">        if (requestedDate.isBefore(nowVn.toLocalDate())) {</span>
 <span class="nc" id="L92">            return List.of();</span>
@@ -127,7 +127,7 @@ public class ReservationService {
 <span class="nc bnc" id="L127" title="All 2 branches missed.">                        if (r.getTableId() != null) {</span>
 <span class="nc" id="L128">                            busyTableIds.add(r.getTableId());</span>
                         }
-<span class="nc" id="L130">                    }</span>
+                    }
 <span class="nc" id="L131">                    int freeTables = (int) tables.stream()</span>
 <span class="nc bnc" id="L132" title="All 2 branches missed.">                            .filter(t -&gt; !busyTableIds.contains(t.getId()))</span>
 <span class="nc" id="L133">                            .count();</span>
@@ -136,7 +136,7 @@ public class ReservationService {
 <span class="nc" id="L136">                slots.add(new ReservationSlot(cursor, available, tablesLeft));</span>
             }
 <span class="nc" id="L138">            cursor = cursor.plusMinutes(SLOT_STEP_MINUTES);</span>
-<span class="nc" id="L139">        }</span>
+        }
 <span class="nc" id="L140">        return slots;</span>
     }
 
@@ -170,7 +170,7 @@ public class ReservationService {
 <span class="nc bnc" id="L170" title="All 2 branches missed.">            if (r.getTableId() != null) {</span>
 <span class="nc" id="L171">                busyTableIds.add(r.getTableId());</span>
             }
-<span class="nc" id="L173">        }</span>
+        }
 <span class="fc" id="L174">        Long assignedTableId = tables.stream()</span>
 <span class="pc bpc" id="L175" title="1 of 2 branches missed.">                .filter(t -&gt; !busyTableIds.contains(t.getId()))</span>
 <span class="pc bpc" id="L176" title="1 of 2 branches missed.">                .filter(t -&gt; t.getSeats() &gt;= req.partySize())</span>
@@ -235,7 +235,7 @@ public class ReservationService {
 <span class="nc" id="L235">                date = LocalDate.parse(dateStr.trim());</span>
 <span class="nc" id="L236">            } catch (DateTimeParseException e) {</span>
 <span class="nc" id="L237">                throw ApiException.validation(&quot;Định dạng ngày phải là YYYY-MM-DD&quot;);</span>
-<span class="nc" id="L238">            }</span>
+            }
 <span class="nc" id="L239">            Instant from = date.atStartOfDay(TimeUtil.VN_ZONE).toInstant();</span>
 <span class="nc" id="L240">            Instant to = date.plusDays(1).atStartOfDay(TimeUtil.VN_ZONE).toInstant().minusMillis(1);</span>
 <span class="nc" id="L241">            list = reservationRepository.findByBranchIdAndStartAtBetweenOrderByStartAtAsc(branchId, from, to);</span>
@@ -256,7 +256,7 @@ public class ReservationService {
 <span class="nc" id="L256">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy lịch đặt bàn&quot;));</span>
 <span class="nc bnc" id="L257" title="All 2 branches missed.">        if (!&quot;PENDING&quot;.equals(r.getStatus())) {</span>
 <span class="nc" id="L258">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
-                    &quot;Chỉ có thể xác nhận lịch hẹn ở trạng thái PENDING&quot;);
+<span class="nc" id="L259">                    &quot;Chỉ có thể xác nhận lịch hẹn ở trạng thái PENDING&quot;);</span>
         }
 <span class="nc bnc" id="L261" title="All 2 branches missed.">        if (tableId != null) {</span>
 <span class="nc" id="L262">            DiningTable table = tableRepository.findById(tableId)</span>
@@ -343,13 +343,13 @@ public class ReservationService {
         // 1. Quá giờ no-show -&gt; NO_SHOW &amp; trả bàn RESERVED về EMPTY
 <span class="fc" id="L344">        Instant noShowCutoff = now.minus(Duration.ofMinutes(NO_SHOW_GRACE_MINUTES));</span>
 <span class="fc" id="L345">        List&lt;Reservation&gt; overdue = reservationRepository.findByStatusInAndStartAtLessThanEqual(</span>
-                SCHEDULE_RESERVE_STATUSES, noShowCutoff);
+<span class="fc" id="L346">                SCHEDULE_RESERVE_STATUSES, noShowCutoff);</span>
 <span class="fc bfc" id="L347" title="All 2 branches covered.">        for (Reservation r : overdue) {</span>
 <span class="fc" id="L348">            r.setStatus(&quot;NO_SHOW&quot;);</span>
 <span class="fc" id="L349">            reservationRepository.save(r);</span>
 <span class="fc" id="L350">            releaseReservedTableIfNeeded(r);</span>
 <span class="fc" id="L351">            log.info(&quot;Reservation {} marked NO_SHOW at {}&quot;, r.getCode(), now);</span>
-<span class="fc" id="L352">        }</span>
+        }
 
         // 2. Trong vòng 30 phút trước giờ hẹn -&gt; đặt bàn RESERVED
 <span class="fc" id="L355">        Instant reserveHorizon = now.plus(Duration.ofMinutes(RESERVE_BEFORE_MINUTES));</span>
@@ -367,7 +367,7 @@ public class ReservationService {
 <span class="fc" id="L367">                    log.info(&quot;Table {} marked RESERVED for reservation {}&quot;, updated.getId(), r.getCode());</span>
                 }
 <span class="fc" id="L369">            });</span>
-<span class="fc" id="L370">        }</span>
+        }
 <span class="fc" id="L371">    }</span>
 
     private void releaseReservedTableIfNeeded(Reservation r) {
@@ -399,7 +399,7 @@ public class ReservationService {
 <span class="fc bfc" id="L399" title="All 2 branches covered.">            if (windowsOverlap(startAt, endAt, rStart, rEnd)) {</span>
 <span class="fc" id="L400">                result.add(r);</span>
             }
-<span class="fc" id="L402">        }</span>
+        }
 <span class="fc" id="L403">        return result;</span>
     }
 
