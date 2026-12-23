@@ -1,6 +1,7 @@
-import { API_URL, BRANCH_ID } from '@/lib/config';
+import { API_URL } from '@/lib/config';
 import { uuid } from '@/lib/idempotency';
 import { useAuthStore } from '@/store/authStore';
+import { useBranchStore } from '@/store/branchStore';
 import type { AuthTokens, ErrorResponse } from '@/types/api';
 import { ApiError, fromErrorResponse } from './errors';
 
@@ -12,6 +13,8 @@ export interface ReqOpts {
   auth?: boolean;
   formData?: FormData;
   signal?: AbortSignal;
+  responseType?: 'json' | 'blob';
+  headers?: Record<string, string>;
 }
 
 export function buildQuery(params?: Record<string, unknown>): string {
@@ -75,7 +78,14 @@ export async function request<T>(method: string, path: string, opts: ReqOpts = {
   const url = `${API_URL}${path}${buildQuery(opts.params)}`;
 
   const doFetch = async (): Promise<Response> => {
-    const headers: Record<string, string> = { Accept: 'application/json', 'X-Correlation-Id': correlationId, 'X-Branch-Id': String(BRANCH_ID) };
+    const accept = opts.responseType === 'blob' ? 'text/csv, application/json, */*' : 'application/json';
+    const branchId = useBranchStore.getState().branchId;
+    const headers: Record<string, string> = {
+      Accept: accept,
+      'X-Correlation-Id': correlationId,
+      'X-Branch-Id': String(branchId),
+      ...opts.headers,
+    };
     const token = useAuthStore.getState().accessToken;
     if (token && opts.auth !== false) headers.Authorization = `Bearer ${token}`;
     if (idemKey) headers['Idempotency-Key'] = idemKey;
@@ -118,6 +128,7 @@ export async function request<T>(method: string, path: string, opts: ReqOpts = {
     throw err;
   }
   if (res.status === 204) return undefined as T;
+  if (opts.responseType === 'blob') return (await res.blob()) as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }

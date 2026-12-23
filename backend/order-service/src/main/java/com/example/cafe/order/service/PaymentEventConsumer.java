@@ -66,6 +66,11 @@ public class PaymentEventConsumer {
                     envelope.payload(), EventPayloads.PaymentCompletedPayload.class
             );
             orderService.applyPaymentCompleted(payload);
+        } else if (EventPayloads.REFUND_PROCESSED.equals(envelope.eventType()) && envelope.payload() != null) {
+            EventPayloads.RefundEventPayload payload = objectMapper.treeToValue(
+                    envelope.payload(), EventPayloads.RefundEventPayload.class
+            );
+            orderService.applyRefundProcessed(payload);
         }
 
         processedRepo.save(new ProcessedEventEntity(envelope.eventId(), CONSUMER_NAME, clock.instant()));

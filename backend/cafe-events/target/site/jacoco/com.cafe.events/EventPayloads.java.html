@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EventPayloads.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-events</a> &gt; <a href="index.source.html" class="el_package">com.cafe.events</a> &gt; <span class="el_source">EventPayloads.java</span></div><h1>EventPayloads.java</h1><pre class="source lang-java linenums"><span class="nc" id="L1">package com.cafe.events;</span>
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Tập hợp các record payload sự kiện Kafka theo B9.
+ */
+public final class EventPayloads {
+
+    private EventPayloads() {}
+
+    // Event type constants
+    public static final String ORDER_CREATED = &quot;ORDER_CREATED&quot;;
+    public static final String ORDER_STATUS_CHANGED = &quot;ORDER_STATUS_CHANGED&quot;;
+    public static final String ORDER_ITEM_STATUS_CHANGED = &quot;ORDER_ITEM_STATUS_CHANGED&quot;;
+    public static final String ORDER_ITEMS_ADDED = &quot;ORDER_ITEMS_ADDED&quot;;
+    public static final String ORDER_CANCEL_REQUESTED = &quot;ORDER_CANCEL_REQUESTED&quot;;
+
+    public static final String PAYMENT_COMPLETED = &quot;PAYMENT_COMPLETED&quot;;
+    public static final String REFUND_REQUESTED = &quot;REFUND_REQUESTED&quot;;
+    public static final String REFUND_PROCESSED = &quot;REFUND_PROCESSED&quot;;
+    public static final String REFUND_REJECTED = &quot;REFUND_REJECTED&quot;;
+    public static final String SHIFT_OPENED = &quot;SHIFT_OPENED&quot;;
+    public static final String SHIFT_CLOSED = &quot;SHIFT_CLOSED&quot;;
+
+    public static final String CONSUMED = &quot;CONSUMED&quot;;
+    public static final String AVAILABILITY_CHANGE = &quot;AVAILABILITY_CHANGE&quot;;
+    public static final String STOCK_ALERT = &quot;STOCK_ALERT&quot;;
+
+    public static final String TABLE_STATUS_CHANGED = &quot;TABLE_STATUS_CHANGED&quot;;
+
+    public static final String PRODUCT_CHANGED = &quot;PRODUCT_CHANGED&quot;;
+    public static final String PRODUCT_AVAILABILITY_CHANGED = &quot;PRODUCT_AVAILABILITY_CHANGED&quot;;
+
+    public static final String USER_REGISTERED = &quot;USER_REGISTERED&quot;;
+    public static final String USER_UPDATED = &quot;USER_UPDATED&quot;;
+    public static final String STAFF_CHANGED = &quot;STAFF_CHANGED&quot;;
+
+    public static final String REVIEW_CREATED = &quot;REVIEW_CREATED&quot;;
+    public static final String REVIEW_UPDATED = &quot;REVIEW_UPDATED&quot;;
+    public static final String LOW_RATING = &quot;LOW_RATING&quot;;
+
+    public static final String CAMPAIGN_DELIVERY = &quot;CAMPAIGN_DELIVERY&quot;;
+
+    public static final String SWAP_REQUESTED = &quot;SWAP_REQUESTED&quot;;
+    public static final String SWAP_DECIDED = &quot;SWAP_DECIDED&quot;;
+
+    public static final String AUDIT_RECORDED = &quot;AUDIT_RECORDED&quot;;
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record OrderStatusChangedPayload(
+            long orderId,
+            String code,
+            String from,
+            String to,
+            String paymentStatus,
+            Long customerId,
+            String sessionId,
+            Long tableId,
+            Integer etaMinutes,
+            String reason,
+            OffsetDateTime at
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record OrderItemStatusChangedPayload(
+            long orderId,
+            long orderItemId,
+            String prepStatus,
+            OffsetDateTime at
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record OrderCancelRequestedPayload(
+            long orderId,
+            String code,
+            Long customerId,
+            String sessionId,
+            String reason,
+            OffsetDateTime at
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PaymentCompletedPayload(
+            long paymentId,
+            long orderId,
+            long amount,
+            String method,
+            Long cashierId,
+            Long shiftId,
+            long version,
+            OffsetDateTime at
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record RefundEventPayload(
+            long refundId,
+            long orderId,
+            String orderCode,
+            long amount,
+            String method,
+            String status,
+            boolean full,
+            Long customerId,
+            OffsetDateTime at
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ShiftEventPayload(
+            long shiftId,
+            long cashierId,
+            String cashierName,
+            String status,
+            Long variance,
+            OffsetDateTime at
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ItemCost(long productId, long cost) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record InventoryConsumedPayload(
+            long orderId,
+            long totalCost,
+            List&lt;ItemCost&gt; items
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AvailabilityChangePayload(
+            List&lt;Long&gt; productIds,
+            List&lt;Long&gt; optionIds,
+            boolean available
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StockAlertPayload(
+            long alertId,
+            String type,
+            long ingredientId,
+            String ingredientName,
+            String message,
+            OffsetDateTime createdAt
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ProductAvailabilityPayload(
+            long productId,
+            boolean available,
+            String unavailableReason
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record UserEventPayload(
+            long userId,
+            String fullName,
+            String role,
+            String phone,
+            Long hourlyRate,
+            boolean active
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ReviewEventPayload(
+            long reviewId,
+            long orderId,
+            Long productId,
+            int rating,
+            boolean hidden,
+            String customerName,
+            String orderCode,
+            String comment
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CampaignDeliveryPayload(
+            long campaignId,
+            long userId,
+            String title,
+            String message,
+            Long voucherId
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record HrSwapEventPayload(
+            long swapRequestId,
+            long slotId,
+            long fromUserId,
+            Long toUserId,
+            String status,
+            String reason
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AuditEventPayload(
+            long actorId,
+            String actorName,
+            String actorRole,
+            String action,
+            String entityType,
+            String entityId,
+            Map&lt;String, Object&gt; before,
+            Map&lt;String, Object&gt; after,
+            String reason,
+            String traceId,
+            OffsetDateTime at
+    ) {}
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

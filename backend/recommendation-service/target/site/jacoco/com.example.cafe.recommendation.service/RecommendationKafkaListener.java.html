@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RecommendationKafkaListener.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">recommendation-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.recommendation.service</a> &gt; <span class="el_source">RecommendationKafkaListener.java</span></div><h1>RecommendationKafkaListener.java</h1><pre class="source lang-java linenums">package com.example.cafe.recommendation.service;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.recommendation.service.RecommendationService.OrderItemQuantity;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Consumer lắng nghe topic order.events (B5.9 &amp; B9):
+ * cập nhật Redis ZSET reco:popular:{yyyyMMdd} và reco:user:{userId}.
+ */
+@Service
+public class RecommendationKafkaListener {
+
+<span class="fc" id="L25">    private static final Logger log = LoggerFactory.getLogger(RecommendationKafkaListener.class);</span>
+
+    private final RecommendationService recommendationService;
+    private final ObjectMapper objectMapper;
+
+    public RecommendationKafkaListener(RecommendationService recommendationService,
+<span class="fc" id="L31">                                       ObjectMapper objectMapper) {</span>
+<span class="fc" id="L32">        this.recommendationService = recommendationService;</span>
+<span class="fc" id="L33">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L34">    }</span>
+
+    @KafkaListener(
+            id = &quot;recommendation-order-events&quot;,
+            topics = Topics.ORDER_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:recommendation-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    public void onOrderEvent(String message) throws Exception {
+<span class="fc" id="L43">        EventEnvelope&lt;JsonNode&gt; envelope = objectMapper.readValue(</span>
+<span class="fc" id="L44">                message, new TypeReference&lt;EventEnvelope&lt;JsonNode&gt;&gt;() {}</span>
+        );
+<span class="pc bpc" id="L46" title="3 of 6 branches missed.">        if (envelope == null || envelope.eventId() == null || envelope.eventId().isBlank()) {</span>
+<span class="nc" id="L47">            log.warn(&quot;Skipping order event without eventId&quot;);</span>
+<span class="nc" id="L48">            return;</span>
+        }
+
+<span class="fc" id="L51">        String eventType = envelope.eventType();</span>
+<span class="fc" id="L52">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L53" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) {</span>
+<span class="nc" id="L54">            return;</span>
+        }
+
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        if (EventPayloads.ORDER_CREATED.equals(eventType)) {</span>
+<span class="fc" id="L58">            List&lt;OrderItemQuantity&gt; items = extractItems(payload);</span>
+<span class="fc" id="L59">            Long customerId = extractCustomerId(payload);</span>
+<span class="fc" id="L60">            recommendationService.recordOrderItems(envelope.eventId(), envelope.occurredAt(), customerId, items);</span>
+<span class="fc" id="L61">            log.info(&quot;Processed ORDER_CREATED for recommendation: eventId={}, items={}&quot;, envelope.eventId(), items.size());</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        } else if (EventPayloads.ORDER_STATUS_CHANGED.equals(eventType)) {</span>
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">            String toStatus = payload.hasNonNull(&quot;to&quot;) ? payload.get(&quot;to&quot;).asText() : null;</span>
+<span class="fc" id="L64">            List&lt;OrderItemQuantity&gt; items = extractItems(payload);</span>
+<span class="pc bpc" id="L65" title="3 of 6 branches missed.">            if (!items.isEmpty() &amp;&amp; (toStatus == null || &quot;COMPLETED&quot;.equalsIgnoreCase(toStatus))) {</span>
+<span class="fc" id="L66">                Long customerId = extractCustomerId(payload);</span>
+<span class="fc" id="L67">                recommendationService.recordOrderItems(envelope.eventId(), envelope.occurredAt(), customerId, items);</span>
+<span class="fc" id="L68">                log.info(&quot;Processed ORDER_STATUS_CHANGED({}) for recommendation: eventId={}, items={}&quot;,</span>
+<span class="fc" id="L69">                        toStatus, envelope.eventId(), items.size());</span>
+            }
+        }
+<span class="fc" id="L72">    }</span>
+
+    private Long extractCustomerId(JsonNode payload) {
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        if (payload.hasNonNull(&quot;customerId&quot;)) {</span>
+<span class="fc" id="L76">            return payload.get(&quot;customerId&quot;).asLong();</span>
+        }
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">        if (payload.hasNonNull(&quot;userId&quot;)) {</span>
+<span class="nc" id="L79">            return payload.get(&quot;userId&quot;).asLong();</span>
+        }
+<span class="fc" id="L81">        return null;</span>
+    }
+
+    private List&lt;OrderItemQuantity&gt; extractItems(JsonNode payload) {
+<span class="fc" id="L85">        JsonNode itemsNode = payload.get(&quot;items&quot;);</span>
+<span class="pc bpc" id="L86" title="2 of 4 branches missed.">        if (itemsNode == null || !itemsNode.isArray()) {</span>
+<span class="nc" id="L87">            return List.of();</span>
+        }
+<span class="fc" id="L89">        List&lt;OrderItemQuantity&gt; items = new ArrayList&lt;&gt;(itemsNode.size());</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">        for (JsonNode item : itemsNode) {</span>
+<span class="pc bpc" id="L91" title="2 of 4 branches missed.">            if (item == null || !item.hasNonNull(&quot;productId&quot;)) {</span>
+<span class="nc" id="L92">                continue;</span>
+            }
+<span class="fc" id="L94">            Long productId = item.get(&quot;productId&quot;).asLong();</span>
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">            int qty = item.hasNonNull(&quot;quantity&quot;) ? item.get(&quot;quantity&quot;).asInt() : 0;</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">            if (qty &gt; 0) {</span>
+<span class="fc" id="L97">                items.add(new OrderItemQuantity(productId, qty));</span>
+            }
+<span class="fc" id="L99">        }</span>
+<span class="fc" id="L100">        return items;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

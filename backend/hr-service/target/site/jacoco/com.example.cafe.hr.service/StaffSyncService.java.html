@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StaffSyncService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.service</a> &gt; <span class="el_source">StaffSyncService.java</span></div><h1>StaffSyncService.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.service;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.example.cafe.hr.client.UserClient;
+import com.example.cafe.hr.entity.ProcessedEventEntity;
+import com.example.cafe.hr.entity.ProcessedEventId;
+import com.example.cafe.hr.entity.StaffProfileEntity;
+import com.example.cafe.hr.repository.ProcessedEventRepository;
+import com.example.cafe.hr.repository.StaffProfileRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+
+@Service
+public class StaffSyncService {
+<span class="fc" id="L25">    private static final Logger log = LoggerFactory.getLogger(StaffSyncService.class);</span>
+    public static final String USER_EVENTS_CONSUMER = &quot;hr-service:user.events&quot;;
+
+    private final UserClient userClient;
+    private final StaffProfileRepository staffRepo;
+    private final ProcessedEventRepository processedRepo;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public StaffSyncService(UserClient userClient,
+                            StaffProfileRepository staffRepo,
+                            ProcessedEventRepository processedRepo,
+                            ObjectMapper objectMapper,
+<span class="fc" id="L38">                            Clock clock) {</span>
+<span class="fc" id="L39">        this.userClient = userClient;</span>
+<span class="fc" id="L40">        this.staffRepo = staffRepo;</span>
+<span class="fc" id="L41">        this.processedRepo = processedRepo;</span>
+<span class="fc" id="L42">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L43">        this.clock = clock;</span>
+<span class="fc" id="L44">    }</span>
+
+    @Transactional
+    public void syncAllFromUserService() {
+        List&lt;UserClient.UserStaffDto&gt; staffList;
+        try {
+<span class="nc" id="L50">            staffList = userClient.listStaff();</span>
+<span class="fc" id="L51">        } catch (Exception e) {</span>
+<span class="fc" id="L52">            log.warn(&quot;Could not sync staff profiles from user-service on startup: {}&quot;, e.getMessage());</span>
+<span class="fc" id="L53">            return;</span>
+<span class="nc" id="L54">        }</span>
+<span class="nc bnc" id="L55" title="All 4 branches missed.">        if (staffList == null || staffList.isEmpty()) {</span>
+<span class="nc" id="L56">            return;</span>
+        }
+<span class="nc" id="L58">        Instant now = clock.instant();</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        for (UserClient.UserStaffDto dto : staffList) {</span>
+<span class="nc" id="L60">            upsertProfile(dto.id(), dto.fullName(), dto.role(), dto.phone(), dto.hourlyRate(), dto.active(), now);</span>
+<span class="nc" id="L61">        }</span>
+<span class="nc" id="L62">        log.info(&quot;Synced {} staff profiles from user-service&quot;, staffList.size());</span>
+<span class="nc" id="L63">    }</span>
+
+    @Transactional
+    public void handleUserEventMessage(String message) throws Exception {
+<span class="pc bpc" id="L67" title="2 of 4 branches missed.">        if (message == null || message.isBlank()) {</span>
+<span class="nc" id="L68">            return;</span>
+        }
+<span class="fc" id="L70">        JsonNode root = objectMapper.readTree(message);</span>
+<span class="fc" id="L71">        String eventId = root.path(&quot;eventId&quot;).asText(&quot;&quot;);</span>
+<span class="fc" id="L72">        String eventType = root.path(&quot;eventType&quot;).asText(&quot;&quot;);</span>
+
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        if (!EventPayloads.STAFF_CHANGED.equals(eventType)) {</span>
+<span class="nc" id="L75">            return;</span>
+        }
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">        if (eventId.isBlank()) {</span>
+<span class="nc" id="L78">            log.warn(&quot;Ignoring STAFF_CHANGED event without eventId&quot;);</span>
+<span class="nc" id="L79">            return;</span>
+        }
+<span class="fc" id="L81">        ProcessedEventId pid = new ProcessedEventId(eventId, USER_EVENTS_CONSUMER);</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (processedRepo.existsById(pid)) {</span>
+<span class="fc" id="L83">            return;</span>
+        }
+
+<span class="fc" id="L86">        EventEnvelope&lt;EventPayloads.UserEventPayload&gt; envelope = objectMapper.readValue(</span>
+<span class="fc" id="L87">                message, new TypeReference&lt;&gt;() {});</span>
+<span class="fc" id="L88">        EventPayloads.UserEventPayload payload = envelope.payload();</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        if (payload != null) {</span>
+<span class="fc" id="L90">            upsertProfile(</span>
+<span class="fc" id="L91">                    payload.userId(),</span>
+<span class="fc" id="L92">                    payload.fullName(),</span>
+<span class="fc" id="L93">                    payload.role(),</span>
+<span class="fc" id="L94">                    payload.phone(),</span>
+<span class="fc" id="L95">                    payload.hourlyRate(),</span>
+<span class="fc" id="L96">                    payload.active(),</span>
+<span class="fc" id="L97">                    clock.instant()</span>
+            );
+        }
+<span class="fc" id="L100">        processedRepo.save(new ProcessedEventEntity(eventId, USER_EVENTS_CONSUMER, clock.instant()));</span>
+<span class="fc" id="L101">    }</span>
+
+    private void upsertProfile(long userId,
+                               String fullName,
+                               String role,
+                               String phone,
+                               Long hourlyRate,
+                               boolean active,
+                               Instant now) {
+<span class="fc" id="L110">        StaffProfileEntity entity = staffRepo.findById(userId).orElseGet(() -&gt; {</span>
+<span class="fc" id="L111">            StaffProfileEntity fresh = new StaffProfileEntity();</span>
+<span class="fc" id="L112">            fresh.setUserId(userId);</span>
+<span class="fc" id="L113">            fresh.setHourlyRate(0L);</span>
+<span class="fc" id="L114">            return fresh;</span>
+        });
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        entity.setFullName(fullName != null ? fullName : &quot;Staff #&quot; + userId);</span>
+<span class="pc bpc" id="L117" title="1 of 2 branches missed.">        entity.setRole(role != null ? role : &quot;BARISTA&quot;);</span>
+<span class="fc" id="L118">        entity.setPhone(phone);</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        if (hourlyRate != null) {</span>
+<span class="fc" id="L120">            entity.setHourlyRate(Math.max(0L, hourlyRate));</span>
+        }
+<span class="fc" id="L122">        entity.setActive(active);</span>
+<span class="fc" id="L123">        entity.setUpdatedAt(now);</span>
+<span class="fc" id="L124">        staffRepo.save(entity);</span>
+<span class="fc" id="L125">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

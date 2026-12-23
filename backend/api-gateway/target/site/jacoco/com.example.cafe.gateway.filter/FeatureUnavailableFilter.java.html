@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FeatureUnavailableFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">api-gateway</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.gateway.filter</a> &gt; <span class="el_source">FeatureUnavailableFilter.java</span></div><h1>FeatureUnavailableFilter.java</h1><pre class="source lang-java linenums">package com.example.cafe.gateway.filter;
+
+import com.example.cafe.gateway.util.AuthUtils;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.server.WebFilter;
+import org.springframework.web.server.WebFilterChain;
+import reactor.core.publisher.Mono;
+
+/**
+ * Chặn /internal/** và /actuator/** từ ngoài (ngoại trừ /actuator/health/**, /actuator/info, /actuator/metrics)
+ * bằng 404 NOT_FOUND.
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 1)
+<span class="fc" id="L20">public class FeatureUnavailableFilter implements WebFilter {</span>
+
+    @Override
+    public Mono&lt;Void&gt; filter(ServerWebExchange exchange, WebFilterChain chain) {
+<span class="pc bpc" id="L24" title="1 of 2 branches missed.">        if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {</span>
+<span class="nc" id="L25">            return chain.filter(exchange);</span>
+        }
+<span class="fc" id="L27">        String path = exchange.getRequest().getURI().getPath();</span>
+<span class="fc bfc" id="L28" title="All 4 branches covered.">        if (isInternalPath(path) || isBlockedActuatorPath(path)) {</span>
+<span class="fc" id="L29">            return AuthUtils.writeError(exchange, HttpStatus.NOT_FOUND, &quot;NOT_FOUND&quot;, &quot;Không tìm thấy tài nguyên&quot;);</span>
+        }
+<span class="fc" id="L31">        return chain.filter(exchange);</span>
+    }
+
+    public static boolean isInternalPath(String path) {
+<span class="pc bpc" id="L35" title="1 of 2 branches missed.">        if (path == null) {</span>
+<span class="nc" id="L36">            return false;</span>
+        }
+<span class="fc bfc" id="L38" title="All 6 branches covered.">        return path.equals(&quot;/internal&quot;) || path.startsWith(&quot;/internal/&quot;) || path.contains(&quot;/internal/&quot;);</span>
+    }
+
+    public static boolean isBlockedActuatorPath(String path) {
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">        if (path == null) {</span>
+<span class="nc" id="L43">            return false;</span>
+        }
+<span class="pc bpc" id="L45" title="1 of 4 branches missed.">        if (!path.equals(&quot;/actuator&quot;) &amp;&amp; !path.startsWith(&quot;/actuator/&quot;)) {</span>
+<span class="nc" id="L46">            return false;</span>
+        }
+<span class="fc bfc" id="L48" title="All 4 branches covered.">        if (path.equals(&quot;/actuator/health&quot;) || path.startsWith(&quot;/actuator/health/&quot;)) {</span>
+<span class="fc" id="L49">            return false;</span>
+        }
+<span class="pc bpc" id="L51" title="1 of 6 branches missed.">        if (path.equals(&quot;/actuator/info&quot;) || path.equals(&quot;/actuator/metrics&quot;) || path.startsWith(&quot;/actuator/metrics/&quot;)) {</span>
+<span class="fc" id="L52">            return false;</span>
+        }
+<span class="fc" id="L54">        return true;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

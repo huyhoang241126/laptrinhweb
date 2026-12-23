@@ -33,12 +33,4 @@ public class InternalProductController {
     public List<ProductSummaryDto> query(@RequestBody(required = false) ProductQueryRequest request) {
         return productService.queryForQuiz(request);
     }
-
-    @PostMapping("/price-check")
-    public List<CheckedLine> priceCheck(
-            @Valid @RequestBody List<CartLineInput> lines,
-            @RequestParam(defaultValue = "true") boolean strict
-    ) {
-        return priceCheckService.check(lines, strict);
-    }
 }

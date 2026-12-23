@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StaffOrderController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.controller</a> &gt; <span class="el_source">StaffOrderController.java</span></div><h1>StaffOrderController.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.controller;
+
+import com.cafe.common.redis.IdempotencyHelper;
+import com.cafe.common.security.Authenticated;
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.Headers;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.order.dto.OrderDtos.*;
+import com.example.cafe.order.service.OrderService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+@RestController
+@RequestMapping(&quot;/api/staff/orders&quot;)
+public class StaffOrderController {
+    private final OrderService orderService;
+    private final IdempotencyHelper idempotencyHelper;
+    private final ObjectMapper objectMapper;
+
+    public StaffOrderController(OrderService orderService,
+                                IdempotencyHelper idempotencyHelper,
+<span class="nc" id="L30">                                ObjectMapper objectMapper) {</span>
+<span class="nc" id="L31">        this.orderService = orderService;</span>
+<span class="nc" id="L32">        this.idempotencyHelper = idempotencyHelper;</span>
+<span class="nc" id="L33">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L34">    }</span>
+
+    @GetMapping
+    @RequirePerm(&quot;ORDER_VIEW_ALL&quot;)
+    public PageResponse&lt;OrderSummaryDto&gt; search(
+            AuthContext user,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) OrderChannel channel,
+            @RequestParam(required = false) PaymentStatus paymentStatus,
+            @RequestParam(required = false) Long tableId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = &quot;0&quot;) int page,
+            @RequestParam(defaultValue = &quot;20&quot;) int size
+    ) {
+<span class="nc" id="L50">        return orderService.searchStaffOrders(user, status, channel, paymentStatus, tableId, from, to, q, page, size);</span>
+    }
+
+    @GetMapping(&quot;/inbox&quot;)
+    @RequirePerm(&quot;ORDER_CONFIRM&quot;)
+    public List&lt;OrderDto&gt; inbox(AuthContext user) {
+<span class="nc" id="L56">        return orderService.getInbox(user);</span>
+    }
+
+    @PostMapping
+    @RequirePerm(&quot;ORDER_POS_CREATE&quot;)
+    public ResponseEntity&lt;OrderDto&gt; createPosOrder(
+            AuthContext user,
+            @RequestHeader(value = Headers.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @Valid @RequestBody CreateOrderRequest req
+    ) throws Exception {
+<span class="nc" id="L66">        String userKey = user.ownerKey();</span>
+<span class="nc" id="L67">        IdempotencyHelper.AcquireResult acq = idempotencyHelper.acquire(userKey, idempotencyKey, req);</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        if (acq.replay()) {</span>
+<span class="nc" id="L69">            OrderDto body = objectMapper.readValue(acq.bodyJson(), OrderDto.class);</span>
+<span class="nc" id="L70">            return ResponseEntity.status(acq.httpStatus())</span>
+<span class="nc" id="L71">                    .header(Headers.IDEMPOTENT_REPLAY, &quot;true&quot;)</span>
+<span class="nc" id="L72">                    .body(body);</span>
+        }
+
+        try {
+<span class="nc" id="L76">            OrderDto created = orderService.createPosOrder(user, req);</span>
+<span class="nc" id="L77">            idempotencyHelper.complete(acq.redisKey(), acq.bodyHash(), HttpStatus.CREATED.value(), created);</span>
+<span class="nc" id="L78">            return ResponseEntity.status(HttpStatus.CREATED).body(created);</span>
+<span class="nc" id="L79">        } catch (RuntimeException ex) {</span>
+<span class="nc" id="L80">            idempotencyHelper.release(acq.redisKey());</span>
+<span class="nc" id="L81">            throw ex;</span>
+        }
+    }
+
+    @PostMapping(&quot;/{id}/items&quot;)
+    @RequirePerm(&quot;ORDER_POS_CREATE&quot;)
+    public OrderDto addItems(AuthContext user, @PathVariable Long id,
+                             @Valid @RequestBody AddOrderItemsRequest req) {
+<span class="nc" id="L89">        return orderService.addItems(user, id, req);</span>
+    }
+
+    @DeleteMapping(&quot;/{id}/items/{orderItemId}&quot;)
+    @RequirePerm(&quot;ORDER_POS_CREATE&quot;)
+    public OrderDto voidItem(AuthContext user, @PathVariable Long id, @PathVariable Long orderItemId,
+                             @RequestBody(required = false) VoidItemRequest req) {
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        return orderService.voidItem(user, id, orderItemId, req != null ? req.reason() : null);</span>
+    }
+
+    @PostMapping(&quot;/{id}/confirm&quot;)
+    @RequirePerm(&quot;ORDER_CONFIRM&quot;)
+    public OrderDto confirm(AuthContext user, @PathVariable Long id,
+                            @RequestBody(required = false) StaffConfirmRequest req) {
+<span class="nc" id="L103">        return orderService.confirmOrder(user, id, req);</span>
+    }
+
+    @PostMapping(&quot;/{id}/reject&quot;)
+    @RequirePerm(&quot;ORDER_CONFIRM&quot;)
+    public OrderDto reject(AuthContext user, @PathVariable Long id,
+                           @Valid @RequestBody StaffRejectRequest req) {
+<span class="nc" id="L110">        return orderService.rejectOrder(user, id, req);</span>
+    }
+
+    @PostMapping(&quot;/{id}/cancel&quot;)
+    @RequirePerm(&quot;ORDER_CONFIRM&quot;)
+    public OrderDto cancel(AuthContext user, @PathVariable Long id,
+                           @Valid @RequestBody StaffCancelRequest req) {
+<span class="nc" id="L117">        return orderService.staffCancelOrder(user, id, req);</span>
+    }
+
+    @PostMapping(&quot;/{id}/status&quot;)
+    @RequirePerm(&quot;ORDER_HANDOVER&quot;)
+    public OrderDto updateStatus(AuthContext user, @PathVariable Long id,
+                                 @Valid @RequestBody StaffStatusRequest req) {
+<span class="nc" id="L124">        return orderService.updateHandoverStatus(user, id, req);</span>
+    }
+
+    @GetMapping(&quot;/{id}/labels&quot;)
+    @Authenticated
+    public List&lt;CupLabelDto&gt; labels(AuthContext user, @PathVariable Long id) {
+<span class="nc" id="L130">        return orderService.getCupLabels(user, id);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

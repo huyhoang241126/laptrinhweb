@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MarketingExceptionHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.config</a> &gt; <span class="el_source">MarketingExceptionHandler.java</span></div><h1>MarketingExceptionHandler.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.config;
+
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.error.ErrorResponse;
+import com.cafe.common.error.GlobalExceptionHandler;
+import com.cafe.common.util.TimeUtil;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.MDC;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
+import java.time.Clock;
+import java.util.List;
+
+@RestControllerAdvice
+public class MarketingExceptionHandler extends GlobalExceptionHandler {
+    private final Clock clock;
+
+    public MarketingExceptionHandler(Clock clock) {
+<span class="nc" id="L22">        super(clock);</span>
+<span class="nc" id="L23">        this.clock = clock;</span>
+<span class="nc" id="L24">    }</span>
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity&lt;ErrorResponse&gt; handleMaxUploadSize(MaxUploadSizeExceededException ex,
+                                                             HttpServletRequest request) {
+<span class="nc" id="L29">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="nc" id="L30">        ErrorResponse body = new ErrorResponse(</span>
+<span class="nc" id="L31">                TimeUtil.nowVn(clock),</span>
+<span class="nc" id="L32">                ErrorCode.FILE_TOO_LARGE.defaultStatus(),</span>
+<span class="nc" id="L33">                ErrorCode.FILE_TOO_LARGE.name(),</span>
+                &quot;Kích thước ảnh vượt quá giới hạn 2 MB&quot;,
+<span class="nc" id="L35">                request.getRequestURI(),</span>
+<span class="nc bnc" id="L36" title="All 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
+<span class="nc" id="L37">                List.of(),</span>
+                null
+        );
+<span class="nc" id="L40">        return ResponseEntity.status(ErrorCode.FILE_TOO_LARGE.defaultStatus()).body(body);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

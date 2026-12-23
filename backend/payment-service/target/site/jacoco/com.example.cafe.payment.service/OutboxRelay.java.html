@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OutboxRelay.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">OutboxRelay.java</span></div><h1>OutboxRelay.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+
+import com.cafe.events.EventEnvelope;
+import com.example.cafe.payment.entity.OutboxEventEntity;
+import com.example.cafe.payment.repository.OutboxEventRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+@Component
+public class OutboxRelay {
+<span class="fc" id="L23">    private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);</span>
+    private static final String PRODUCER = &quot;payment-service&quot;;
+    private static final int BATCH_SIZE = 50;
+<span class="fc" id="L26">    private static final Duration RETENTION = Duration.ofDays(3);</span>
+
+    private final OutboxEventRepository outboxRepo;
+    private final KafkaTemplate&lt;String, String&gt; kafkaTemplate;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public OutboxRelay(OutboxEventRepository outboxRepo,
+                       KafkaTemplate&lt;String, String&gt; kafkaTemplate,
+                       ObjectMapper objectMapper,
+<span class="nc" id="L36">                       Clock clock) {</span>
+<span class="nc" id="L37">        this.outboxRepo = outboxRepo;</span>
+<span class="nc" id="L38">        this.kafkaTemplate = kafkaTemplate;</span>
+<span class="nc" id="L39">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L40">        this.clock = clock;</span>
+<span class="nc" id="L41">    }</span>
+
+    public &lt;T&gt; OutboxEventEntity enqueue(String topic, String partitionKey, String eventType, T payload) {
+<span class="nc" id="L44">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="nc" id="L45">        EventEnvelope&lt;T&gt; envelope = EventEnvelope.of(eventType, PRODUCER, traceId, payload, clock);</span>
+        String json;
+        try {
+<span class="nc" id="L48">            json = objectMapper.writeValueAsString(envelope);</span>
+<span class="nc" id="L49">        } catch (Exception e) {</span>
+<span class="nc" id="L50">            throw new IllegalStateException(&quot;Cannot serialize outbox event &quot; + eventType, e);</span>
+<span class="nc" id="L51">        }</span>
+<span class="nc" id="L52">        OutboxEventEntity entity = new OutboxEventEntity();</span>
+<span class="nc" id="L53">        entity.setEventId(envelope.eventId());</span>
+<span class="nc" id="L54">        entity.setTopic(topic);</span>
+<span class="nc" id="L55">        entity.setPartitionKey(partitionKey);</span>
+<span class="nc" id="L56">        entity.setEventType(eventType);</span>
+<span class="nc" id="L57">        entity.setPayloadJson(json);</span>
+<span class="nc" id="L58">        entity.setCreatedAt(clock.instant());</span>
+<span class="nc" id="L59">        return outboxRepo.save(entity);</span>
+    }
+
+    @Scheduled(fixedDelay = 500)
+    @Transactional
+    public void relayPending() {
+<span class="nc" id="L65">        List&lt;OutboxEventEntity&gt; pending = outboxRepo.findPendingForUpdateSkipLocked(BATCH_SIZE);</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">        for (OutboxEventEntity event : pending) {</span>
+            try {
+<span class="nc" id="L68">                kafkaTemplate.send(event.getTopic(), event.getPartitionKey(), event.getPayloadJson())</span>
+<span class="nc" id="L69">                        .get(5, TimeUnit.SECONDS);</span>
+<span class="nc" id="L70">                event.setSentAt(clock.instant());</span>
+<span class="nc" id="L71">                outboxRepo.save(event);</span>
+<span class="nc" id="L72">            } catch (Exception e) {</span>
+<span class="nc" id="L73">                log.warn(&quot;Failed to relay outbox event {} (topic={}): {}&quot;,</span>
+<span class="nc" id="L74">                        event.getEventId(), event.getTopic(), e.getMessage());</span>
+<span class="nc" id="L75">                break;</span>
+<span class="nc" id="L76">            }</span>
+<span class="nc" id="L77">        }</span>
+<span class="nc" id="L78">    }</span>
+
+    @Scheduled(fixedDelay = 3600000)
+    @Transactional
+    public void cleanupSentEvents() {
+<span class="nc" id="L83">        Instant cutoff = clock.instant().minus(RETENTION);</span>
+<span class="nc" id="L84">        int deleted = outboxRepo.deleteSentBefore(cutoff);</span>
+<span class="nc bnc" id="L85" title="All 2 branches missed.">        if (deleted &gt; 0) {</span>
+<span class="nc" id="L86">            log.info(&quot;Cleaned up {} sent outbox events older than {}&quot;, deleted, cutoff);</span>
+        }
+<span class="nc" id="L88">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

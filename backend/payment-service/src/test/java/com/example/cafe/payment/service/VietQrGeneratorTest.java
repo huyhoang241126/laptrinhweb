@@ -45,4 +45,15 @@ class VietQrGeneratorTest {
         String actualCrc = qr.substring(qr.length() - 4);
         assertEquals(VietQrGenerator.crc16(withoutCrc), actualCrc, "CRC16 checksum must match 100%");
     }
+
+    @Test
+    void handlesNullAndZeroAmountGracefully() {
+        assertEquals("", VietQrGenerator.stripDiacritics(null));
+        assertEquals("0000", VietQrGenerator.tlv("00", null));
+        String qr = VietQrGenerator.generate("970436", "0123456789", 0L, "");
+        assertFalse(qr.contains("5401"), "Zero amount should omit tag 54");
+        assertFalse(qr.contains("6204"), "Blank orderCode should omit tag 62");
+        String withoutCrc = qr.substring(0, qr.length() - 4);
+        assertEquals(VietQrGenerator.crc16(withoutCrc), qr.substring(qr.length() - 4));
+    }
 }

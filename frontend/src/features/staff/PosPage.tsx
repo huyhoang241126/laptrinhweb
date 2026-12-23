@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Trash2, UserSearch } from 'lucide-react';
+import { AlertTriangle, Plus, Search, Trash2, UserSearch } from 'lucide-react';
 import { toast } from 'sonner';
-import { authApi, catalogApi, staffApi, storeApi } from '@/api/endpoints';
+import { authApi, catalogApi, shiftsApi, staffApi, storeApi } from '@/api/endpoints';
 import { errMsg } from '@/api/errors';
 import { createIdempotencyStore } from '@/lib/idempotency';
 import { formatVND } from '@/lib/format';
-import type { CartLineInput, CreateOrderRequest, CustomerLookup, ServiceType } from '@/types/api';
+import type { CartLineInput, CreateOrderRequest, CustomerLookup, PaymentMethod, ServiceType } from '@/types/api';
+import { useFeatures } from '@/components/ui/FeatureGate';
 import { Badge, Button, Card, Field, Input, Select, Textarea } from '@/components/ui/kit';
 import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { ProductImage } from '@/components/ui/ProductImage';
@@ -30,12 +32,22 @@ export function PosPage() {
 
   const [lines, setLines] = useState<PosLine[]>([]);
   const [serviceType, setServiceType] = useState<ServiceType>('TAKE_AWAY');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [tableId, setTableId] = useState<number | ''>('');
   const [phone, setPhone] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [foundCustomer, setFoundCustomer] = useState<CustomerLookup | null>(null);
   const [note, setNote] = useState('');
   const [labelOrderId, setLabelOrderId] = useState<number | null>(null);
+
+  const featuresQ = useFeatures();
+  const shiftsEnabled = featuresQ.data?.features.shifts === true;
+  const shiftQ = useQuery({
+    queryKey: ['shifts', 'current'],
+    queryFn: shiftsApi.current,
+    enabled: shiftsEnabled,
+  });
+  const missingCashShift = shiftsEnabled && !shiftQ.isLoading && !shiftQ.data && paymentMethod === 'CASH';
 
   const catsQ = useQuery({ queryKey: ['categories'], queryFn: () => catalogApi.categories(false) });
   const prodsQ = useQuery({
@@ -93,7 +105,7 @@ export function PosPage() {
       items: lines.map(({ productId, quantity, selections, note: n }) => ({ productId, quantity, selections, note: n })),
       voucherCode: null,
       usePoints: 0,
-      paymentMethod: null,
+      paymentMethod,
       customerPhone: phone.trim() || null,
       customerName: customerName.trim() || null,
       note: note.trim() || null,
@@ -259,6 +271,47 @@ export function PosPage() {
             onChange={(e) => setNote(e.target.value)}
             placeholder="Ghi chú chung của đơn…"
           />
+
+          {/* Payment method selector */}
+          <div className="space-y-2">
+            <span className="text-xs font-medium text-roast">Phương thức thanh toán dự kiến</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: null, label: 'Thu sau' },
+                  { id: 'CASH', label: 'Tiền mặt' },
+                  { id: 'VIETQR', label: 'VietQR' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={String(m.id)}
+                  type="button"
+                  onClick={() => setPaymentMethod(m.id)}
+                  className={`py-1.5 rounded-xl text-xs font-medium border ${
+                    paymentMethod === m.id
+                      ? 'bg-espresso text-foam border-espresso'
+                      : 'bg-white border-roast/20 text-roast'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {missingCashShift && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl bg-brick/10 text-brick px-3 py-2 text-xs"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  Bạn chưa mở ca tiền mặt nên không thể thu tiền mặt.{' '}
+                  <Link to="/staff/shift" className="underline font-semibold">
+                    Mở ca ngay
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="flex justify-between font-heading font-bold text-base">
             <span>Tạm tính</span>

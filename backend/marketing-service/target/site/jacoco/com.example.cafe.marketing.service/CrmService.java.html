@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CrmService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">CrmService.java</span></div><h1>CrmService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.marketing.dto.MarketingDtos.*;
+import com.example.cafe.marketing.entity.LoyaltyAccountEntity;
+import com.example.cafe.marketing.repository.LoyaltyAccountRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+@Service
+public class CrmService {
+    private final LoyaltyAccountRepository accountRepo;
+    private final SettingsService settingsService;
+    private final LoyaltyCalculator calculator;
+    private final Clock clock;
+
+    public CrmService(LoyaltyAccountRepository accountRepo,
+                      SettingsService settingsService,
+                      LoyaltyCalculator calculator,
+<span class="nc" id="L27">                      Clock clock) {</span>
+<span class="nc" id="L28">        this.accountRepo = accountRepo;</span>
+<span class="nc" id="L29">        this.settingsService = settingsService;</span>
+<span class="nc" id="L30">        this.calculator = calculator;</span>
+<span class="nc" id="L31">        this.clock = clock;</span>
+<span class="nc" id="L32">    }</span>
+
+    @Transactional(readOnly = true)
+    public PageResponse&lt;CustomerStatDto&gt; listCustomers(String segment,
+                                                       MemberTier tier,
+                                                       String q,
+                                                       int page,
+                                                       int size) {
+<span class="nc" id="L40">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L41">        int safePage = Math.max(page, 0);</span>
+<span class="nc" id="L42">        MarketingSettingsDto settings = settingsService.getSettings();</span>
+<span class="nc" id="L43">        Instant now = clock.instant();</span>
+<span class="nc bnc" id="L44" title="All 2 branches missed.">        String query = q == null ? null : q.trim().toLowerCase(Locale.ROOT);</span>
+<span class="nc bnc" id="L45" title="All 6 branches missed.">        String segFilter = (segment == null || segment.isBlank() || &quot;ALL&quot;.equalsIgnoreCase(segment))</span>
+<span class="nc" id="L46">                ? null</span>
+<span class="nc" id="L47">                : segment.trim().toUpperCase(Locale.ROOT);</span>
+
+<span class="nc" id="L49">        List&lt;CustomerStatDto&gt; filtered = accountRepo.findAll().stream()</span>
+<span class="nc" id="L50">                .map(acc -&gt; toCustomerStat(acc, settings.inactiveDays(), now))</span>
+<span class="nc bnc" id="L51" title="All 4 branches missed.">                .filter(c -&gt; segFilter == null || c.segment().equals(segFilter))</span>
+<span class="nc bnc" id="L52" title="All 4 branches missed.">                .filter(c -&gt; tier == null || c.tier() == tier)</span>
+<span class="nc bnc" id="L53" title="All 4 branches missed.">                .filter(c -&gt; query == null || query.isBlank()</span>
+<span class="nc bnc" id="L54" title="All 4 branches missed.">                        || (c.name() != null &amp;&amp; c.name().toLowerCase(Locale.ROOT).contains(query))</span>
+<span class="nc bnc" id="L55" title="All 4 branches missed.">                        || (c.phone() != null &amp;&amp; c.phone().toLowerCase(Locale.ROOT).contains(query)))</span>
+<span class="nc" id="L56">                .sorted(Comparator.comparingLong(CustomerStatDto::totalSpend).reversed()</span>
+<span class="nc" id="L57">                        .thenComparingLong(CustomerStatDto::userId))</span>
+<span class="nc" id="L58">                .toList();</span>
+
+<span class="nc" id="L60">        int from = Math.min(safePage * safeSize, filtered.size());</span>
+<span class="nc" id="L61">        int to = Math.min(from + safeSize, filtered.size());</span>
+<span class="nc" id="L62">        return PageResponse.of(filtered.subList(from, to), safePage, safeSize, filtered.size());</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;SegmentSummaryDto&gt; getSegments() {
+<span class="nc" id="L67">        MarketingSettingsDto settings = settingsService.getSettings();</span>
+<span class="nc" id="L68">        Instant now = clock.instant();</span>
+<span class="nc" id="L69">        List&lt;LoyaltyAccountEntity&gt; all = accountRepo.findAll();</span>
+
+<span class="nc" id="L71">        long newCount = 0;</span>
+<span class="nc" id="L72">        long returningCount = 0;</span>
+<span class="nc" id="L73">        long inactiveCount = 0;</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        for (LoyaltyAccountEntity acc : all) {</span>
+<span class="nc" id="L75">            CustomerSegment seg = calculator.classifySegment(</span>
+<span class="nc" id="L76">                    acc.getOrderCount(), acc.getLastOrderAt(), settings.inactiveDays(), now);</span>
+<span class="nc bnc" id="L77" title="All 4 branches missed.">            switch (seg) {</span>
+<span class="nc" id="L78">                case NEW -&gt; newCount++;</span>
+<span class="nc" id="L79">                case RETURNING -&gt; returningCount++;</span>
+<span class="nc" id="L80">                case INACTIVE -&gt; inactiveCount++;</span>
+            }
+<span class="nc" id="L82">        }</span>
+<span class="nc" id="L83">        return List.of(</span>
+<span class="nc" id="L84">                new SegmentSummaryDto(CustomerSegment.NEW.name(), newCount),</span>
+<span class="nc" id="L85">                new SegmentSummaryDto(CustomerSegment.RETURNING.name(), returningCount),</span>
+<span class="nc" id="L86">                new SegmentSummaryDto(CustomerSegment.INACTIVE.name(), inactiveCount),</span>
+<span class="nc" id="L87">                new SegmentSummaryDto(&quot;ALL&quot;, all.size())</span>
+        );
+    }
+
+    private CustomerStatDto toCustomerStat(LoyaltyAccountEntity acc, int inactiveDays, Instant now) {
+<span class="nc" id="L92">        CustomerSegment seg = calculator.classifySegment(</span>
+<span class="nc" id="L93">                acc.getOrderCount(), acc.getLastOrderAt(), inactiveDays, now);</span>
+<span class="nc bnc" id="L94" title="All 4 branches missed.">        String name = (acc.getCustomerName() != null &amp;&amp; !acc.getCustomerName().isBlank())</span>
+<span class="nc" id="L95">                ? acc.getCustomerName()</span>
+<span class="nc" id="L96">                : (&quot;Khách #&quot; + acc.getUserId());</span>
+<span class="nc" id="L97">        return new CustomerStatDto(</span>
+<span class="nc" id="L98">                acc.getUserId(),</span>
+                name,
+<span class="nc" id="L100">                acc.getCustomerPhone(),</span>
+<span class="nc" id="L101">                acc.getTier(),</span>
+<span class="nc" id="L102">                acc.getOrderCount(),</span>
+<span class="nc" id="L103">                acc.getTotalSpend(),</span>
+<span class="nc" id="L104">                TimeUtil.toVn(acc.getLastOrderAt()),</span>
+<span class="nc" id="L105">                seg.name()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

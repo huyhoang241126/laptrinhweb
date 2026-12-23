@@ -146,16 +146,1449 @@ function recalcOrder(o: T.Order) {
   o.updatedAt = new Date().toISOString();
 }
 
+// ==================== Tầng 2 & Tầng 3 Mock State ====================
+const mockBranches: T.Branch[] = [
+  mockBranch,
+  {
+    ...mockBranch,
+    id: 2,
+    name: 'Mộc Coffee — Thảo Điền',
+    address: '88 Xuân Thuỷ, TP. Thủ Đức, TP. Hồ Chí Minh',
+    phone: '0908 765 432',
+    lat: 10.8048,
+    lng: 106.7351,
+  },
+];
+
+const mockBillsByOrder = new Map<number, T.Bill[]>();
+
+const mockShifts: T.CashShift[] = [
+  {
+    id: 1,
+    cashierId: 4,
+    cashierName: 'Phạm Thu Ngân',
+    status: 'OPEN',
+    openedAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    closedAt: null,
+    openingFloat: 1000000,
+    cashIn: 485000,
+    cashRefunded: 29000,
+    expectedCash: 1456000,
+    countedCash: null,
+    variance: null,
+    totalsByMethod: { CASH: 485000, VIETQR: 320000, E_WALLET: 95000 },
+    orderCount: 16,
+    note: null,
+  },
+  {
+    id: 2,
+    cashierId: 4,
+    cashierName: 'Phạm Thu Ngân',
+    status: 'CLOSED',
+    openedAt: new Date(Date.now() - 28 * 3600_000).toISOString(),
+    closedAt: new Date(Date.now() - 20 * 3600_000).toISOString(),
+    openingFloat: 1000000,
+    cashIn: 920000,
+    cashRefunded: 0,
+    expectedCash: 1920000,
+    countedCash: 1920000,
+    variance: 0,
+    totalsByMethod: { CASH: 920000, VIETQR: 640000, E_WALLET: 120000 },
+    orderCount: 31,
+    note: 'Khớp tiền mặt cuối ca',
+  },
+];
+
+const mockRefunds: T.Refund[] = [
+  {
+    id: 1,
+    orderId: mockOrders[0]?.id ?? 1,
+    orderCode: mockOrders[0]?.code ?? 'MC-261218-0001',
+    amount: 29000,
+    reason: 'Khách đổi ý trước khi pha',
+    status: 'REQUESTED',
+    method: 'CASH',
+    requestedBy: { id: 1, name: 'Nguyễn Minh Anh' },
+    decidedBy: null,
+    decisionNote: null,
+    createdAt: new Date(Date.now() - 30 * 60000).toISOString(),
+    decidedAt: null,
+  },
+];
+
+const mockIngredients: T.Ingredient[] = [
+  { id: 1, name: 'Hạt Robusta rang mộc', unit: 'g', onHand: 4500, minLevel: 1000, avgCost: 220, status: 'OK', nearestExpiry: '2027-06-30' },
+  { id: 2, name: 'Sữa tươi thanh trùng', unit: 'ml', onHand: 1200, minLevel: 2000, avgCost: 35, status: 'LOW', nearestExpiry: '2026-12-23' },
+  { id: 3, name: 'Sữa đặc có đường', unit: 'ml', onHand: 3400, minLevel: 1000, avgCost: 55, status: 'OK', nearestExpiry: '2027-03-15' },
+  { id: 4, name: 'Bột Matcha Uji', unit: 'g', onHand: 0, minLevel: 200, avgCost: 1200, status: 'OUT', nearestExpiry: null },
+  { id: 5, name: 'Đào ngâm đóng hộp', unit: 'piece', onHand: 36, minLevel: 15, avgCost: 4500, status: 'OK', nearestExpiry: '2027-02-01' },
+];
+
+const mockBatches: T.StockBatch[] = [
+  { id: 1, ingredientId: 1, receiptId: 1, quantityRemaining: 4500, unitCost: 220, expiryDate: '2027-06-30' },
+  { id: 2, ingredientId: 2, receiptId: 1, quantityRemaining: 1200, unitCost: 35, expiryDate: '2026-12-23' },
+  { id: 3, ingredientId: 3, receiptId: 1, quantityRemaining: 3400, unitCost: 55, expiryDate: '2027-03-15' },
+];
+
+const mockSuppliers: T.Supplier[] = [
+  { id: 1, name: 'Nông sản Cầu Đất', phone: '0263 3822 111', email: 'sales@caudat.vn', note: 'Giao sáng thứ 2 & thứ 5' },
+  { id: 2, name: 'DalatMilk Phân phối', phone: '028 3899 4567', email: 'order@dalatmilk.vn', note: 'Hàng lạnh giao trước 7h' },
+];
+
+const mockReceipts: T.StockReceipt[] = [
+  {
+    id: 1,
+    code: 'PN-261220-001',
+    supplierId: 1,
+    supplierName: 'Nông sản Cầu Đất',
+    receivedAt: new Date(Date.now() - 24 * 3600_000).toISOString(),
+    lines: [{ ingredientId: 1, quantity: 5000, unitCost: 220, expiryDate: '2027-06-30' }],
+    total: 1100000,
+    note: 'Nhập định kỳ tuần',
+  },
+];
+
+const mockStocktakes: T.Stocktake[] = [
+  {
+    id: 1,
+    code: 'KK-261220-001',
+    countedAt: new Date(Date.now() - 12 * 3600_000).toISOString(),
+    status: 'CONFIRMED',
+    lines: [
+      { ingredientId: 1, ingredientName: 'Hạt Robusta rang mộc', systemQty: 4550, countedQty: 4500, variance: -50, varianceValue: -11000 },
+    ],
+    note: 'Kiểm kho cuối ngày',
+  },
+];
+
+const mockRecipes = new Map<number, T.Recipe>([
+  [
+    1,
+    {
+      productId: 1,
+      lines: [
+        { ingredientId: 1, quantity: 20 },
+        { ingredientId: 3, quantity: 35 },
+      ],
+      optionAdjustments: [{ optionId: 102, ingredientId: 1, deltaQuantity: 8 }],
+      costPerUnit: 6325,
+    },
+  ],
+]);
+
+const mockMovements: T.StockMovement[] = [
+  { id: 1, ingredientId: 1, type: 'RECEIPT', quantity: 5000, cost: 1100000, orderId: null, createdAt: new Date(Date.now() - 24 * 3600_000).toISOString(), note: 'PN-261220-001' },
+  { id: 2, ingredientId: 1, type: 'CONSUME', quantity: -200, cost: 44000, orderId: 1, createdAt: new Date(Date.now() - 4 * 3600_000).toISOString(), note: 'Đơn pha chế' },
+  { id: 3, ingredientId: 2, type: 'WASTE', quantity: -150, cost: 5250, orderId: null, createdAt: new Date(Date.now() - 2 * 3600_000).toISOString(), note: 'Đổ tràn khi đánh sữa' },
+];
+
+const mockAlerts: T.InventoryAlert[] = [
+  { id: 1, type: 'LOW_STOCK', ingredientId: 2, ingredientName: 'Sữa tươi thanh trùng', message: 'Tồn kho 1200 ml dưới mức tối thiểu 2000 ml', acknowledged: false, createdAt: new Date(Date.now() - 3600_000).toISOString() },
+  { id: 2, type: 'OUT_OF_STOCK', ingredientId: 4, ingredientName: 'Bột Matcha Uji', message: 'Đã hết tồn kho', acknowledged: false, createdAt: new Date(Date.now() - 1800_000).toISOString() },
+];
+
+const mockLoyaltyAccount: T.LoyaltyAccount = {
+  points: 320,
+  tier: 'GOLD',
+  spend12m: 6200000,
+  nextTier: 'DIAMOND',
+  amountToNextTier: 3800000,
+  multiplier: 1.2,
+};
+
+const mockPointsHistory: T.PointsEntry[] = [
+  { id: 1, delta: 45, reason: 'EARN', orderId: 1, balanceAfter: 320, createdAt: new Date(Date.now() - 86400_000).toISOString() },
+  { id: 2, delta: -100, reason: 'REDEEM', orderId: null, balanceAfter: 275, createdAt: new Date(Date.now() - 3 * 86400_000).toISOString() },
+];
+
+const mockRewards: T.Reward[] = [
+  { id: 1, name: 'Giảm 20.000đ cho đơn từ 60.000đ', pointsCost: 150, voucherType: 'FIXED', voucherValue: 20000, maxDiscount: null, minOrder: 60000, validDays: 30, active: true },
+  { id: 2, name: 'Giảm 15% tối đa 30.000đ', pointsCost: 200, voucherType: 'PERCENT', voucherValue: 15, maxDiscount: 30000, minOrder: 80000, validDays: 30, active: true },
+];
+
+const mockVouchers: T.Voucher[] = [
+  {
+    id: 1,
+    code: 'CHIEU10',
+    name: 'Ưu đãi buổi chiều',
+    type: 'PERCENT',
+    value: 10,
+    maxDiscount: 20000,
+    minOrder: 80000,
+    startAt: '2026-01-01T00:00:00+07:00',
+    endAt: '2027-12-31T23:59:59+07:00',
+    timeWindow: { from: '14:00', to: '17:00' },
+    weekdays: [1, 2, 3, 4, 5],
+    channels: ['QR_TABLE', 'PICKUP'],
+    minTier: null,
+    usageLimit: 500,
+    perUserLimit: 5,
+    usedCount: 42,
+    ownerUserId: null,
+    active: true,
+  },
+  {
+    id: 2,
+    code: 'MOC20K',
+    name: 'Giảm 20K thành viên Vàng',
+    type: 'FIXED',
+    value: 20000,
+    maxDiscount: null,
+    minOrder: 60000,
+    startAt: '2026-01-01T00:00:00+07:00',
+    endAt: '2027-12-31T23:59:59+07:00',
+    timeWindow: null,
+    weekdays: null,
+    channels: null,
+    minTier: 'GOLD',
+    usageLimit: 100,
+    perUserLimit: 2,
+    usedCount: 12,
+    ownerUserId: 1,
+    active: true,
+  },
+];
+
+const mockReviews: T.Review[] = [
+  {
+    id: 1,
+    orderId: 1,
+    productId: 1,
+    userName: 'Nguyễn Minh Anh',
+    rating: 5,
+    comment: 'Cà phê thơm đậm, ít ngọt vừa miệng!',
+    photoUrls: [],
+    ownerReply: 'Cảm ơn Minh Anh đã ghé Mộc Coffee!',
+    repliedAt: new Date(Date.now() - 43200_000).toISOString(),
+    hidden: false,
+    createdAt: new Date(Date.now() - 86400_000).toISOString(),
+  },
+  {
+    id: 2,
+    orderId: 2,
+    productId: 2,
+    userName: 'Trần Bảo Châu',
+    rating: 2,
+    comment: 'Đợi hơi lâu vào giờ cao điểm sáng.',
+    photoUrls: [],
+    ownerReply: null,
+    repliedAt: null,
+    hidden: false,
+    createdAt: new Date(Date.now() - 3600_000).toISOString(),
+  },
+];
+
+const mockReviewCases: T.ReviewCase[] = [
+  {
+    id: 1,
+    reviewId: 2,
+    orderCode: 'MC-261218-0002',
+    customerName: 'Trần Bảo Châu',
+    rating: 2,
+    comment: 'Đợi hơi lâu vào giờ cao điểm sáng.',
+    status: 'OPEN',
+    assigneeName: null,
+    resolutionNote: null,
+    createdAt: new Date(Date.now() - 3600_000).toISOString(),
+  },
+];
+
+const mockCustomerStats: T.CustomerStat[] = [
+  { userId: 1, name: 'Nguyễn Minh Anh', phone: '0901234567', tier: 'GOLD', orderCount: 18, totalSpend: 6200000, lastOrderAt: new Date(Date.now() - 86400_000).toISOString(), segment: 'RETURNING' },
+  { userId: 101, name: 'Trần Bảo Châu', phone: '0909888777', tier: 'SILVER', orderCount: 5, totalSpend: 2300000, lastOrderAt: new Date(Date.now() - 45 * 86400_000).toISOString(), segment: 'INACTIVE' },
+  { userId: 102, name: 'Lê Hoàng Nam', phone: '0912345678', tier: 'MEMBER', orderCount: 1, totalSpend: 85000, lastOrderAt: new Date(Date.now() - 2 * 86400_000).toISOString(), segment: 'NEW' },
+];
+
+let mockMarketingSettings: T.MarketingSettings = {
+  pointsPerAmount: 10000,
+  pointValue: 100,
+  tierThresholds: { SILVER: 2000000, GOLD: 5000000, DIAMOND: 10000000 },
+  tierMultipliers: { MEMBER: 1.0, SILVER: 1.1, GOLD: 1.2, DIAMOND: 1.5 },
+  inactiveDays: 30,
+};
+
+const mockCampaigns: T.Campaign[] = [
+  {
+    id: 1,
+    name: 'Mời khách quay lại cuối tháng',
+    segment: 'INACTIVE',
+    voucherId: 2,
+    message: 'Mộc Coffee nhớ bạn! Tặng mã giảm 20K cho đơn kế tiếp.',
+    status: 'DRAFT',
+    sentCount: 0,
+    sentAt: null,
+  },
+];
+
+const mockAuditLogs: T.AuditEntry[] = [
+  {
+    id: 1,
+    at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+    actorId: 5,
+    actorName: 'Hoàng Quản Ca',
+    actorRole: 'SHIFT_MANAGER',
+    action: 'REFUND',
+    entityType: 'REFUND',
+    entityId: '1',
+    before: { refundedTotal: 0 },
+    after: { refundedTotal: 29000 },
+    reason: 'Khách đổi ý trước khi pha',
+    traceId: 'trace-audit-001',
+  },
+  {
+    id: 2,
+    at: new Date(Date.now() - 5 * 3600_000).toISOString(),
+    actorId: 6,
+    actorName: 'Đặng Chủ Quán',
+    actorRole: 'OWNER',
+    action: 'STOCKTAKE_CONFIRM',
+    entityType: 'STOCKTAKE',
+    entityId: '1',
+    before: { onHand: 4550 },
+    after: { onHand: 4500 },
+    reason: 'Kiểm kho cuối ngày',
+    traceId: 'trace-audit-002',
+  },
+];
+
+const mockReservations: T.Reservation[] = [
+  {
+    id: 1,
+    code: 'RES-261221-01',
+    branchId: 1,
+    tableId: 2,
+    customerName: 'Nguyễn Minh Anh',
+    phone: '0901234567',
+    partySize: 4,
+    startAt: new Date(Date.now() + 2 * 3600_000).toISOString(),
+    durationMinutes: 90,
+    status: 'CONFIRMED',
+    note: 'Ngồi gần cửa sổ',
+    createdAt: new Date(Date.now() - 3600_000).toISOString(),
+  },
+];
+
+const mockGroupOrders = new Map<string, T.GroupOrder>([
+  [
+    'GRP123',
+    {
+      code: 'GRP123',
+      status: 'OPEN',
+      channel: 'PICKUP',
+      tableToken: null,
+      participants: [{ id: 'p-host', displayName: 'Nguyễn Minh Anh', isHost: true }],
+      items: [],
+      subtotal: 0,
+      expiresAt: new Date(Date.now() + 45 * 60000).toISOString(),
+      orderId: null,
+      shareUrl: '/group/GRP123',
+    },
+  ],
+]);
+
+const mockQuizQuestions: T.QuizQuestion[] = [
+  {
+    id: 1,
+    text: 'Bạn muốn mức độ caffeine như thế nào?',
+    options: [
+      { id: 11, label: 'Đậm tỉnh táo (cà phê phin / espresso)' },
+      { id: 12, label: 'Nhẹ nhàng vừa phải (trà / matcha / bạc xỉu)' },
+      { id: 13, label: 'Không caffeine (trà thảo mộc / nước ép / sinh tố)' },
+    ],
+  },
+  {
+    id: 2,
+    text: 'Hương vị chủ đạo bạn yêu thích nhất?',
+    options: [
+      { id: 21, label: 'Đậm vị cà phê rang mộc nguyên bản' },
+      { id: 22, label: 'Béo sữa, kem mịn thơm ngậy' },
+      { id: 23, label: 'Trái cây tươi chua ngọt thanh mát' },
+      { id: 24, label: 'Trà thanh tao, hậu vị dịu nhẹ' },
+    ],
+  },
+  {
+    id: 3,
+    text: 'Độ ngọt ưa thích của bạn?',
+    options: [
+      { id: 31, label: 'Ít ngọt / nguyên bản' },
+      { id: 32, label: 'Ngọt vừa cân bằng' },
+      { id: 33, label: 'Ngọt đậm, béo thơm' },
+    ],
+  },
+  {
+    id: 4,
+    text: 'Bạn có muốn thức uống có sữa không?',
+    options: [
+      { id: 41, label: 'Có, thích vị sữa béo mịn' },
+      { id: 42, label: 'Có, nhưng ưu tiên sữa thực vật (yến mạch / dừa)' },
+      { id: 43, label: 'Không sữa, thích vị thanh nhẹ' },
+    ],
+  },
+  {
+    id: 5,
+    text: 'Hôm nay bạn muốn thưởng thức kiểu đồ uống nào?',
+    options: [
+      { id: 51, label: 'Nóng ấm êm dịu' },
+      { id: 52, label: 'Đá lạnh sảng khoái' },
+      { id: 53, label: 'Đá xay / sinh tố sánh mịn' },
+      { id: 54, label: 'Thức uống giải nhiệt nhẹ bụng' },
+    ],
+  },
+];
+
+const mockStaffProfiles: T.StaffProfile[] = mockUsers
+  .filter((u) => u.role !== 'CUSTOMER' && u.role !== 'GUEST')
+  .map((u, i) => ({
+    userId: u.id,
+    fullName: u.fullName,
+    role: u.role,
+    phone: u.phone,
+    hourlyRate: 35000 + i * 5000,
+    active: u.active,
+  }));
+
+const todayIso = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+
+const mockScheduleSlots: T.ScheduleSlot[] = [
+  { id: 1, userId: 2, userName: 'Trần Văn Phục', date: todayIso, start: '07:00', end: '15:00', position: 'WAITER', status: 'SCHEDULED' },
+  { id: 2, userId: 3, userName: 'Lê Thị Pha', date: todayIso, start: '07:00', end: '15:00', position: 'BARISTA', status: 'SCHEDULED' },
+  { id: 3, userId: 4, userName: 'Phạm Thu Ngân', date: todayIso, start: '14:00', end: '22:00', position: 'CASHIER', status: 'SCHEDULED' },
+];
+
+const mockSwapRequests: T.SwapRequest[] = [
+  {
+    id: 1,
+    slot: mockScheduleSlots[0],
+    fromUserId: 2,
+    toUserId: 3,
+    reason: 'Có việc gia đình buổi sáng',
+    status: 'PENDING',
+  },
+];
+
+const mockAttendances: T.Attendance[] = [
+  {
+    id: 1,
+    userId: 3,
+    date: todayIso,
+    checkIn: new Date(Date.now() - 4 * 3600_000).toISOString(),
+    checkOut: null,
+    workedMinutes: 240,
+    late: false,
+  },
+];
+
+const currentMonth = todayIso.slice(0, 7);
+const mockPayrollLines: T.PayrollLine[] = mockStaffProfiles.map((sp) => {
+  const regularMinutes = 9600;
+  const overtimeMinutes = 240;
+  const gross = Math.floor((sp.hourlyRate * (regularMinutes + 1.5 * overtimeMinutes)) / 60);
+  return {
+    userId: sp.userId,
+    name: sp.fullName,
+    month: currentMonth,
+    regularMinutes,
+    overtimeMinutes,
+    hourlyRate: sp.hourlyRate,
+    gross,
+    net: gross,
+    finalized: false,
+  };
+});
+
+function recomputeIngredientStatus(ing: T.Ingredient) {
+  ing.status = ing.onHand <= 0 ? 'OUT' : ing.onHand <= ing.minLevel ? 'LOW' : 'OK';
+}
+
+const tier23Handlers = [
+  // ---- Store extended (Branches, Delivery Quote, Reservations) ----
+  http.get(`${API}/store/branches`, () => HttpResponse.json(mockBranches)),
+  http.post(`${API}/store/branches`, async ({ request }) => {
+    const b = (await request.json()) as T.BranchInput;
+    const created: T.Branch = { ...b, id: genId(), isOpenNow: true };
+    mockBranches.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+  http.get(`${API}/store/delivery-quote`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const lat = Number(sp.get('lat') ?? mockBranch.lat);
+    const lng = Number(sp.get('lng') ?? mockBranch.lng);
+    const subtotal = Number(sp.get('subtotal') ?? 0);
+    const dLat = (lat - mockBranch.lat) * 111;
+    const dLng = (lng - mockBranch.lng) * 109;
+    const distanceKm = Math.round(Math.hypot(dLat, dLng) * 10) / 10;
+    if (distanceKm > mockBranch.shipping.maxRadiusKm) {
+      return HttpResponse.json<T.DeliveryQuote>({
+        deliverable: false, distanceKm, fee: 0, etaMinutes: 0, reason: 'OUT_OF_RANGE',
+      });
+    }
+    const tier = mockBranch.shipping.tiers.find((t) => distanceKm <= t.uptoKm) ?? mockBranch.shipping.tiers[mockBranch.shipping.tiers.length - 1];
+    const freeThreshold = mockBranch.shipping.freeShipThreshold;
+    const fee = freeThreshold !== null && subtotal >= freeThreshold ? 0 : (tier?.fee ?? 25000);
+    const etaMinutes = Math.round(mockBranch.shipping.etaBaseMinutes + distanceKm * mockBranch.shipping.etaPerKmMinutes);
+    return HttpResponse.json<T.DeliveryQuote>({ deliverable: true, distanceKm, fee, etaMinutes, reason: null });
+  }),
+  http.get(`${API}/store/reservations/availability`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const date = sp.get('date') ?? todayIso;
+    const partySize = Number(sp.get('partySize') ?? 2);
+    const slots: T.ReservationSlot[] = ['09:00', '11:00', '14:00', '17:00', '19:00', '20:30'].map((t, i) => ({
+      start: `${date}T${t}:00+07:00`,
+      available: partySize <= 10 && i !== 4,
+      tablesLeft: partySize > 10 ? 0 : i === 4 ? 0 : 4 - (i % 3),
+    }));
+    return HttpResponse.json(slots);
+  }),
+  http.post(`${API}/store/reservations`, async ({ request }) => {
+    const b = (await request.json()) as { customerName: string; phone: string; partySize: number; startAt: string; durationMinutes?: number; note?: string | null };
+    if (b.partySize > 12 || b.startAt.includes('19:00')) {
+      return errRes(409, 'RESERVATION_UNAVAILABLE', 'Không còn bàn trống cho khung giờ hoặc số khách này.');
+    }
+    const id = genId();
+    const res: T.Reservation = {
+      id,
+      code: `RES-${String(id).padStart(4, '0')}`,
+      branchId: Number(request.headers.get('X-Branch-Id') ?? 1),
+      tableId: null,
+      customerName: b.customerName,
+      phone: b.phone,
+      partySize: b.partySize,
+      startAt: b.startAt,
+      durationMinutes: b.durationMinutes ?? 90,
+      status: 'PENDING',
+      note: b.note ?? null,
+      createdAt: new Date().toISOString(),
+    };
+    mockReservations.unshift(res);
+    return HttpResponse.json(res, { status: 201 });
+  }),
+  http.get(`${API}/store/reservations/mine`, () => HttpResponse.json(mockReservations)),
+  http.delete(`${API}/store/reservations/:id`, ({ params }) => {
+    const r = mockReservations.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy lịch đặt bàn.');
+    r.status = 'CANCELLED';
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${API}/store/reservations`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const status = sp.get('status');
+    const date = sp.get('date');
+    let list = [...mockReservations];
+    if (status) list = list.filter((r) => r.status === status);
+    if (date) list = list.filter((r) => r.startAt.startsWith(date));
+    return HttpResponse.json(list);
+  }),
+  http.post(`${API}/store/reservations/:id/confirm`, async ({ params, request }) => {
+    const r = mockReservations.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy lịch đặt bàn.');
+    const b = (await request.json().catch(() => ({}))) as { tableId?: number | null };
+    r.status = 'CONFIRMED';
+    if (b.tableId !== undefined) r.tableId = b.tableId;
+    return HttpResponse.json(r);
+  }),
+  http.post(`${API}/store/reservations/:id/seat`, async ({ params, request }) => {
+    const r = mockReservations.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy lịch đặt bàn.');
+    const b = (await request.json().catch(() => ({}))) as { tableId?: number | null };
+    r.status = 'SEATED';
+    if (b.tableId !== undefined) r.tableId = b.tableId;
+    return HttpResponse.json(r);
+  }),
+  http.post(`${API}/store/reservations/:id/cancel`, ({ params }) => {
+    const r = mockReservations.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy lịch đặt bàn.');
+    r.status = 'CANCELLED';
+    return HttpResponse.json(r);
+  }),
+  http.post(`${API}/store/reservations/:id/no-show`, ({ params }) => {
+    const r = mockReservations.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy lịch đặt bàn.');
+    r.status = 'NO_SHOW';
+    return HttpResponse.json(r);
+  }),
+
+  // ---- Payments extended (Split bills) ----
+  http.get(`${API}/payments/orders/:orderId/bills`, ({ params }) => {
+    const orderId = Number(params.orderId);
+    return HttpResponse.json(mockBillsByOrder.get(orderId) ?? []);
+  }),
+  http.post(`${API}/payments/orders/:orderId/split`, async ({ params, request }) => {
+    const orderId = Number(params.orderId);
+    const o = mockOrders.find((x) => x.id === orderId);
+    if (!o) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn.');
+    const { groups } = (await request.json()) as { groups: { label: string; orderItemIds: number[] }[] };
+    const rawTotals = groups.map((g) =>
+      g.orderItemIds.reduce((sum, itemId) => sum + (o.items.find((i) => i.id === itemId)?.lineTotal ?? 0), 0),
+    );
+    const rawSum = rawTotals.reduce((a, b) => a + b, 0) || 1;
+    const shares = rawTotals.map((t) => (t * o.total) / rawSum);
+    const floors = shares.map((s) => Math.floor(s));
+    let rem = o.total - floors.reduce((a, b) => a + b, 0);
+    const orderIdx = shares.map((s, idx) => ({ idx, frac: s - floors[idx] })).sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < rem; i++) floors[orderIdx[i % orderIdx.length].idx] += 1;
+    const bills: T.Bill[] = groups.map((g, idx) => ({
+      id: genId(),
+      orderId,
+      label: g.label,
+      orderItemIds: g.orderItemIds,
+      amount: floors[idx],
+      paid: false,
+    }));
+    mockBillsByOrder.set(orderId, bills);
+    return HttpResponse.json(bills, { status: 201 });
+  }),
+
+  // ---- Cash Shifts ----
+  http.get(`${API}/shifts/current`, () => {
+    const open = mockShifts.find((s) => s.status === 'OPEN') ?? null;
+    return HttpResponse.json(open);
+  }),
+  http.post(`${API}/shifts/open`, async ({ request }) => {
+    if (mockShifts.some((s) => s.status === 'OPEN')) {
+      return errRes(409, 'SHIFT_ALREADY_OPEN', 'Ca thu ngân đã được mở.');
+    }
+    const u = getUser(request);
+    const { openingFloat } = (await request.json()) as { openingFloat: number };
+    const shift: T.CashShift = {
+      id: genId(),
+      cashierId: u?.id ?? 4,
+      cashierName: u?.fullName ?? 'Phạm Thu Ngân',
+      status: 'OPEN',
+      openedAt: new Date().toISOString(),
+      closedAt: null,
+      openingFloat,
+      cashIn: 0,
+      cashRefunded: 0,
+      expectedCash: openingFloat,
+      countedCash: null,
+      variance: null,
+      totalsByMethod: { CASH: 0, VIETQR: 0, E_WALLET: 0 },
+      orderCount: 0,
+      note: null,
+    };
+    mockShifts.unshift(shift);
+    return HttpResponse.json(shift, { status: 201 });
+  }),
+  http.post(`${API}/shifts/current/close`, async ({ request }) => {
+    const open = mockShifts.find((s) => s.status === 'OPEN');
+    if (!open) return errRes(409, 'SHIFT_NOT_OPEN', 'Chưa mở ca thu ngân.');
+    const { countedCash, note } = (await request.json()) as { countedCash: number; note?: string | null };
+    const variance = countedCash - open.expectedCash;
+    if (Math.abs(variance) > 50000 && (!note || !note.trim())) {
+      return errRes(400, 'VALIDATION_FAILED', 'Chênh lệch trên 50.000đ bắt buộc nhập ghi chú.');
+    }
+    open.status = 'CLOSED';
+    open.closedAt = new Date().toISOString();
+    open.countedCash = countedCash;
+    open.variance = variance;
+    open.note = note ?? null;
+    return HttpResponse.json(open);
+  }),
+  http.post(`${API}/shifts/current/drawer-open`, () => {
+    if (!mockShifts.some((s) => s.status === 'OPEN')) {
+      return errRes(409, 'SHIFT_NOT_OPEN', 'Chưa mở ca thu ngân.');
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${API}/shifts`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const page = Number(sp.get('page') ?? 0);
+    const size = Number(sp.get('size') ?? 20);
+    return HttpResponse.json<T.Page<T.CashShift>>({
+      content: mockShifts.slice(page * size, (page + 1) * size),
+      page,
+      size,
+      totalElements: mockShifts.length,
+      totalPages: Math.max(1, Math.ceil(mockShifts.length / size)),
+    });
+  }),
+  http.get(`${API}/shifts/:id`, ({ params }) => {
+    const s = mockShifts.find((x) => x.id === Number(params.id));
+    return s ? HttpResponse.json(s) : errRes(404, 'NOT_FOUND', 'Không tìm thấy ca thu ngân.');
+  }),
+
+  // ---- Refunds ----
+  http.post(`${API}/refunds/request`, async ({ request }) => {
+    const b = (await request.json()) as { orderId: number; amount: number; reason: string };
+    const o = mockOrders.find((x) => x.id === b.orderId);
+    if (!o) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+    if (b.amount > o.total - o.refundedTotal) {
+      return errRes(422, 'REFUND_EXCEEDS_PAID', 'Số tiền hoàn vượt số đã thanh toán.');
+    }
+    const u = getUser(request);
+    const ref: T.Refund = {
+      id: genId(),
+      orderId: o.id,
+      orderCode: o.code,
+      amount: b.amount,
+      reason: b.reason,
+      status: 'REQUESTED',
+      method: o.paymentMethod ?? 'CASH',
+      requestedBy: { id: u?.id ?? 1, name: u?.fullName ?? 'Khách hàng' },
+      decidedBy: null,
+      decisionNote: null,
+      createdAt: new Date().toISOString(),
+      decidedAt: null,
+    };
+    mockRefunds.unshift(ref);
+    return HttpResponse.json(ref, { status: 201 });
+  }),
+  http.get(`${API}/refunds/mine`, () => HttpResponse.json(mockRefunds)),
+  http.get(`${API}/refunds`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const status = sp.get('status');
+    const list = status ? mockRefunds.filter((r) => r.status === status) : mockRefunds;
+    return HttpResponse.json<T.Page<T.Refund>>({
+      content: list, page: 0, size: 20, totalElements: list.length, totalPages: 1,
+    });
+  }),
+  http.post(`${API}/refunds`, async ({ request }) => {
+    const b = (await request.json()) as { orderId: number; amount: number; reason: string; method?: T.PaymentMethod; approvalCode?: string | null };
+    const o = mockOrders.find((x) => x.id === b.orderId);
+    if (!o) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+    if (b.amount > o.total - o.refundedTotal) {
+      return errRes(422, 'REFUND_EXCEEDS_PAID', 'Số tiền hoàn vượt số đã thanh toán.');
+    }
+    const u = getUser(request);
+    if (u && !u.perms.includes('REFUND_EXECUTE')) {
+      if (!b.approvalCode) return errRes(403, 'APPROVAL_REQUIRED', 'Cần mã xác nhận của quản lý.');
+      const valid = mockApprovals.some((a) => a.code === b.approvalCode && a.orderId === o.id);
+      if (!valid) return errRes(403, 'APPROVAL_INVALID', 'Mã xác nhận không hợp lệ.');
+    }
+    o.refundedTotal += b.amount;
+    o.paymentStatus = o.refundedTotal >= o.total ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    const ref: T.Refund = {
+      id: genId(),
+      orderId: o.id,
+      orderCode: o.code,
+      amount: b.amount,
+      reason: b.reason,
+      status: 'PROCESSED',
+      method: b.method ?? o.paymentMethod ?? 'CASH',
+      requestedBy: { id: u?.id ?? 4, name: u?.fullName ?? 'Phạm Thu Ngân' },
+      decidedBy: { id: u?.id ?? 5, name: u?.fullName ?? 'Hoàng Quản Ca' },
+      decisionNote: null,
+      createdAt: new Date().toISOString(),
+      decidedAt: new Date().toISOString(),
+    };
+    mockRefunds.unshift(ref);
+    return HttpResponse.json(ref, { status: 201 });
+  }),
+  http.post(`${API}/refunds/:id/approve`, async ({ params, request }) => {
+    const r = mockRefunds.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy yêu cầu hoàn tiền.');
+    const { decisionNote } = (await request.json().catch(() => ({}))) as { decisionNote?: string | null };
+    r.status = 'PROCESSED';
+    r.decidedBy = { id: 5, name: 'Hoàng Quản Ca' };
+    r.decisionNote = decisionNote ?? null;
+    r.decidedAt = new Date().toISOString();
+    return HttpResponse.json(r);
+  }),
+  http.post(`${API}/refunds/:id/reject`, async ({ params, request }) => {
+    const r = mockRefunds.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy yêu cầu hoàn tiền.');
+    const { decisionNote } = (await request.json().catch(() => ({}))) as { decisionNote?: string | null };
+    r.status = 'REJECTED';
+    r.decidedBy = { id: 5, name: 'Hoàng Quản Ca' };
+    r.decisionNote = decisionNote ?? null;
+    r.decidedAt = new Date().toISOString();
+    return HttpResponse.json(r);
+  }),
+
+  // ---- Inventory ----
+  http.get(`${API}/inventory/ingredients`, () => HttpResponse.json(mockIngredients)),
+  http.post(`${API}/inventory/ingredients`, async ({ request }) => {
+    const b = (await request.json()) as { name: string; unit: T.Ingredient['unit']; minLevel: number; avgCost?: number };
+    const ing: T.Ingredient = {
+      id: genId(), name: b.name, unit: b.unit, onHand: 0, minLevel: b.minLevel,
+      avgCost: b.avgCost ?? 0, status: 'OUT', nearestExpiry: null,
+    };
+    mockIngredients.push(ing);
+    return HttpResponse.json(ing, { status: 201 });
+  }),
+  http.put(`${API}/inventory/ingredients/:id`, async ({ params, request }) => {
+    const ing = mockIngredients.find((x) => x.id === Number(params.id));
+    if (!ing) return errRes(404, 'NOT_FOUND', 'Không tìm thấy nguyên liệu.');
+    Object.assign(ing, await request.json());
+    recomputeIngredientStatus(ing);
+    return HttpResponse.json(ing);
+  }),
+  http.delete(`${API}/inventory/ingredients/:id`, ({ params }) => {
+    const idx = mockIngredients.findIndex((x) => x.id === Number(params.id));
+    if (idx < 0) return errRes(404, 'NOT_FOUND', 'Không tìm thấy nguyên liệu.');
+    mockIngredients.splice(idx, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${API}/inventory/ingredients/:id/batches`, ({ params }) =>
+    HttpResponse.json(mockBatches.filter((b) => b.ingredientId === Number(params.id))),
+  ),
+  http.get(`${API}/inventory/suppliers`, () => HttpResponse.json(mockSuppliers)),
+  http.post(`${API}/inventory/suppliers`, async ({ request }) => {
+    const b = (await request.json()) as Omit<T.Supplier, 'id'>;
+    const s: T.Supplier = { ...b, id: genId() };
+    mockSuppliers.push(s);
+    return HttpResponse.json(s, { status: 201 });
+  }),
+  http.put(`${API}/inventory/suppliers/:id`, async ({ params, request }) => {
+    const s = mockSuppliers.find((x) => x.id === Number(params.id));
+    if (!s) return errRes(404, 'NOT_FOUND', 'Không tìm thấy nhà cung cấp.');
+    Object.assign(s, await request.json());
+    return HttpResponse.json(s);
+  }),
+  http.get(`${API}/inventory/receipts`, () => HttpResponse.json(mockReceipts)),
+  http.post(`${API}/inventory/receipts`, async ({ request }) => {
+    const b = (await request.json()) as { supplierId: number; lines: T.ReceiptLine[]; note?: string | null };
+    const sup = mockSuppliers.find((x) => x.id === b.supplierId);
+    const id = genId();
+    let total = 0;
+    for (const line of b.lines) {
+      total += line.quantity * line.unitCost;
+      const ing = mockIngredients.find((x) => x.id === line.ingredientId);
+      if (ing) {
+        const nextQty = ing.onHand + line.quantity;
+        ing.avgCost = nextQty > 0 ? Math.round((ing.onHand * ing.avgCost + line.quantity * line.unitCost) / nextQty) : line.unitCost;
+        ing.onHand = nextQty;
+        if (line.expiryDate && (!ing.nearestExpiry || line.expiryDate < ing.nearestExpiry)) {
+          ing.nearestExpiry = line.expiryDate;
+        }
+        recomputeIngredientStatus(ing);
+      }
+      mockBatches.push({ id: genId(), ingredientId: line.ingredientId, receiptId: id, quantityRemaining: line.quantity, unitCost: line.unitCost, expiryDate: line.expiryDate });
+      mockMovements.unshift({ id: genId(), ingredientId: line.ingredientId, type: 'RECEIPT', quantity: line.quantity, cost: line.quantity * line.unitCost, orderId: null, createdAt: new Date().toISOString(), note: b.note ?? null });
+    }
+    const rec: T.StockReceipt = {
+      id,
+      code: `PN-${String(id).padStart(4, '0')}`,
+      supplierId: b.supplierId,
+      supplierName: sup?.name ?? 'Nhà cung cấp',
+      receivedAt: new Date().toISOString(),
+      lines: b.lines,
+      total,
+      note: b.note ?? null,
+    };
+    mockReceipts.unshift(rec);
+    return HttpResponse.json(rec, { status: 201 });
+  }),
+  http.get(`${API}/inventory/stocktakes`, () => HttpResponse.json(mockStocktakes)),
+  http.post(`${API}/inventory/stocktakes`, async ({ request }) => {
+    const b = (await request.json()) as { lines: { ingredientId: number; countedQty: number }[]; note?: string | null };
+    const id = genId();
+    const lines: T.StocktakeLine[] = b.lines.map((l) => {
+      const ing = mockIngredients.find((x) => x.id === l.ingredientId);
+      const systemQty = ing?.onHand ?? 0;
+      const variance = l.countedQty - systemQty;
+      return {
+        ingredientId: l.ingredientId,
+        ingredientName: ing?.name ?? `#${l.ingredientId}`,
+        systemQty,
+        countedQty: l.countedQty,
+        variance,
+        varianceValue: Math.round(variance * (ing?.avgCost ?? 0)),
+      };
+    });
+    const st: T.Stocktake = { id, code: `KK-${String(id).padStart(4, '0')}`, countedAt: new Date().toISOString(), status: 'DRAFT', lines, note: b.note ?? null };
+    mockStocktakes.unshift(st);
+    return HttpResponse.json(st, { status: 201 });
+  }),
+  http.post(`${API}/inventory/stocktakes/:id/confirm`, ({ params }) => {
+    const st = mockStocktakes.find((x) => x.id === Number(params.id));
+    if (!st) return errRes(404, 'NOT_FOUND', 'Không tìm thấy phiếu kiểm kho.');
+    st.status = 'CONFIRMED';
+    for (const line of st.lines) {
+      const ing = mockIngredients.find((x) => x.id === line.ingredientId);
+      if (ing) {
+        ing.onHand = line.countedQty;
+        recomputeIngredientStatus(ing);
+      }
+      if (line.variance !== 0) {
+        mockMovements.unshift({
+          id: genId(), ingredientId: line.ingredientId, type: 'ADJUST', quantity: line.variance,
+          cost: Math.abs(line.varianceValue), orderId: null, createdAt: new Date().toISOString(), note: st.code,
+        });
+      }
+    }
+    return HttpResponse.json(st);
+  }),
+  http.post(`${API}/inventory/waste`, async ({ request }) => {
+    const b = (await request.json()) as { ingredientId: number; quantity: number; reason: string; note?: string | null };
+    const ing = mockIngredients.find((x) => x.id === b.ingredientId);
+    if (!ing) return errRes(404, 'NOT_FOUND', 'Không tìm thấy nguyên liệu.');
+    if (b.quantity > ing.onHand) {
+      return errRes(409, 'INSUFFICIENT_STOCK', 'Số lượng hao hụt vượt tồn kho hiện tại.');
+    }
+    ing.onHand -= b.quantity;
+    recomputeIngredientStatus(ing);
+    const mv: T.StockMovement = {
+      id: genId(), ingredientId: ing.id, type: 'WASTE', quantity: -b.quantity,
+      cost: Math.round(b.quantity * ing.avgCost), orderId: null, createdAt: new Date().toISOString(), note: b.note ?? b.reason,
+    };
+    mockMovements.unshift(mv);
+    return HttpResponse.json(mv, { status: 201 });
+  }),
+  http.get(`${API}/inventory/recipes/:productId`, ({ params }) => {
+    const productId = Number(params.productId);
+    return HttpResponse.json<T.Recipe>(
+      mockRecipes.get(productId) ?? { productId, lines: [], optionAdjustments: [], costPerUnit: 0 },
+    );
+  }),
+  http.put(`${API}/inventory/recipes/:productId`, async ({ params, request }) => {
+    const productId = Number(params.productId);
+    const b = (await request.json()) as { lines: T.RecipeLine[]; optionAdjustments: T.RecipeAdjustment[] };
+    const costPerUnit = b.lines.reduce((sum, l) => {
+      const ing = mockIngredients.find((x) => x.id === l.ingredientId);
+      return sum + Math.round(l.quantity * (ing?.avgCost ?? 0));
+    }, 0);
+    const rec: T.Recipe = { productId, lines: b.lines, optionAdjustments: b.optionAdjustments, costPerUnit };
+    mockRecipes.set(productId, rec);
+    return HttpResponse.json(rec);
+  }),
+  http.get(`${API}/inventory/movements`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const ingId = sp.get('ingredientId');
+    const type = sp.get('type');
+    let list = [...mockMovements];
+    if (ingId) list = list.filter((m) => m.ingredientId === Number(ingId));
+    if (type) list = list.filter((m) => m.type === type);
+    return HttpResponse.json<T.Page<T.StockMovement>>({
+      content: list, page: 0, size: 20, totalElements: list.length, totalPages: 1,
+    });
+  }),
+  http.get(`${API}/inventory/alerts`, ({ request }) => {
+    const ack = new URL(request.url).searchParams.get('acknowledged');
+    const list = ack === null ? mockAlerts : mockAlerts.filter((a) => String(a.acknowledged) === ack);
+    return HttpResponse.json(list);
+  }),
+  http.post(`${API}/inventory/alerts/:id/ack`, ({ params }) => {
+    const a = mockAlerts.find((x) => x.id === Number(params.id));
+    if (!a) return errRes(404, 'NOT_FOUND', 'Không tìm thấy cảnh báo.');
+    a.acknowledged = true;
+    return HttpResponse.json(a);
+  }),
+  http.get(`${API}/inventory/variance`, () =>
+    HttpResponse.json<T.VarianceRow[]>([
+      { ingredientId: 1, name: 'Hạt Robusta rang mộc', theoretical: 200, actual: 250, variance: 50, varianceValue: 11000 },
+      { ingredientId: 2, name: 'Sữa tươi thanh trùng', theoretical: 800, actual: 950, variance: 150, varianceValue: 5250 },
+    ]),
+  ),
+
+  // ---- Loyalty & Vouchers ----
+  http.get(`${API}/loyalty/me`, () => HttpResponse.json(mockLoyaltyAccount)),
+  http.get(`${API}/loyalty/me/history`, () =>
+    HttpResponse.json<T.Page<T.PointsEntry>>({
+      content: mockPointsHistory, page: 0, size: 20, totalElements: mockPointsHistory.length, totalPages: 1,
+    }),
+  ),
+  http.get(`${API}/loyalty/rewards`, () => HttpResponse.json(mockRewards.filter((r) => r.active))),
+  http.post(`${API}/loyalty/rewards/:id/redeem`, ({ params }) => {
+    const reward = mockRewards.find((r) => r.id === Number(params.id));
+    if (!reward) return errRes(404, 'NOT_FOUND', 'Không tìm thấy quà đổi điểm.');
+    if (mockLoyaltyAccount.points < reward.pointsCost) {
+      return errRes(422, 'POINTS_INSUFFICIENT', 'Điểm tích luỹ không đủ.');
+    }
+    mockLoyaltyAccount.points -= reward.pointsCost;
+    mockPointsHistory.unshift({
+      id: genId(), delta: -reward.pointsCost, reason: 'REDEEM', orderId: null,
+      balanceAfter: mockLoyaltyAccount.points, createdAt: new Date().toISOString(),
+    });
+    const voucher: T.Voucher = {
+      id: genId(),
+      code: `REWARD${genId()}`,
+      name: reward.name,
+      type: reward.voucherType,
+      value: reward.voucherValue,
+      maxDiscount: reward.maxDiscount,
+      minOrder: reward.minOrder,
+      startAt: new Date().toISOString(),
+      endAt: new Date(Date.now() + reward.validDays * 86400_000).toISOString(),
+      timeWindow: null,
+      weekdays: null,
+      channels: null,
+      minTier: null,
+      usageLimit: 1,
+      perUserLimit: 1,
+      usedCount: 0,
+      ownerUserId: 1,
+      active: true,
+    };
+    mockVouchers.unshift(voucher);
+    return HttpResponse.json(voucher, { status: 201 });
+  }),
+
+  http.get(`${API}/vouchers/mine`, () => HttpResponse.json(mockVouchers.filter((v) => v.active))),
+  http.post(`${API}/vouchers/validate`, async ({ request }) => {
+    const { code, subtotal, channel } = (await request.json()) as { code: string; subtotal: number; channel: T.OrderChannel };
+    const v = mockVouchers.find((x) => x.code.toUpperCase() === code.trim().toUpperCase());
+    if (!v) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'NOT_FOUND', voucher: null });
+    if (!v.active) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'INACTIVE', voucher: null });
+    if (Date.now() > Date.parse(v.endAt)) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'EXPIRED', voucher: null });
+    if (subtotal < v.minOrder) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'MIN_ORDER', voucher: null });
+    if (v.channels && !v.channels.includes(channel)) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'CHANNEL', voucher: null });
+    if (v.usageLimit !== null && v.usedCount >= v.usageLimit) return HttpResponse.json<T.VoucherValidation>({ valid: false, discount: 0, reason: 'USED_UP', voucher: null });
+    const rawDiscount = v.type === 'PERCENT' ? Math.round((subtotal * v.value) / 100) : v.value;
+    const discount = v.maxDiscount !== null ? Math.min(rawDiscount, v.maxDiscount) : rawDiscount;
+    return HttpResponse.json<T.VoucherValidation>({
+      valid: true,
+      discount: Math.min(discount, subtotal),
+      reason: null,
+      voucher: { code: v.code, name: v.name, type: v.type, value: v.value },
+    });
+  }),
+  http.get(`${API}/vouchers`, () => HttpResponse.json(mockVouchers)),
+  http.post(`${API}/vouchers`, async ({ request }) => {
+    const b = (await request.json()) as T.VoucherInput;
+    const v: T.Voucher = { ...b, id: genId(), usedCount: 0, ownerUserId: null };
+    mockVouchers.unshift(v);
+    return HttpResponse.json(v, { status: 201 });
+  }),
+  http.put(`${API}/vouchers/:id`, async ({ params, request }) => {
+    const v = mockVouchers.find((x) => x.id === Number(params.id));
+    if (!v) return errRes(404, 'NOT_FOUND', 'Không tìm thấy voucher.');
+    Object.assign(v, await request.json());
+    return HttpResponse.json(v);
+  }),
+  http.patch(`${API}/vouchers/:id/active`, async ({ params, request }) => {
+    const v = mockVouchers.find((x) => x.id === Number(params.id));
+    if (!v) return errRes(404, 'NOT_FOUND', 'Không tìm thấy voucher.');
+    const { active } = (await request.json()) as { active: boolean };
+    v.active = active;
+    return HttpResponse.json(v);
+  }),
+  http.get(`${API}/admin/rewards`, () => HttpResponse.json(mockRewards)),
+  http.post(`${API}/admin/rewards`, async ({ request }) => {
+    const b = (await request.json()) as Omit<T.Reward, 'id'>;
+    const r: T.Reward = { ...b, id: genId() };
+    mockRewards.push(r);
+    return HttpResponse.json(r, { status: 201 });
+  }),
+  http.put(`${API}/admin/rewards/:id`, async ({ params, request }) => {
+    const r = mockRewards.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy quà đổi điểm.');
+    Object.assign(r, await request.json());
+    return HttpResponse.json(r);
+  }),
+
+  // ---- Reviews & Review Cases ----
+  http.post(`${API}/reviews`, async ({ request }) => {
+    const fd = await request.formData();
+    const orderId = Number(fd.get('orderId') ?? 1);
+    const productIdRaw = fd.get('productId');
+    const rating = Number(fd.get('rating') ?? 5);
+    const comment = String(fd.get('comment') ?? '');
+    const u = getUser(request);
+    const rev: T.Review = {
+      id: genId(),
+      orderId,
+      productId: productIdRaw ? Number(productIdRaw) : null,
+      userName: u?.fullName ?? 'Khách hàng',
+      rating,
+      comment,
+      photoUrls: [],
+      ownerReply: null,
+      repliedAt: null,
+      hidden: false,
+      createdAt: new Date().toISOString(),
+    };
+    mockReviews.unshift(rev);
+    if (rating <= 2) {
+      mockReviewCases.unshift({
+        id: genId(), reviewId: rev.id, orderCode: `MC-${orderId}`, customerName: rev.userName,
+        rating, comment, status: 'OPEN', assigneeName: null, resolutionNote: null, createdAt: rev.createdAt,
+      });
+    }
+    return HttpResponse.json(rev, { status: 201 });
+  }),
+  http.get(`${API}/reviews`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const pid = sp.get('productId');
+    let list = mockReviews.filter((r) => !r.hidden);
+    if (pid) list = list.filter((r) => r.productId === Number(pid));
+    return HttpResponse.json<T.Page<T.Review>>({
+      content: list, page: 0, size: 10, totalElements: list.length, totalPages: 1,
+    });
+  }),
+  http.get(`${API}/reviews/mine`, () => HttpResponse.json(mockReviews)),
+  http.get(`${API}/admin/reviews`, () =>
+    HttpResponse.json<T.Page<T.Review>>({
+      content: mockReviews, page: 0, size: 20, totalElements: mockReviews.length, totalPages: 1,
+    }),
+  ),
+  http.post(`${API}/admin/reviews/:id/reply`, async ({ params, request }) => {
+    const rev = mockReviews.find((x) => x.id === Number(params.id));
+    if (!rev) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đánh giá.');
+    const { reply } = (await request.json()) as { reply: string };
+    rev.ownerReply = reply;
+    rev.repliedAt = new Date().toISOString();
+    return HttpResponse.json(rev);
+  }),
+  http.patch(`${API}/admin/reviews/:id/hidden`, async ({ params, request }) => {
+    const rev = mockReviews.find((x) => x.id === Number(params.id));
+    if (!rev) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đánh giá.');
+    const { hidden } = (await request.json()) as { hidden: boolean };
+    rev.hidden = hidden;
+    return HttpResponse.json(rev);
+  }),
+  http.get(`${API}/admin/review-cases`, () => HttpResponse.json(mockReviewCases)),
+  http.patch(`${API}/admin/review-cases/:id`, async ({ params, request }) => {
+    const rc = mockReviewCases.find((x) => x.id === Number(params.id));
+    if (!rc) return errRes(404, 'NOT_FOUND', 'Không tìm thấy case xử lý.');
+    const b = (await request.json()) as { status: T.ReviewCase['status']; resolutionNote?: string | null };
+    rc.status = b.status;
+    if (b.resolutionNote !== undefined) rc.resolutionNote = b.resolutionNote;
+    rc.assigneeName = 'Hoàng Quản Ca';
+    return HttpResponse.json(rc);
+  }),
+
+  // ---- CRM & Campaigns ----
+  http.get(`${API}/crm/customers`, ({ request }) => {
+    const seg = new URL(request.url).searchParams.get('segment');
+    const list = seg ? mockCustomerStats.filter((c) => c.segment === seg) : mockCustomerStats;
+    return HttpResponse.json<T.Page<T.CustomerStat>>({
+      content: list, page: 0, size: 20, totalElements: list.length, totalPages: 1,
+    });
+  }),
+  http.get(`${API}/crm/segments`, () =>
+    HttpResponse.json({
+      NEW: mockCustomerStats.filter((c) => c.segment === 'NEW').length,
+      RETURNING: mockCustomerStats.filter((c) => c.segment === 'RETURNING').length,
+      INACTIVE: mockCustomerStats.filter((c) => c.segment === 'INACTIVE').length,
+    }),
+  ),
+  http.get(`${API}/crm/settings`, () => HttpResponse.json(mockMarketingSettings)),
+  http.put(`${API}/crm/settings`, async ({ request }) => {
+    mockMarketingSettings = (await request.json()) as T.MarketingSettings;
+    return HttpResponse.json(mockMarketingSettings);
+  }),
+  http.get(`${API}/crm/campaigns`, () => HttpResponse.json(mockCampaigns)),
+  http.post(`${API}/crm/campaigns`, async ({ request }) => {
+    const b = (await request.json()) as { name: string; segment: T.Campaign['segment']; voucherId: number | null; message: string };
+    const c: T.Campaign = { id: genId(), ...b, status: 'DRAFT', sentCount: 0, sentAt: null };
+    mockCampaigns.unshift(c);
+    return HttpResponse.json(c, { status: 201 });
+  }),
+  http.post(`${API}/crm/campaigns/:id/send`, ({ params }) => {
+    const c = mockCampaigns.find((x) => x.id === Number(params.id));
+    if (!c) return errRes(404, 'NOT_FOUND', 'Không tìm thấy chiến dịch.');
+    if (c.status === 'SENT') return errRes(409, 'CONFLICT', 'Chiến dịch đã được gửi.');
+    c.status = 'SENT';
+    c.sentCount = c.segment === 'ALL' ? mockCustomerStats.length : mockCustomerStats.filter((x) => x.segment === c.segment).length;
+    c.sentAt = new Date().toISOString();
+    return HttpResponse.json(c);
+  }),
+
+  // ---- Audit Logs ----
+  http.get(`${API}/audit-logs`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const action = sp.get('action');
+    const entityType = sp.get('entityType');
+    let list = [...mockAuditLogs];
+    if (action) list = list.filter((a) => a.action === action);
+    if (entityType) list = list.filter((a) => a.entityType === entityType);
+    return HttpResponse.json<T.Page<T.AuditEntry>>({
+      content: list, page: 0, size: 20, totalElements: list.length, totalPages: 1,
+    });
+  }),
+  http.get(`${API}/audit-logs/:id`, ({ params }) => {
+    const entry = mockAuditLogs.find((x) => x.id === Number(params.id));
+    return entry ? HttpResponse.json(entry) : errRes(404, 'NOT_FOUND', 'Không tìm thấy bản ghi audit.');
+  }),
+
+  // ---- Group Orders ----
+  http.post(`${API}/group-orders`, async ({ request }) => {
+    const b = (await request.json()) as { channel: T.OrderChannel; tableToken?: string | null };
+    const u = getUser(request);
+    const code = `GRP${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const group: T.GroupOrder = {
+      code,
+      status: 'OPEN',
+      channel: b.channel,
+      tableToken: b.tableToken ?? null,
+      participants: [{ id: 'p-host', displayName: u?.fullName ?? 'Chủ nhóm', isHost: true }],
+      items: [],
+      subtotal: 0,
+      expiresAt: new Date(Date.now() + 60 * 60000).toISOString(),
+      orderId: null,
+      shareUrl: `/group/${code}`,
+    };
+    mockGroupOrders.set(code, group);
+    return HttpResponse.json(group, { status: 201 });
+  }),
+  http.get(`${API}/group-orders/:code`, ({ params }) => {
+    const g = mockGroupOrders.get(String(params.code));
+    if (!g) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn nhóm.');
+    if (g.status === 'EXPIRED') return errRes(410, 'GROUP_ORDER_EXPIRED', 'Đơn nhóm đã hết hạn.');
+    return HttpResponse.json(g);
+  }),
+  http.post(`${API}/group-orders/:code/join`, async ({ params, request }) => {
+    const g = mockGroupOrders.get(String(params.code));
+    if (!g) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn nhóm.');
+    if (g.status === 'EXPIRED') return errRes(410, 'GROUP_ORDER_EXPIRED', 'Đơn nhóm đã hết hạn.');
+    if (g.status !== 'OPEN') return errRes(409, 'GROUP_ORDER_LOCKED', 'Đơn nhóm đã khoá.');
+    const { displayName } = (await request.json()) as { displayName: string };
+    const pid = `p-${genId()}`;
+    g.participants.push({ id: pid, displayName, isHost: false });
+    return HttpResponse.json({ participantToken: `ptok-${pid}`, group: g });
+  }),
+  http.put(`${API}/group-orders/:code/items`, async ({ params, request }) => {
+    const g = mockGroupOrders.get(String(params.code));
+    if (!g) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn nhóm.');
+    if (g.status === 'EXPIRED') return errRes(410, 'GROUP_ORDER_EXPIRED', 'Đơn nhóm đã hết hạn.');
+    if (g.status !== 'OPEN') return errRes(409, 'GROUP_ORDER_LOCKED', 'Đơn nhóm đã khoá.');
+    const b = (await request.json()) as T.CartLineInput;
+    const p = mockProducts.find((x) => x.id === b.productId);
+    if (!p) return errRes(404, 'NOT_FOUND', 'Không tìm thấy món.');
+    const chosen = buildChosen(p, b.selections);
+    const unitPrice = p.basePrice + chosen.reduce((s, c) => s + c.extraPrice, 0);
+    const ptok = request.headers.get('X-Participant-Token') ?? 'p-host';
+    const participant = g.participants.find((x) => ptok.includes(x.id)) ?? g.participants[0];
+    g.items.push({
+      itemKey: `${p.id}-${genId()}`,
+      productId: p.id,
+      productName: p.name,
+      imageUrl: p.imageUrl,
+      chosen,
+      quantity: b.quantity,
+      unitPrice,
+      lineTotal: unitPrice * b.quantity,
+      note: b.note,
+      available: true,
+      issue: null,
+      addedBy: participant?.displayName ?? 'Thành viên',
+    });
+    g.subtotal = g.items.reduce((s, i) => s + i.lineTotal, 0);
+    return HttpResponse.json(g);
+  }),
+  http.delete(`${API}/group-orders/:code/items/:itemKey`, ({ params }) => {
+    const g = mockGroupOrders.get(String(params.code));
+    if (!g) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn nhóm.');
+    if (g.status === 'EXPIRED') return errRes(410, 'GROUP_ORDER_EXPIRED', 'Đơn nhóm đã hết hạn.');
+    if (g.status !== 'OPEN') return errRes(409, 'GROUP_ORDER_LOCKED', 'Đơn nhóm đã khoá.');
+    g.items = g.items.filter((i) => i.itemKey !== String(params.itemKey));
+    g.subtotal = g.items.reduce((s, i) => s + i.lineTotal, 0);
+    return HttpResponse.json(g);
+  }),
+  http.post(`${API}/group-orders/:code/lock`, ({ params }) => {
+    const g = mockGroupOrders.get(String(params.code));
+    if (!g) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn nhóm.');
+    if (g.status === 'EXPIRED') return errRes(410, 'GROUP_ORDER_EXPIRED', 'Đơn nhóm đã hết hạn.');
+    g.status = 'LOCKED';
+    return HttpResponse.json(g);
+  }),
+  http.post(`${API}/group-orders/:code/checkout`, ({ params }) => {
+    const g = mockGroupOrders.get(String(params.code));
+    if (!g) return errRes(404, 'NOT_FOUND', 'Không tìm thấy đơn nhóm.');
+    if (g.status === 'EXPIRED') return errRes(410, 'GROUP_ORDER_EXPIRED', 'Đơn nhóm đã hết hạn.');
+    const id = genId();
+    const order: T.Order = {
+      id,
+      code: `MC-GRP-${String(id).padStart(4, '0')}`,
+      branchId: 1,
+      channel: g.channel,
+      serviceType: g.channel === 'QR_TABLE' ? 'DINE_IN' : 'TAKE_AWAY',
+      status: 'PENDING',
+      paymentStatus: 'UNPAID',
+      paymentMethod: null,
+      customerId: 1,
+      customerName: g.participants[0]?.displayName ?? 'Nhóm khách',
+      customerPhone: null,
+      tableId: null,
+      tableName: null,
+      pickupAt: null,
+      delivery: null,
+      items: g.items.map((l) => ({
+        id: genId(), productId: l.productId, productName: l.productName, quantity: l.quantity,
+        unitPrice: l.unitPrice, lineTotal: l.lineTotal, chosen: l.chosen, note: l.note, prepStatus: 'QUEUED',
+      })),
+      subtotal: g.subtotal, voucherCode: null, voucherDiscount: 0, pointsUsed: 0, pointsDiscount: 0,
+      deliveryFee: 0, total: g.subtotal, refundedTotal: 0, note: `Đơn nhóm ${g.code}`, etaMinutes: null,
+      reason: null, createdBy: null, createdAt: new Date().toISOString(), confirmedAt: null, readyAt: null, completedAt: null, updatedAt: new Date().toISOString(),
+    };
+    mockOrders.unshift(order);
+    g.status = 'CHECKED_OUT';
+    g.orderId = order.id;
+    return HttpResponse.json(order, { status: 201 });
+  }),
+  http.get(`${API}/group-orders/:code/stream`, () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(': keepalive\n\n'));
+      },
+    });
+    return new HttpResponse(stream, {
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
+    });
+  }),
+
+  // ---- Quiz ----
+  http.get(`${API}/quiz`, () => HttpResponse.json({ questions: mockQuizQuestions })),
+  http.post(`${API}/quiz/answers`, async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as { answers?: Record<string, string> };
+    const ans = body.answers ?? {};
+    const q1 = ans['1'] ?? '11';
+    const q2 = ans['2'] ?? '21';
+    const q3 = ans['3'] ?? '32';
+    const q4 = ans['4'] ?? '41';
+    const q5 = ans['5'] ?? '52';
+
+    const caffeine: T.TasteProfile['caffeine'] = q1 === '13' ? 'NONE' : q1 === '12' ? 'LOW' : 'HIGH';
+    const sweetness: T.TasteProfile['sweetness'] = q3 === '31' ? 'LOW' : q3 === '33' ? 'HIGH' : 'MEDIUM';
+    const milk = q4 !== '43';
+
+    const flavorSet = new Set<T.FlavorTag>();
+    if (q2 === '21') { flavorSet.add('STRONG'); flavorSet.add(milk ? 'MILKY' : 'REFRESHING'); }
+    else if (q2 === '22') { flavorSet.add('CREAMY'); flavorSet.add('MILKY'); }
+    else if (q2 === '23') { flavorSet.add('FRUITY'); flavorSet.add('REFRESHING'); }
+    else { flavorSet.add('REFRESHING'); flavorSet.add(milk ? 'CREAMY' : 'SWEET'); }
+    if (sweetness === 'HIGH') flavorSet.add('SWEET');
+    const flavors = Array.from(flavorSet).slice(0, 2);
+
+    const scored = mockProducts
+      .filter((p) => p.active && p.available && p.categoryId !== 6)
+      .map((p) => {
+        let score = 0;
+        for (const f of flavors) if (p.flavorTags.includes(f)) score += 3;
+        const caf = p.caffeineMg ?? 0;
+        if (caffeine === 'NONE' && caf === 0) score += 4;
+        else if (caffeine === 'LOW' && caf > 0 && caf <= 65) score += 3;
+        else if (caffeine === 'HIGH' && caf >= 70) score += 4;
+        if (!milk && p.dietaryTags.includes('DAIRY_FREE')) score += 2;
+        if (q4 === '42' && p.dietaryTags.includes('VEGAN')) score += 3;
+        if (sweetness === 'LOW' && p.dietaryTags.includes('LOW_SUGAR')) score += 2;
+        if (q5 === '53' && (p.categoryId === 4 || p.categoryId === 5)) score += 3;
+        if (q5 === '54' && (p.categoryId === 3 || p.categoryId === 5)) score += 2;
+        if (q5 === '51' && p.name.toLowerCase().includes('nóng')) score += 3;
+        return { p, score };
+      })
+      .sort((a, b) => b.score - a.score || b.p.ratingCount - a.p.ratingCount)
+      .slice(0, 6)
+      .map((x) => x.p);
+
+    return HttpResponse.json<T.QuizResult>({
+      profile: { flavors, caffeine, sweetness, milk },
+      products: scored,
+    });
+  }),
+
+  // ---- HR ----
+  http.get(`${API}/hr/staff`, () => HttpResponse.json(mockStaffProfiles)),
+  http.put(`${API}/hr/staff/:userId`, async ({ params, request }) => {
+    const sp = mockStaffProfiles.find((x) => x.userId === Number(params.userId));
+    if (!sp) return errRes(404, 'NOT_FOUND', 'Không tìm thấy hồ sơ nhân sự.');
+    Object.assign(sp, await request.json());
+    return HttpResponse.json(sp);
+  }),
+  http.get(`${API}/hr/schedule`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const userId = sp.get('userId');
+    const list = userId ? mockScheduleSlots.filter((s) => s.userId === Number(userId)) : mockScheduleSlots;
+    return HttpResponse.json(list);
+  }),
+  http.post(`${API}/hr/schedule`, async ({ request }) => {
+    const b = (await request.json()) as { userId: number; date: string; start: string; end: string; position: T.Role };
+    const staff = mockStaffProfiles.find((x) => x.userId === b.userId);
+    const slot: T.ScheduleSlot = {
+      id: genId(), userId: b.userId, userName: staff?.fullName ?? `NV #${b.userId}`,
+      date: b.date, start: b.start, end: b.end, position: b.position, status: 'SCHEDULED',
+    };
+    mockScheduleSlots.push(slot);
+    return HttpResponse.json(slot, { status: 201 });
+  }),
+  http.put(`${API}/hr/schedule/:id`, async ({ params, request }) => {
+    const slot = mockScheduleSlots.find((x) => x.id === Number(params.id));
+    if (!slot) return errRes(404, 'NOT_FOUND', 'Không tìm thấy ca làm.');
+    Object.assign(slot, await request.json());
+    return HttpResponse.json(slot);
+  }),
+  http.delete(`${API}/hr/schedule/:id`, ({ params }) => {
+    const idx = mockScheduleSlots.findIndex((x) => x.id === Number(params.id));
+    if (idx < 0) return errRes(404, 'NOT_FOUND', 'Không tìm thấy ca làm.');
+    mockScheduleSlots.splice(idx, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${API}/hr/swap-requests`, () => HttpResponse.json(mockSwapRequests)),
+  http.post(`${API}/hr/swap-requests`, async ({ request }) => {
+    const b = (await request.json()) as { slotId: number; toUserId?: number | null; reason: string };
+    const slot = mockScheduleSlots.find((x) => x.id === b.slotId);
+    if (!slot) return errRes(404, 'NOT_FOUND', 'Không tìm thấy ca làm.');
+    const u = getUser(request);
+    const req: T.SwapRequest = {
+      id: genId(), slot, fromUserId: u?.id ?? slot.userId, toUserId: b.toUserId ?? null, reason: b.reason, status: 'PENDING',
+    };
+    mockSwapRequests.unshift(req);
+    return HttpResponse.json(req, { status: 201 });
+  }),
+  http.post(`${API}/hr/swap-requests/:id/respond`, async ({ params, request }) => {
+    const r = mockSwapRequests.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy yêu cầu đổi ca.');
+    const { accept } = (await request.json()) as { accept: boolean };
+    r.status = accept ? 'ACCEPTED' : 'REJECTED';
+    return HttpResponse.json(r);
+  }),
+  http.post(`${API}/hr/swap-requests/:id/decide`, async ({ params, request }) => {
+    const r = mockSwapRequests.find((x) => x.id === Number(params.id));
+    if (!r) return errRes(404, 'NOT_FOUND', 'Không tìm thấy yêu cầu đổi ca.');
+    const { approve } = (await request.json()) as { approve: boolean };
+    r.status = approve ? 'APPROVED' : 'REJECTED';
+    return HttpResponse.json(r);
+  }),
+  http.post(`${API}/hr/attendance/check-in`, ({ request }) => {
+    const u = getUser(request);
+    const uid = u?.id ?? 2;
+    const existing = mockAttendances.find((a) => a.userId === uid && a.date === todayIso && a.checkOut === null);
+    if (existing) return errRes(409, 'ALREADY_CHECKED_IN', 'Bạn đã chấm công vào ca hôm nay.');
+    const att: T.Attendance = {
+      id: genId(), userId: uid, date: todayIso, checkIn: new Date().toISOString(), checkOut: null, workedMinutes: 0, late: false,
+    };
+    mockAttendances.unshift(att);
+    return HttpResponse.json(att, { status: 201 });
+  }),
+  http.post(`${API}/hr/attendance/check-out`, ({ request }) => {
+    const u = getUser(request);
+    const uid = u?.id ?? 2;
+    const open = mockAttendances.find((a) => a.userId === uid && a.date === todayIso && a.checkOut === null);
+    if (!open) return errRes(409, 'NOT_CHECKED_IN', 'Bạn chưa chấm công vào ca.');
+    open.checkOut = new Date().toISOString();
+    open.workedMinutes = Math.max(1, Math.round((Date.now() - Date.parse(open.checkIn)) / 60000));
+    return HttpResponse.json(open);
+  }),
+  http.get(`${API}/hr/attendance`, ({ request }) => {
+    const uid = new URL(request.url).searchParams.get('userId');
+    const list = uid ? mockAttendances.filter((a) => a.userId === Number(uid)) : mockAttendances;
+    return HttpResponse.json(list);
+  }),
+  http.get(`${API}/hr/payroll`, ({ request }) => {
+    const month = new URL(request.url).searchParams.get('month') ?? currentMonth;
+    return HttpResponse.json(mockPayrollLines.map((p) => ({ ...p, month })));
+  }),
+  http.post(`${API}/hr/payroll/:month/finalize`, ({ params }) => {
+    const month = String(params.month);
+    for (const p of mockPayrollLines) {
+      p.month = month;
+      p.finalized = true;
+    }
+    return HttpResponse.json(mockPayrollLines);
+  }),
+  http.get(`${API}/hr/payroll/mine`, ({ request }) => {
+    const u = getUser(request);
+    const month = new URL(request.url).searchParams.get('month') ?? currentMonth;
+    const found = mockPayrollLines.find((p) => p.userId === (u?.id ?? 2)) ?? mockPayrollLines[0];
+    return HttpResponse.json({ ...found, month });
+  }),
+];
+
 export const handlers = [
   // System features
   http.get(`${API}/system/features`, () =>
     HttpResponse.json<T.SystemFeatures>({
-      services: { gateway: 'UP', catalog: 'UP', order: 'UP', store: 'UP', payment: 'UP' },
+      services: {
+        gateway: 'UP', catalog: 'UP', order: 'UP', store: 'UP', payment: 'UP',
+        report: 'UP', inventory: 'UP', marketing: 'UP', hr: 'UP', recommendation: 'UP',
+      },
       features: {
-        kds: true, payments: true, refunds: false, shifts: false, delivery: false,
-        inventory: false, loyalty: false, vouchers: false, reviews: false, crm: false,
-        reports: false, finance: false, audit: false, hr: false, groupOrder: false,
-        quiz: false, reservations: false, multiBranch: false,
+        kds: true, payments: true, refunds: true, shifts: true, delivery: true,
+        inventory: true, loyalty: true, vouchers: true, reviews: true, crm: true,
+        reports: true, finance: true, audit: true, hr: true, groupOrder: true,
+        quiz: true, reservations: true, multiBranch: true,
       },
       time: new Date().toISOString(),
     }),
@@ -1058,6 +2491,94 @@ export const handlers = [
     return HttpResponse.json(code, { status: 201 });
   }),
 
+  // Reports
+  http.get(`${API}/reports/overview`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const to = sp.get('to') ?? new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const from = sp.get('from') ?? to;
+    return HttpResponse.json<T.ReportOverview>({
+      from,
+      to,
+      revenue: 1234000,
+      orderCount: 24,
+      avgOrderValue: 51417,
+      discountTotal: 45000,
+      refundTotal: 29000,
+      byChannel: { POS: 620000, QR_TABLE: 414000, PICKUP: 200000 },
+      byPaymentMethod: { CASH: 710000, VIETQR: 524000 },
+      cogs: null,
+      grossProfit: null,
+      grossMarginPct: null,
+    });
+  }),
+
+  http.get(`${API}/reports/revenue/daily`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const to = sp.get('to') ?? new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const from = sp.get('from') ?? to;
+    const start = new Date(`${from}T00:00:00Z`);
+    const end = new Date(`${to}T00:00:00Z`);
+    const points: T.DailyPoint[] = [];
+    for (let d = new Date(start), idx = 0; d <= end && idx < 60; d.setUTCDate(d.getUTCDate() + 1), idx++) {
+      const iso = d.toISOString().slice(0, 10);
+      const rev = 150000 + ((idx * 73000) % 280000);
+      points.push({ date: iso, revenue: rev, orderCount: Math.max(1, Math.round(rev / 48000)) });
+    }
+    return HttpResponse.json<T.DailyPoint[]>(points);
+  }),
+
+  http.get(`${API}/reports/revenue/hourly`, () => {
+    const points: T.HourlyPoint[] = Array.from({ length: 24 }, (_, hour) => {
+      const peakFactor = hour >= 8 && hour <= 10 ? 3 : hour >= 14 && hour <= 16 ? 2 : hour >= 7 && hour <= 21 ? 1 : 0;
+      const revenue = peakFactor * 95000 + (hour === 9 ? 140000 : 0);
+      return { hour, revenue, orderCount: revenue > 0 ? Math.max(1, Math.round(revenue / 45000)) : 0 };
+    });
+    return HttpResponse.json<T.HourlyPoint[]>(points);
+  }),
+
+  http.get(`${API}/reports/products`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const sort = sp.get('sort') === 'slow' ? 'slow' : 'top';
+    const limit = Number(sp.get('limit') ?? 10);
+    const list: T.ProductStat[] = [
+      { productId: 1, productName: 'Cà phê sữa đá', quantity: 42, revenue: 1218000 },
+      { productId: 2, productName: 'Bạc xỉu kem muối', quantity: 31, revenue: 1178000 },
+      { productId: 3, productName: 'Trà đào cam sả', quantity: 25, revenue: 1125000 },
+      { productId: 4, productName: 'Americano lạnh', quantity: 14, revenue: 490000 },
+      { productId: 5, productName: 'Matcha Latte', quantity: 8, revenue: 392000 },
+    ];
+    const sorted = sort === 'slow' ? [...list].reverse() : list;
+    return HttpResponse.json<T.ProductStat[]>(sorted.slice(0, limit));
+  }),
+
+  http.get(`${API}/reports/retention`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const to = sp.get('to') ?? new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const from = sp.get('from') ?? to;
+    return HttpResponse.json<T.Retention>({
+      from,
+      to,
+      newCustomers: 18,
+      returningCustomers: 32,
+      returningRate: 0.64,
+    });
+  }),
+
+  http.get(`${API}/reports/export`, ({ request }) => {
+    const sp = new URL(request.url).searchParams;
+    const type = sp.get('type') ?? 'daily';
+    const to = sp.get('to') ?? new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const from = sp.get('from') ?? to;
+    const csv = `\uFEFFtype,from,to\n${type},${from},${to}\n`;
+    return new HttpResponse(csv, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="report-${type}-${from}-${to}.csv"`,
+      },
+    });
+  }),
+
   // Realtime SSE stream mock (keeps stream open with periodic keepalive)
   http.get(`${API}/realtime/stream`, () => {
     const encoder = new TextEncoder();
@@ -1070,5 +2591,8 @@ export const handlers = [
       headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
     });
   }),
+
+  // ==================== Tầng 2 & Tầng 3 Handlers ====================
+  ...tier23Handlers,
 ];
 

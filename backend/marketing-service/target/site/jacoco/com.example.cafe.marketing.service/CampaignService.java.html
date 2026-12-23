@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CampaignService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">CampaignService.java</span></div><h1>CampaignService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.marketing.dto.MarketingDtos.*;
+import com.example.cafe.marketing.entity.CampaignDeliveryEntity;
+import com.example.cafe.marketing.entity.CampaignEntity;
+import com.example.cafe.marketing.entity.LoyaltyAccountEntity;
+import com.example.cafe.marketing.entity.VoucherEntity;
+import com.example.cafe.marketing.repository.CampaignDeliveryRepository;
+import com.example.cafe.marketing.repository.CampaignRepository;
+import com.example.cafe.marketing.repository.LoyaltyAccountRepository;
+import com.example.cafe.marketing.repository.VoucherRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+@Service
+public class CampaignService {
+<span class="fc" id="L29">    private static final Set&lt;String&gt; VALID_SEGMENTS = Set.of(&quot;NEW&quot;, &quot;RETURNING&quot;, &quot;INACTIVE&quot;, &quot;ALL&quot;);</span>
+    private static final String CODE_CHARS = &quot;ABCDEFGHJKLMNPQRSTUVWXYZ23456789&quot;;
+<span class="fc" id="L31">    private static final SecureRandom RANDOM = new SecureRandom();</span>
+
+    private final CampaignRepository campaignRepo;
+    private final CampaignDeliveryRepository deliveryRepo;
+    private final LoyaltyAccountRepository accountRepo;
+    private final VoucherRepository voucherRepo;
+    private final SettingsService settingsService;
+    private final LoyaltyCalculator calculator;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
+
+    public CampaignService(CampaignRepository campaignRepo,
+                           CampaignDeliveryRepository deliveryRepo,
+                           LoyaltyAccountRepository accountRepo,
+                           VoucherRepository voucherRepo,
+                           SettingsService settingsService,
+                           LoyaltyCalculator calculator,
+                           OutboxPublisher outboxPublisher,
+<span class="fc" id="L49">                           Clock clock) {</span>
+<span class="fc" id="L50">        this.campaignRepo = campaignRepo;</span>
+<span class="fc" id="L51">        this.deliveryRepo = deliveryRepo;</span>
+<span class="fc" id="L52">        this.accountRepo = accountRepo;</span>
+<span class="fc" id="L53">        this.voucherRepo = voucherRepo;</span>
+<span class="fc" id="L54">        this.settingsService = settingsService;</span>
+<span class="fc" id="L55">        this.calculator = calculator;</span>
+<span class="fc" id="L56">        this.outboxPublisher = outboxPublisher;</span>
+<span class="fc" id="L57">        this.clock = clock;</span>
+<span class="fc" id="L58">    }</span>
+
+    @Transactional(readOnly = true)
+    public List&lt;CampaignDto&gt; listCampaigns() {
+<span class="nc" id="L62">        return campaignRepo.findAllByOrderByIdDesc().stream()</span>
+<span class="nc" id="L63">                .map(this::toDto)</span>
+<span class="nc" id="L64">                .toList();</span>
+    }
+
+    @Transactional
+    public CampaignDto createCampaign(CampaignCreateRequest req) {
+<span class="nc" id="L69">        String segment = req.segment().trim().toUpperCase(Locale.ROOT);</span>
+<span class="nc bnc" id="L70" title="All 2 branches missed.">        if (!VALID_SEGMENTS.contains(segment)) {</span>
+<span class="nc" id="L71">            throw ApiException.validation(&quot;Phân khúc không hợp lệ: &quot; + req.segment());</span>
+        }
+<span class="nc bnc" id="L73" title="All 4 branches missed.">        if (req.voucherId() != null &amp;&amp; !voucherRepo.existsById(req.voucherId())) {</span>
+<span class="nc" id="L74">            throw ApiException.notFound(&quot;Không tìm thấy voucher mẫu #&quot; + req.voucherId());</span>
+        }
+<span class="nc" id="L76">        Instant now = clock.instant();</span>
+<span class="nc" id="L77">        CampaignEntity entity = new CampaignEntity();</span>
+<span class="nc" id="L78">        entity.setName(req.name().trim());</span>
+<span class="nc" id="L79">        entity.setSegment(segment);</span>
+<span class="nc" id="L80">        entity.setVoucherId(req.voucherId());</span>
+<span class="nc" id="L81">        entity.setMessage(req.message().trim());</span>
+<span class="nc" id="L82">        entity.setStatus(&quot;DRAFT&quot;);</span>
+<span class="nc" id="L83">        entity.setSentCount(0);</span>
+<span class="nc" id="L84">        entity.setSentAt(null);</span>
+<span class="nc" id="L85">        entity.setCreatedAt(now);</span>
+<span class="nc" id="L86">        entity.setUpdatedAt(now);</span>
+
+<span class="nc" id="L88">        return toDto(campaignRepo.save(entity));</span>
+    }
+
+    @Transactional
+    public CampaignDto sendCampaign(Long id) {
+<span class="fc" id="L93">        CampaignEntity campaign = campaignRepo.findById(id)</span>
+<span class="pc" id="L94">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy chiến dịch #&quot; + id));</span>
+
+<span class="fc" id="L96">        Instant now = clock.instant();</span>
+<span class="fc" id="L97">        MarketingSettingsDto settings = settingsService.getSettings();</span>
+<span class="fc" id="L98">        List&lt;LoyaltyAccountEntity&gt; targets = resolveTargets(campaign.getSegment(), settings.inactiveDays(), now);</span>
+
+<span class="fc" id="L100">        int updated = campaignRepo.markSentIfDraft(id, now, targets.size());</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        if (updated == 0) {</span>
+<span class="fc" id="L102">            throw new ApiException(ErrorCode.CONFLICT, &quot;Chiến dịch đã được gửi trước đó&quot;);</span>
+        }
+
+<span class="fc" id="L105">        VoucherEntity templateVoucher = null;</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (campaign.getVoucherId() != null) {</span>
+<span class="fc" id="L107">            templateVoucher = voucherRepo.findById(campaign.getVoucherId())</span>
+<span class="pc" id="L108">                    .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy voucher mẫu #&quot; + campaign.getVoucherId()));</span>
+        }
+
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        for (LoyaltyAccountEntity acc : targets) {</span>
+<span class="fc" id="L112">            Long issuedVoucherId = null;</span>
+<span class="fc" id="L113">            String issuedVoucherCode = null;</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">            if (templateVoucher != null) {</span>
+<span class="fc" id="L115">                VoucherEntity personal = issuePersonalVoucher(templateVoucher, campaign.getId(), acc.getUserId(), now);</span>
+<span class="fc" id="L116">                issuedVoucherId = personal.getId();</span>
+<span class="fc" id="L117">                issuedVoucherCode = personal.getCode();</span>
+            }
+
+<span class="fc" id="L120">            CampaignDeliveryEntity delivery = new CampaignDeliveryEntity();</span>
+<span class="fc" id="L121">            delivery.setCampaignId(campaign.getId());</span>
+<span class="fc" id="L122">            delivery.setUserId(acc.getUserId());</span>
+<span class="fc" id="L123">            delivery.setVoucherId(issuedVoucherId);</span>
+<span class="fc" id="L124">            delivery.setVoucherCode(issuedVoucherCode);</span>
+<span class="fc" id="L125">            delivery.setDeliveredAt(now);</span>
+<span class="fc" id="L126">            deliveryRepo.save(delivery);</span>
+
+<span class="fc" id="L128">            EventPayloads.CampaignDeliveryPayload payload = new EventPayloads.CampaignDeliveryPayload(</span>
+<span class="fc" id="L129">                    campaign.getId(),</span>
+<span class="fc" id="L130">                    acc.getUserId(),</span>
+<span class="fc" id="L131">                    campaign.getName(),</span>
+<span class="fc" id="L132">                    campaign.getMessage(),</span>
+                    issuedVoucherId
+            );
+<span class="fc" id="L135">            outboxPublisher.enqueue(</span>
+                    Topics.CAMPAIGN_EVENTS,
+<span class="fc" id="L137">                    String.valueOf(acc.getUserId()),</span>
+                    EventPayloads.CAMPAIGN_DELIVERY,
+                    payload
+            );
+<span class="fc" id="L141">        }</span>
+
+<span class="fc" id="L143">        return new CampaignDto(</span>
+<span class="fc" id="L144">                campaign.getId(),</span>
+<span class="fc" id="L145">                campaign.getName(),</span>
+<span class="fc" id="L146">                campaign.getSegment(),</span>
+<span class="fc" id="L147">                campaign.getVoucherId(),</span>
+<span class="fc" id="L148">                campaign.getMessage(),</span>
+                &quot;SENT&quot;,
+<span class="fc" id="L150">                targets.size(),</span>
+<span class="fc" id="L151">                TimeUtil.toVn(now)</span>
+        );
+    }
+
+    public List&lt;LoyaltyAccountEntity&gt; resolveTargets(String segment, int inactiveDays, Instant now) {
+<span class="fc" id="L156">        String seg = segment.trim().toUpperCase(Locale.ROOT);</span>
+<span class="fc" id="L157">        List&lt;LoyaltyAccountEntity&gt; all = accountRepo.findAll();</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        if (&quot;ALL&quot;.equals(seg)) {</span>
+<span class="fc" id="L159">            return all;</span>
+        }
+<span class="fc" id="L161">        return all.stream()</span>
+<span class="fc" id="L162">                .filter(acc -&gt; calculator.classifySegment(</span>
+<span class="fc" id="L163">                        acc.getOrderCount(), acc.getLastOrderAt(), inactiveDays, now).name().equals(seg))</span>
+<span class="fc" id="L164">                .toList();</span>
+    }
+
+    private VoucherEntity issuePersonalVoucher(VoucherEntity template, Long campaignId, Long userId, Instant now) {
+<span class="fc" id="L168">        VoucherEntity copy = new VoucherEntity();</span>
+<span class="fc" id="L169">        copy.setCode(generatePersonalCode(campaignId, userId));</span>
+<span class="fc" id="L170">        copy.setName(template.getName());</span>
+<span class="fc" id="L171">        copy.setType(template.getType());</span>
+<span class="fc" id="L172">        copy.setVoucherValue(template.getVoucherValue());</span>
+<span class="fc" id="L173">        copy.setMaxDiscount(template.getMaxDiscount());</span>
+<span class="fc" id="L174">        copy.setMinOrder(template.getMinOrder());</span>
+<span class="fc" id="L175">        copy.setStartAt(template.getStartAt());</span>
+<span class="fc" id="L176">        copy.setEndAt(template.getEndAt());</span>
+<span class="fc" id="L177">        copy.setTimeWindowFrom(template.getTimeWindowFrom());</span>
+<span class="fc" id="L178">        copy.setTimeWindowTo(template.getTimeWindowTo());</span>
+<span class="fc" id="L179">        copy.setWeekdaysJson(template.getWeekdaysJson());</span>
+<span class="fc" id="L180">        copy.setChannelsJson(template.getChannelsJson());</span>
+<span class="fc" id="L181">        copy.setMinTier(template.getMinTier());</span>
+<span class="fc" id="L182">        copy.setUsageLimit(1);</span>
+<span class="fc" id="L183">        copy.setPerUserLimit(1);</span>
+<span class="fc" id="L184">        copy.setUsedCount(0);</span>
+<span class="fc" id="L185">        copy.setOwnerUserId(userId);</span>
+<span class="fc" id="L186">        copy.setActive(true);</span>
+<span class="fc" id="L187">        copy.setCreatedAt(now);</span>
+<span class="fc" id="L188">        copy.setUpdatedAt(now);</span>
+<span class="fc" id="L189">        return voucherRepo.save(copy);</span>
+    }
+
+    private static String generatePersonalCode(Long campaignId, Long userId) {
+<span class="fc" id="L193">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L194">        sb.append(&quot;CMP&quot;).append(campaignId).append(&quot;-&quot;).append(userId).append(&quot;-&quot;);</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L196">            sb.append(CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length())));</span>
+        }
+<span class="fc" id="L198">        String code = sb.toString();</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        return code.length() &gt; 40 ? code.substring(0, 40) : code;</span>
+    }
+
+    private CampaignDto toDto(CampaignEntity c) {
+<span class="nc" id="L203">        return new CampaignDto(</span>
+<span class="nc" id="L204">                c.getId(),</span>
+<span class="nc" id="L205">                c.getName(),</span>
+<span class="nc" id="L206">                c.getSegment(),</span>
+<span class="nc" id="L207">                c.getVoucherId(),</span>
+<span class="nc" id="L208">                c.getMessage(),</span>
+<span class="nc" id="L209">                c.getStatus(),</span>
+<span class="nc" id="L210">                c.getSentCount(),</span>
+<span class="nc" id="L211">                TimeUtil.toVn(c.getSentAt())</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

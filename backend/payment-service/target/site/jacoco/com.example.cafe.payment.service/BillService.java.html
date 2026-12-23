@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BillService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">BillService.java</span></div><h1>BillService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.payment.client.OrderClient;
+import com.example.cafe.payment.dto.PaymentDtos.BillDto;
+import com.example.cafe.payment.dto.PaymentDtos.SplitBillGroupInput;
+import com.example.cafe.payment.dto.PaymentDtos.SplitBillRequest;
+import com.example.cafe.payment.entity.BillEntity;
+import com.example.cafe.payment.entity.BillItemEntity;
+import com.example.cafe.payment.repository.BillItemRepository;
+import com.example.cafe.payment.repository.BillRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.*;
+
+/**
+ * Dịch vụ tách bill Tầng 3 (H6.7, B6.5).
+ */
+@Service
+public class BillService {
+    private final BillRepository billRepo;
+    private final BillItemRepository billItemRepo;
+    private final OrderClient orderClient;
+    private final Clock clock;
+    private final int appTier;
+
+    @Autowired
+    public BillService(BillRepository billRepo,
+                       BillItemRepository billItemRepo,
+                       OrderClient orderClient,
+                       Clock clock,
+<span class="fc" id="L39">                       @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+<span class="fc" id="L40">        this.billRepo = billRepo;</span>
+<span class="fc" id="L41">        this.billItemRepo = billItemRepo;</span>
+<span class="fc" id="L42">        this.orderClient = orderClient;</span>
+<span class="fc" id="L43">        this.clock = clock;</span>
+<span class="fc" id="L44">        this.appTier = appTier;</span>
+<span class="fc" id="L45">    }</span>
+
+    public List&lt;BillDto&gt; getBills(AuthContext user, Long orderId) {
+<span class="nc" id="L48">        requireTier3();</span>
+<span class="nc" id="L49">        user.requirePerm(&quot;PAYMENT_TAKE&quot;);</span>
+<span class="nc" id="L50">        orderClient.getOrder(orderId);</span>
+<span class="nc" id="L51">        return toBillDtos(billRepo.findByOrderIdOrderByIdAsc(orderId));</span>
+    }
+
+    @Transactional
+    public List&lt;BillDto&gt; splitOrder(AuthContext user, Long orderId, SplitBillRequest req) {
+<span class="fc" id="L56">        requireTier3();</span>
+<span class="fc" id="L57">        user.requirePerm(&quot;PAYMENT_TAKE&quot;);</span>
+
+<span class="pc bpc" id="L59" title="3 of 6 branches missed.">        if (req == null || req.groups() == null || req.groups().isEmpty()) {</span>
+<span class="nc" id="L60">            throw ApiException.validation(&quot;Danh sách nhóm tách bill không được rỗng&quot;);</span>
+        }
+
+<span class="fc" id="L63">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">        if (&quot;PAID&quot;.equals(order.paymentStatus())) {</span>
+<span class="nc" id="L65">            throw new ApiException(ErrorCode.ORDER_ALREADY_PAID, &quot;Đơn hàng đã được thanh toán&quot;);</span>
+        }
+<span class="pc bpc" id="L67" title="2 of 4 branches missed.">        if (&quot;CANCELLED&quot;.equals(order.status()) || &quot;REJECTED&quot;.equals(order.status())) {</span>
+<span class="nc" id="L68">            throw new ApiException(ErrorCode.ORDER_CLOSED, &quot;Đơn hàng đã đóng&quot;);</span>
+        }
+
+<span class="fc" id="L71">        List&lt;BillEntity&gt; existingBills = billRepo.findByOrderIdOrderByIdAsc(orderId);</span>
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        if (!existingBills.isEmpty()) {</span>
+<span class="nc" id="L73">            boolean anyPaid = existingBills.stream().anyMatch(BillEntity::isPaid);</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">            if (anyPaid) {</span>
+<span class="nc" id="L75">                throw new ApiException(ErrorCode.CONFLICT, &quot;Không thể tách lại bill khi đã có bill được thanh toán&quot;);</span>
+            }
+<span class="nc" id="L77">            List&lt;Long&gt; existingIds = existingBills.stream().map(BillEntity::getId).toList();</span>
+<span class="nc" id="L78">            billItemRepo.deleteByBillIdIn(existingIds);</span>
+<span class="nc" id="L79">            billRepo.deleteByOrderId(orderId);</span>
+        }
+
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">        List&lt;OrderClient.OrderItem&gt; orderItems = order.items() == null ? List.of() : order.items();</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        if (orderItems.isEmpty()) {</span>
+<span class="nc" id="L84">            throw ApiException.validation(&quot;Đơn hàng không có món để tách bill&quot;);</span>
+        }
+
+<span class="fc" id="L87">        Map&lt;Long, OrderClient.OrderItem&gt; itemById = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        for (OrderClient.OrderItem item : orderItems) {</span>
+<span class="fc" id="L89">            itemById.put(item.id(), item);</span>
+<span class="fc" id="L90">        }</span>
+
+<span class="fc" id="L92">        Set&lt;Long&gt; seenItemIds = new HashSet&lt;&gt;();</span>
+<span class="fc" id="L93">        List&lt;Long&gt; groupSubtotals = new ArrayList&lt;&gt;(req.groups().size());</span>
+
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        for (SplitBillGroupInput group : req.groups()) {</span>
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">            if (group.label() == null || group.label().isBlank()) {</span>
+<span class="nc" id="L97">                throw ApiException.validation(&quot;Tên nhóm bill không được để trống&quot;);</span>
+            }
+<span class="pc bpc" id="L99" title="2 of 4 branches missed.">            if (group.orderItemIds() == null || group.orderItemIds().isEmpty()) {</span>
+<span class="nc" id="L100">                throw ApiException.validation(&quot;Mỗi nhóm bill phải có ít nhất một món&quot;);</span>
+            }
+<span class="fc" id="L102">            long groupSubtotal = 0L;</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">            for (Long itemId : group.orderItemIds()) {</span>
+<span class="pc bpc" id="L104" title="2 of 4 branches missed.">                if (itemId == null || !itemById.containsKey(itemId)) {</span>
+<span class="nc" id="L105">                    throw ApiException.validation(&quot;Món #&quot; + itemId + &quot; không thuộc đơn hàng&quot;);</span>
+                }
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">                if (!seenItemIds.add(itemId)) {</span>
+<span class="nc" id="L108">                    throw ApiException.validation(&quot;Mỗi món chỉ được thuộc đúng một nhóm bill (trùng món #&quot; + itemId + &quot;)&quot;);</span>
+                }
+<span class="fc" id="L110">                groupSubtotal += itemById.get(itemId).lineTotal();</span>
+<span class="fc" id="L111">            }</span>
+<span class="fc" id="L112">            groupSubtotals.add(groupSubtotal);</span>
+<span class="fc" id="L113">        }</span>
+
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        if (seenItemIds.size() != itemById.size()) {</span>
+<span class="fc" id="L116">            throw ApiException.validation(&quot;Tất cả các món trong đơn phải được phân vào đúng một nhóm bill&quot;);</span>
+        }
+
+<span class="fc" id="L119">        List&lt;Long&gt; amounts = BillSplitter.split(</span>
+                groupSubtotals,
+<span class="fc" id="L121">                order.voucherDiscount(),</span>
+<span class="fc" id="L122">                order.pointsDiscount(),</span>
+<span class="fc" id="L123">                order.deliveryFee(),</span>
+<span class="fc" id="L124">                order.total()</span>
+        );
+
+<span class="fc" id="L127">        Instant now = clock.instant();</span>
+<span class="fc" id="L128">        List&lt;BillDto&gt; result = new ArrayList&lt;&gt;(req.groups().size());</span>
+
+<span class="fc bfc" id="L130" title="All 2 branches covered.">        for (int i = 0; i &lt; req.groups().size(); i++) {</span>
+<span class="fc" id="L131">            SplitBillGroupInput group = req.groups().get(i);</span>
+<span class="fc" id="L132">            BillEntity bill = new BillEntity();</span>
+<span class="fc" id="L133">            bill.setOrderId(orderId);</span>
+<span class="fc" id="L134">            bill.setLabel(group.label().trim());</span>
+<span class="fc" id="L135">            bill.setAmount(amounts.get(i));</span>
+<span class="fc" id="L136">            bill.setPaid(false);</span>
+<span class="fc" id="L137">            bill.setCreatedAt(now);</span>
+<span class="fc" id="L138">            bill = billRepo.save(bill);</span>
+
+<span class="fc" id="L140">            List&lt;Long&gt; savedItemIds = new ArrayList&lt;&gt;(group.orderItemIds().size());</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            for (Long orderItemId : group.orderItemIds()) {</span>
+<span class="fc" id="L142">                BillItemEntity bi = new BillItemEntity();</span>
+<span class="fc" id="L143">                bi.setBillId(bill.getId());</span>
+<span class="fc" id="L144">                bi.setOrderItemId(orderItemId);</span>
+<span class="fc" id="L145">                billItemRepo.save(bi);</span>
+<span class="fc" id="L146">                savedItemIds.add(orderItemId);</span>
+<span class="fc" id="L147">            }</span>
+
+<span class="fc" id="L149">            result.add(new BillDto(</span>
+<span class="fc" id="L150">                    bill.getId(),</span>
+<span class="fc" id="L151">                    bill.getOrderId(),</span>
+<span class="fc" id="L152">                    bill.getLabel(),</span>
+                    savedItemIds,
+<span class="fc" id="L154">                    bill.getAmount(),</span>
+<span class="fc" id="L155">                    bill.isPaid()</span>
+            ));
+        }
+
+<span class="fc" id="L159">        return result;</span>
+    }
+
+    private List&lt;BillDto&gt; toBillDtos(List&lt;BillEntity&gt; bills) {
+<span class="nc bnc" id="L163" title="All 2 branches missed.">        if (bills.isEmpty()) {</span>
+<span class="nc" id="L164">            return List.of();</span>
+        }
+<span class="nc" id="L166">        List&lt;Long&gt; billIds = bills.stream().map(BillEntity::getId).toList();</span>
+<span class="nc" id="L167">        List&lt;BillItemEntity&gt; items = billItemRepo.findByBillIdInOrderByIdAsc(billIds);</span>
+<span class="nc" id="L168">        Map&lt;Long, List&lt;Long&gt;&gt; itemIdsByBill = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        for (BillItemEntity item : items) {</span>
+<span class="nc" id="L170">            itemIdsByBill.computeIfAbsent(item.getBillId(), k -&gt; new ArrayList&lt;&gt;()).add(item.getOrderItemId());</span>
+<span class="nc" id="L171">        }</span>
+<span class="nc" id="L172">        return bills.stream()</span>
+<span class="nc" id="L173">                .map(b -&gt; new BillDto(</span>
+<span class="nc" id="L174">                        b.getId(),</span>
+<span class="nc" id="L175">                        b.getOrderId(),</span>
+<span class="nc" id="L176">                        b.getLabel(),</span>
+<span class="nc" id="L177">                        itemIdsByBill.getOrDefault(b.getId(), List.of()),</span>
+<span class="nc" id="L178">                        b.getAmount(),</span>
+<span class="nc" id="L179">                        b.isPaid()</span>
+                ))
+<span class="nc" id="L181">                .toList();</span>
+    }
+
+    private void requireTier3() {
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (appTier &lt; 3) {</span>
+<span class="fc" id="L186">            throw ApiException.featureUnavailable(&quot;Tính năng tách bill chỉ khả dụng từ Tầng 3 (APP_TIER &gt;= 3)&quot;);</span>
+        }
+<span class="fc" id="L188">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -44,6 +44,14 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
       retries: 3
+    consumer:
+      group-id: ${SPRING_KAFKA_CONSUMER_GROUP_ID:product-service}
+      auto-offset-reset: latest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -52,6 +60,7 @@ internal:
   secret: ${INTERNAL_SECRET:dev-internal-secret}
 
 app:
+  tier: ${APP_TIER:1}
   upload-dir: ${UPLOAD_DIR:/app/uploads/products}
 
 eureka:

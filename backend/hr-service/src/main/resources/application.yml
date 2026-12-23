@@ -1,0 +1,80 @@
+server:
+  port: ${SERVER_PORT:8820}
+  shutdown: graceful
+
+spring:
+  application:
+    name: hr-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql:3306/hr_db}
+    username: ${SPRING_DATASOURCE_USERNAME:hr_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:${HR_DB_PASSWORD:hrpassword}}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-timeout: 3000
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+    time-zone: Asia/Ho_Chi_Minh
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    consumer:
+      group-id: ${SPRING_KAFKA_CONSUMER_GROUP_ID:hr-service}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+internal:
+  secret: ${INTERNAL_SECRET:dev-internal-secret}
+
+app:
+  tier: ${APP_TIER:3}
+  staff-sync:
+    on-startup: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    instance-id: ${INSTANCE_ID:${spring.application.name}:${spring.application.instance_id:${random.value}}}
+    metadata-map:
+      features: hr
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  health:
+    probes:
+      enabled: true

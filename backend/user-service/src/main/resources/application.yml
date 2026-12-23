@@ -45,7 +45,7 @@ spring:
     baseline-on-migrate: true
 
 jwt:
-  secret: ${JWT_SECRET:VGhpcy1pcy1hLXZlcnktc2VjdXJlLWFuZC1sb25nLXNlY3JldC1rZXktZm9yLWp3dC1hdXRoZW50aWNhdGlvbi1tb2Mtc2VydmVyLTIwMjY=}
+  secret: ${JWT_SECRET:}
   access-ttl-seconds: ${JWT_ACCESS_TTL:900}
   refresh-ttl-seconds: ${JWT_REFRESH_TTL:604800}
 

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JwtService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.security</a> &gt; <span class="el_source">JwtService.java</span></div><h1>JwtService.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.user.security;</span>
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+
+/** Cấp/đọc JWT chuẩn (HS256): sub=userId, role, perms[], branchId, tableId, sessionId, jti, exp. */
+@Component
+public class JwtService {
+    public record TokenClaims(long userId, String role, List&lt;String&gt; perms, Long branchId, Long tableId,
+                              String sessionId, String jti, Date expiresAt) {}
+
+    public record RefreshClaims(long userId, String jti, Date expiresAt) {}
+
+    private static final String TOKEN_TYPE_REFRESH = &quot;refresh&quot;;
+
+    private final SecretKey key;
+    private final long accessTtlSeconds;
+
+<span class="fc" id="L33">    public JwtService(@Value(&quot;${jwt.secret:}&quot;) String secret,</span>
+                      @Value(&quot;${jwt.access-ttl-seconds:900}&quot;) long accessTtlSeconds) {
+<span class="fc" id="L35">        this.key = keyOf(secret);</span>
+<span class="fc" id="L36">        this.accessTtlSeconds = accessTtlSeconds;</span>
+<span class="fc" id="L37">    }</span>
+
+    public static SecretKey keyOf(String secret) {
+<span class="fc bfc" id="L40" title="All 4 branches covered.">        if (secret == null || secret.isBlank()) {</span>
+<span class="fc" id="L41">            throw new IllegalStateException(&quot;JWT_SECRET must be configured&quot;);</span>
+        }
+<span class="fc" id="L43">        String trimmed = secret.trim();</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        if (&quot;CHANGE_ME&quot;.equalsIgnoreCase(trimmed)) {</span>
+<span class="fc" id="L45">            throw new IllegalStateException(&quot;JWT_SECRET must not be CHANGE_ME&quot;);</span>
+        }
+        byte[] b;
+        try {
+<span class="fc" id="L49">            b = Decoders.BASE64.decode(trimmed);</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            if (b.length &lt; 32) {</span>
+<span class="fc" id="L51">                b = trimmed.getBytes(StandardCharsets.UTF_8);</span>
+            }
+<span class="fc" id="L53">        } catch (Exception e) {</span>
+<span class="fc" id="L54">            b = trimmed.getBytes(StandardCharsets.UTF_8);</span>
+        }
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        if (b.length &lt; 32) {</span>
+<span class="fc" id="L57">            throw new IllegalStateException(&quot;JWT_SECRET must be at least 32 bytes&quot;);</span>
+        }
+<span class="fc" id="L59">        return Keys.hmacShaKeyFor(b);</span>
+    }
+
+    public long accessTtlSeconds() {
+<span class="fc" id="L63">        return accessTtlSeconds;</span>
+    }
+
+    public String issue(long userId, String role, List&lt;String&gt; perms, Long branchId, Long tableId, String sessionId,
+                        long ttlMs) {
+<span class="fc" id="L68">        long now = System.currentTimeMillis();</span>
+<span class="fc" id="L69">        var b = Jwts.builder()</span>
+<span class="fc" id="L70">                .subject(String.valueOf(userId))</span>
+<span class="fc" id="L71">                .id(UUID.randomUUID().toString())</span>
+<span class="fc" id="L72">                .claim(&quot;role&quot;, role)</span>
+<span class="fc" id="L73">                .claim(&quot;perms&quot;, perms)</span>
+<span class="fc" id="L74">                .claim(&quot;branchId&quot;, branchId)</span>
+<span class="fc" id="L75">                .issuedAt(new Date(now))</span>
+<span class="fc" id="L76">                .expiration(new Date(now + ttlMs));</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (tableId != null) b.claim(&quot;tableId&quot;, tableId);</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (sessionId != null) b.claim(&quot;sessionId&quot;, sessionId);</span>
+<span class="fc" id="L79">        return b.signWith(key, Jwts.SIG.HS256).compact();</span>
+    }
+
+    public String issueAccess(long userId, String role, List&lt;String&gt; perms, Long branchId) {
+<span class="fc" id="L83">        return issue(userId, role, perms, branchId, null, null, accessTtlSeconds * 1000L);</span>
+    }
+
+    public String issueRefresh(long userId, String jti, long ttlMs) {
+<span class="fc" id="L87">        long now = System.currentTimeMillis();</span>
+<span class="fc" id="L88">        return Jwts.builder()</span>
+<span class="fc" id="L89">                .subject(String.valueOf(userId))</span>
+<span class="fc" id="L90">                .id(jti)</span>
+<span class="fc" id="L91">                .claim(&quot;type&quot;, TOKEN_TYPE_REFRESH)</span>
+<span class="fc" id="L92">                .issuedAt(new Date(now))</span>
+<span class="fc" id="L93">                .expiration(new Date(now + ttlMs))</span>
+<span class="fc" id="L94">                .signWith(key, Jwts.SIG.HS256)</span>
+<span class="fc" id="L95">                .compact();</span>
+    }
+
+    public TokenClaims parse(String token) {
+        try {
+<span class="fc" id="L100">            Claims c = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">            if (TOKEN_TYPE_REFRESH.equals(c.get(&quot;type&quot;, String.class))) {</span>
+<span class="fc" id="L102">                throw new ApiException(ErrorCode.TOKEN_INVALID, &quot;Token không hợp lệ&quot;);</span>
+            }
+<span class="fc" id="L104">            @SuppressWarnings(&quot;unchecked&quot;) List&lt;String&gt; perms = c.get(&quot;perms&quot;, List.class);</span>
+<span class="fc" id="L105">            Number branch = c.get(&quot;branchId&quot;, Number.class);</span>
+<span class="fc" id="L106">            Number table = c.get(&quot;tableId&quot;, Number.class);</span>
+<span class="fc" id="L107">            return new TokenClaims(Long.parseLong(c.getSubject()), c.get(&quot;role&quot;, String.class),</span>
+<span class="pc bpc" id="L108" title="2 of 4 branches missed.">                    perms == null ? List.of() : perms, branch == null ? null : branch.longValue(),</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">                    table == null ? null : table.longValue(), c.get(&quot;sessionId&quot;, String.class), c.getId(), c.getExpiration());</span>
+<span class="fc" id="L110">        } catch (ApiException e) {</span>
+<span class="fc" id="L111">            throw e;</span>
+<span class="fc" id="L112">        } catch (ExpiredJwtException e) {</span>
+<span class="fc" id="L113">            throw new ApiException(ErrorCode.TOKEN_EXPIRED, &quot;Phiên đăng nhập đã hết hạn&quot;);</span>
+<span class="fc" id="L114">        } catch (JwtException | IllegalArgumentException e) {</span>
+<span class="fc" id="L115">            throw new ApiException(ErrorCode.TOKEN_INVALID, &quot;Token không hợp lệ&quot;);</span>
+        }
+    }
+
+    public RefreshClaims parseRefresh(String token) {
+        try {
+<span class="fc" id="L121">            Claims c = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();</span>
+<span class="pc bpc" id="L122" title="3 of 6 branches missed.">            if (!TOKEN_TYPE_REFRESH.equals(c.get(&quot;type&quot;, String.class)) || c.getId() == null || c.getId().isBlank()) {</span>
+<span class="nc" id="L123">                throw new ApiException(ErrorCode.TOKEN_INVALID, &quot;Refresh token không hợp lệ&quot;);</span>
+            }
+<span class="fc" id="L125">            return new RefreshClaims(Long.parseLong(c.getSubject()), c.getId(), c.getExpiration());</span>
+<span class="nc" id="L126">        } catch (ApiException e) {</span>
+<span class="nc" id="L127">            throw e;</span>
+<span class="nc" id="L128">        } catch (JwtException | IllegalArgumentException e) {</span>
+<span class="nc" id="L129">            throw new ApiException(ErrorCode.TOKEN_INVALID, &quot;Refresh token không hợp lệ&quot;);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -210,6 +210,7 @@ export function MenuPage() {
         productId={pickedId}
         onClose={() => setPickedId(null)}
         submitting={addMut.isPending}
+        showReviews
         onSubmit={(line) => addMut.mutate(line)}
       />
     </div>

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DiningTableController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.controller</a> &gt; <span class="el_source">DiningTableController.java</span></div><h1>DiningTableController.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.controller;
+
+import com.cafe.common.security.Authenticated;
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.security.RequireRole;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.store.dto.StoreDtos.*;
+import com.example.cafe.store.service.DiningTableService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping(&quot;/api/store/tables&quot;)
+public class DiningTableController {
+    private final DiningTableService tableService;
+
+<span class="nc" id="L20">    public DiningTableController(DiningTableService tableService) {</span>
+<span class="nc" id="L21">        this.tableService = tableService;</span>
+<span class="nc" id="L22">    }</span>
+
+    @GetMapping(&quot;/by-token/{qrToken}&quot;)
+    public TableLanding byToken(@PathVariable String qrToken) {
+<span class="nc" id="L26">        return tableService.getLandingByToken(qrToken);</span>
+    }
+
+    @GetMapping(&quot;/mine&quot;)
+    @RequireRole(&quot;GUEST&quot;)
+    public DiningTableDto mine(AuthContext user) {
+<span class="nc" id="L32">        return tableService.getMine(user);</span>
+    }
+
+    @GetMapping
+    @RequirePerm(&quot;TABLE_VIEW&quot;)
+    public List&lt;DiningTableDto&gt; list(AuthContext user) {
+<span class="nc" id="L38">        return tableService.listByBranch(user.branchId());</span>
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @RequirePerm(&quot;CONFIG_MANAGE&quot;)
+    public DiningTableDto create(@Valid @RequestBody TableInput input, AuthContext user) {
+<span class="nc" id="L45">        return tableService.create(user.branchId(), input, user);</span>
+    }
+
+    @PutMapping(&quot;/{id}&quot;)
+    @RequirePerm(&quot;CONFIG_MANAGE&quot;)
+    public DiningTableDto update(@PathVariable Long id, @Valid @RequestBody TableInput input, AuthContext user) {
+<span class="nc" id="L51">        return tableService.update(id, input, user);</span>
+    }
+
+    @DeleteMapping(&quot;/{id}&quot;)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequirePerm(&quot;CONFIG_MANAGE&quot;)
+    public void delete(@PathVariable Long id, AuthContext user) {
+<span class="nc" id="L58">        tableService.delete(id, user);</span>
+<span class="nc" id="L59">    }</span>
+
+    @PutMapping(&quot;/layout&quot;)
+    @RequirePerm(&quot;CONFIG_MANAGE&quot;)
+    public List&lt;DiningTableDto&gt; layout(@Valid @RequestBody LayoutRequest request, AuthContext user) {
+<span class="nc" id="L64">        return tableService.updateLayout(user.branchId(), request, user);</span>
+    }
+
+    @GetMapping(&quot;/{id}/qr&quot;)
+    @RequirePerm(&quot;CONFIG_MANAGE&quot;)
+    public TableQr getQr(@PathVariable Long id) {
+<span class="nc" id="L70">        return tableService.getQr(id);</span>
+    }
+
+    @PostMapping(&quot;/{id}/qr/rotate&quot;)
+    @RequirePerm(&quot;CONFIG_MANAGE&quot;)
+    public TableQr rotateQr(@PathVariable Long id, AuthContext user) {
+<span class="nc" id="L76">        return tableService.rotateQr(id, user);</span>
+    }
+
+    @PostMapping(&quot;/{id}/seat&quot;)
+    @RequirePerm(&quot;TABLE_MANAGE&quot;)
+    public DiningTableDto seat(@PathVariable Long id) {
+<span class="nc" id="L82">        return tableService.seat(id);</span>
+    }
+
+    @PostMapping(&quot;/{id}/request-bill&quot;)
+    @Authenticated
+    public DiningTableDto requestBill(@PathVariable Long id, AuthContext user) {
+<span class="nc" id="L88">        return tableService.requestBill(id, user);</span>
+    }
+
+    @PostMapping(&quot;/{id}/release&quot;)
+    @RequirePerm(&quot;TABLE_MANAGE&quot;)
+    public DiningTableDto release(@PathVariable Long id) {
+<span class="nc" id="L94">        return tableService.release(id);</span>
+    }
+
+    @PostMapping(&quot;/{id}/move&quot;)
+    @RequirePerm(&quot;TABLE_MANAGE&quot;)
+    public DiningTableDto move(@PathVariable Long id, @Valid @RequestBody MoveTableRequest request) {
+<span class="nc" id="L100">        return tableService.move(id, request);</span>
+    }
+
+    @PostMapping(&quot;/{id}/merge&quot;)
+    @RequirePerm(&quot;TABLE_MANAGE&quot;)
+    public DiningTableDto merge(@PathVariable Long id, @Valid @RequestBody MergeTableRequest request) {
+<span class="nc" id="L106">        return tableService.merge(id, request);</span>
+    }
+
+    @PostMapping(&quot;/{id}/unmerge&quot;)
+    @RequirePerm(&quot;TABLE_MANAGE&quot;)
+    public List&lt;DiningTableDto&gt; unmerge(@PathVariable Long id) {
+<span class="nc" id="L112">        return tableService.unmerge(id);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

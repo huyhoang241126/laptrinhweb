@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.dto</a> &gt; <span class="el_source">InventoryDtos.java</span></div><h1>InventoryDtos.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.dto;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public final class InventoryDtos {
+    private InventoryDtos() {}
+
+<span class="fc" id="L19">    public enum IngredientStatus { OK, LOW, OUT }</span>
+<span class="fc" id="L20">    public enum MovementType { RECEIPT, CONSUME, WASTE, ADJUST, RETURN }</span>
+<span class="fc" id="L21">    public enum WasteReason { EXPIRED, SPILLED, DAMAGED, OTHER }</span>
+<span class="fc" id="L22">    public enum StocktakeStatus { DRAFT, CONFIRMED }</span>
+<span class="fc" id="L23">    public enum AlertType { LOW_STOCK, EXPIRING, OUT_OF_STOCK }</span>
+
+    // --- Ingredient ---
+<span class="fc" id="L26">    public record IngredientDto(</span>
+            Long id,
+            String name,
+            String unit,
+            BigDecimal onHand,
+            BigDecimal minLevel,
+            BigDecimal avgCost,
+            IngredientStatus status,
+            LocalDate nearestExpiry
+    ) {}
+
+<span class="fc" id="L37">    public record CreateIngredientRequest(</span>
+            @NotBlank @Size(max = 160) String name,
+            @NotBlank @Pattern(regexp = &quot;g|ml|piece&quot;, message = &quot;unit must be g, ml, or piece&quot;) String unit,
+            @NotNull @DecimalMin(&quot;0&quot;) BigDecimal minLevel,
+            @DecimalMin(&quot;0&quot;) BigDecimal avgCost
+    ) {}
+
+<span class="fc" id="L44">    public record UpdateIngredientRequest(</span>
+            @NotBlank @Size(max = 160) String name,
+            @NotBlank @Pattern(regexp = &quot;g|ml|piece&quot;, message = &quot;unit must be g, ml, or piece&quot;) String unit,
+            @NotNull @DecimalMin(&quot;0&quot;) BigDecimal minLevel
+    ) {}
+
+<span class="nc" id="L50">    public record StockBatchDto(</span>
+            Long id,
+            Long ingredientId,
+            Long receiptId,
+            BigDecimal quantityRemaining,
+            BigDecimal unitCost,
+            LocalDate expiryDate
+    ) {}
+
+    // --- Supplier ---
+<span class="fc" id="L60">    public record SupplierDto(</span>
+            Long id,
+            String name,
+            String phone,
+            String email,
+            String note
+    ) {}
+
+<span class="fc" id="L68">    public record SupplierRequest(</span>
+            @NotBlank @Size(max = 160) String name,
+            @Size(max = 32) String phone,
+            @Size(max = 160) String email,
+            @Size(max = 500) String note
+    ) {}
+
+    // --- Receipt ---
+<span class="fc" id="L76">    public record ReceiptLineDto(</span>
+            @NotNull Long ingredientId,
+            @NotNull @DecimalMin(value = &quot;0.001&quot;) BigDecimal quantity,
+            @NotNull @DecimalMin(value = &quot;0&quot;) BigDecimal unitCost,
+            LocalDate expiryDate
+    ) {}
+
+<span class="fc" id="L83">    public record CreateReceiptRequest(</span>
+            @NotNull Long supplierId,
+            OffsetDateTime receivedAt,
+            @NotEmpty @Valid List&lt;ReceiptLineDto&gt; lines,
+            @Size(max = 500) String note
+    ) {}
+
+<span class="fc" id="L90">    public record StockReceiptDto(</span>
+            Long id,
+            String code,
+            Long supplierId,
+            String supplierName,
+            OffsetDateTime receivedAt,
+            List&lt;ReceiptLineDto&gt; lines,
+            long total,
+            String note
+    ) {}
+
+    // --- Stocktake ---
+<span class="fc" id="L102">    public record StocktakeLineInput(</span>
+            @NotNull Long ingredientId,
+            @NotNull @DecimalMin(&quot;0&quot;) BigDecimal countedQty
+    ) {}
+
+<span class="fc" id="L107">    public record CreateStocktakeRequest(</span>
+            OffsetDateTime countedAt,
+            @NotEmpty @Valid List&lt;StocktakeLineInput&gt; lines,
+            @Size(max = 500) String note
+    ) {}
+
+<span class="fc" id="L113">    public record StocktakeLineDto(</span>
+            Long ingredientId,
+            String ingredientName,
+            BigDecimal systemQty,
+            BigDecimal countedQty,
+            BigDecimal variance,
+            long varianceValue
+    ) {}
+
+<span class="fc" id="L122">    public record StocktakeDto(</span>
+            Long id,
+            String code,
+            OffsetDateTime countedAt,
+            StocktakeStatus status,
+            List&lt;StocktakeLineDto&gt; lines,
+            String note
+    ) {}
+
+    // --- Waste ---
+<span class="fc" id="L132">    public record CreateWasteRequest(</span>
+            @NotNull Long ingredientId,
+            @NotNull @DecimalMin(value = &quot;0.001&quot;) BigDecimal quantity,
+            @NotNull WasteReason reason,
+            @Size(max = 500) String note
+    ) {}
+
+    // --- Recipe ---
+<span class="fc" id="L140">    public record RecipeLineDto(</span>
+            @NotNull Long ingredientId,
+            @NotNull @DecimalMin(value = &quot;0.001&quot;) BigDecimal quantity
+    ) {}
+
+<span class="fc" id="L145">    public record RecipeAdjustmentDto(</span>
+            @NotNull Long optionId,
+            @NotNull Long ingredientId,
+            @NotNull BigDecimal deltaQuantity
+    ) {}
+
+<span class="fc" id="L151">    public record UpdateRecipeRequest(</span>
+            @NotNull @Valid List&lt;RecipeLineDto&gt; lines,
+            @Valid List&lt;RecipeAdjustmentDto&gt; optionAdjustments
+    ) {}
+
+<span class="fc" id="L156">    public record RecipeDto(</span>
+            Long productId,
+            List&lt;RecipeLineDto&gt; lines,
+            List&lt;RecipeAdjustmentDto&gt; optionAdjustments,
+            long costPerUnit
+    ) {}
+
+    // --- StockMovement ---
+<span class="fc" id="L164">    public record StockMovementDto(</span>
+            Long id,
+            Long ingredientId,
+            MovementType type,
+            BigDecimal quantity,
+            long cost,
+            Long orderId,
+            OffsetDateTime createdAt,
+            String note
+    ) {}
+
+    // --- Alert ---
+<span class="nc" id="L176">    public record InventoryAlertDto(</span>
+            Long id,
+            AlertType type,
+            Long ingredientId,
+            String ingredientName,
+            String message,
+            boolean acknowledged,
+            OffsetDateTime createdAt
+    ) {}
+
+    // --- Variance ---
+<span class="fc" id="L187">    public record VarianceRowDto(</span>
+            Long ingredientId,
+            String name,
+            BigDecimal theoretical,
+            BigDecimal actual,
+            BigDecimal variance,
+            long varianceValue
+    ) {}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

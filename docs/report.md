@@ -83,15 +83,13 @@ Bảng đối chiếu chi tiết từng yêu cầu (từ #1 đến #16) kèm t�
 
 ## 7. Kiểm thử
 
-- **Kiểm thử đơn vị Backend (`mvn -B test`)**: **131/131 test PASS** trên 12 module (`cafe-events` 2, `cafe-common` 6, `api-gateway` 20, `user-service` 17, `product-service` 15, `store-service` 14, `order-service` 16, `payment-service` 13, `recommendation-service` 10, `notification-service` 15, `report-service` 3), bao phủ U1 (ví dụ H5.2 `115.400 đ`, đủ 11 lý do voucher), U2 (`CRC16 = 29B1`), U3 (máy trạng thái), U4 (Haversine), U7 (múi `+07:00`), U11 (`JWT_SECRET` & log sạch).
-- **Kiểm thử đơn vị Frontend (`vitest`, `tsc`, `vite build`)**: **9/9 test PASS**, 0 lỗi TypeScript.
+- **Kiểm thử đơn vị Backend (`cd backend && mvn -B test jacoco:report jacoco:check`)**: **245/245 test PASS** trên đủ **16 module (13 microservices 3 tầng + `cafe-common` + `cafe-events` + `cafe-system`)**, 0 lỗi, gồm đủ U1–U11 (`PricingCalculatorTest`, `VietQrGeneratorTest`, `OrderStatusMachineTest`, `DeliveryQuoteTest`, `BillSplitterTest`, `CashShiftAndRefundTest`, `LoyaltyCalculatorTest`, `InventoryFefoTest`, `PayrollCalculatorTest`, `GroupOrderServiceTest`, `ReservationServiceTest`, `QuizServiceTest`, `CampaignServiceTest`), `ErrorCodeCoverageTest` (**50/52 mã H4 được kiểm thử**), `PermissionMatrixTest` + `endpoints.csv` (toàn bộ 3 tầng), `RateLimiterConfigTest`, `OrderTransactionSyncTest`.
+  - **JaCoCo (ngưỡng ≥ 90% LINE)**: `PricingCalculator` **100%**, `OrderStatusMachine` **100%**, `VietQrGenerator` **100%**, `BillSplitter` **100%**.
+- **Kiểm thử tích hợp (`*IT`, Testcontainers + WireMock + Awaitility)**: Đã viết và biên dịch sạch **10 ca** (`I1`–`I4`, `I6`–`I8`, `I10`–`I12`) trong 7 tệp `*IT.java`, tách khỏi `mvn test` qua `maven-failsafe-plugin` (`mvn verify`). *Chưa chạy thực tế trong lần cập nhật P2 do Docker daemon đang tắt.*
+- **Kiểm thử đơn vị Frontend (`npx tsc --noEmit && npx vitest run && npm run build`)**: **54/54 test PASS** (8 tệp: `utils`, `voucher`, `sse`, `realtimeTier2`, `AdminReportsPage`, `CustomerTier23`, `StaffTier23`, `AdminTier23`), 0 lỗi TypeScript, build production sạch, **không còn `ExtensionFeaturePage`**. Toàn bộ route 3 tầng được lập bảng đối chiếu tại [docs/frontend-routes.md](frontend-routes.md). *(Màn hình Tầng 2/3 mới kiểm thử qua MSW + Vitest, chưa chạy tay trên Compose do Docker daemon đang tắt.)*
 - **Kiểm thử hệ thống trên Docker Compose (lưu tại `docs/evidence/`)**:
-  - `smoke.sh 1`: **9/9 PASS** ([smoke-tier1.txt](evidence/smoke-tier1.txt))
-  - `load-test.sh` (S2): **50/50 → failover → 20/20** ([s2-load-test.txt](evidence/s2-load-test.txt))
-  - `kill-test.sh` (S3): **503 → hồi phục `HD-261220-0002`** ([s3-kill-test.txt](evidence/s3-kill-test.txt))
-  - `rate-limit-test.sh` (S6): **26/30 `429 RATE_LIMITED`** ([s6-rate-limit-test.txt](evidence/s6-rate-limit-test.txt))
-  - Kiểm tra hệ thống (`tier1-checks.txt`): non-root `uid=999(app)`, Frontend HTTP 200, cô lập DB I7, Redis TTL, JSON log `traceId`.
-- **Phần chưa chạy**: Testcontainers tích hợp tự động (`*IT`), kịch bản S4/S5/S7/S8/S10 và kiểm thử Tầng 2/3 (do chưa triển khai mã nguồn Tầng 2/3).
+  - Đã chạy thật và lưu đầu ra: `smoke.sh 1` (**9/9 PASS**), `load-test.sh` S2 (**50/50 → failover → 20/20**), `kill-test.sh` S3 (**503 → `HD-261220-0002`**), `tier1-checks.txt` (non-root `uid=999(app)`, cô lập DB I7, Redis TTL, JSON log `traceId`), và Phần B của `rate-limit-test.sh`.
+  - Đã viết sẵn script & kiểm cú pháp (`bash -n`), **chưa chạy thật** do Docker daemon đang tắt: Phần A của `rate-limit-test.sh`, `s4-kafka-pause-resume.sh`, `s5-kafka-dlt.sh`, `s7-redis-restart.sh`, `s8-mysql-recovery.sh`, `s10-graceful-shutdown.sh`, `i11-cache-measure.sh`, và kiểm `docker compose exec frontend id` sau khi đổi sang `nginx-unprivileged`.
 
 ---
 

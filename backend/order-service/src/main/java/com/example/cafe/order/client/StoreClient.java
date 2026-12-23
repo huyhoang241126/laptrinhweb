@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
@@ -39,8 +40,24 @@ public interface StoreClient {
             int acceptTimeoutMinutes
     ) {}
 
+    record DeliveryQuote(
+            boolean deliverable,
+            double distanceKm,
+            long fee,
+            int etaMinutes,
+            boolean free,
+            boolean inRange,
+            String reason
+    ) {}
+
     @GetMapping("/internal/branches/{id}/order-context")
     BranchOrderContext getBranchOrderContext(@PathVariable("id") Long id);
+
+    @GetMapping("/internal/delivery/quote")
+    DeliveryQuote getDeliveryQuote(@RequestParam("branchId") long branchId,
+                                   @RequestParam("lat") double lat,
+                                   @RequestParam("lng") double lng,
+                                   @RequestParam("subtotal") long subtotal);
 
     @GetMapping("/internal/tables/by-token/{qrToken}")
     TableTokenInfo byToken(@PathVariable("qrToken") String qrToken);

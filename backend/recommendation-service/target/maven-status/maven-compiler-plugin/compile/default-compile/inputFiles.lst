@@ -9,5 +9,7 @@
 /home/hoangclt/Downloads/laptrinhweb/backend/recommendation-service/src/main/java/com/example/cafe/recommendation/config/WebConfig.java
 /home/hoangclt/Downloads/laptrinhweb/backend/recommendation-service/src/main/java/com/example/cafe/recommendation/controller/QuizController.java
 /home/hoangclt/Downloads/laptrinhweb/backend/recommendation-service/src/main/java/com/example/cafe/recommendation/controller/RecommendationController.java
+/home/hoangclt/Downloads/laptrinhweb/backend/recommendation-service/src/main/java/com/example/cafe/recommendation/dto/QuizDtos.java
+/home/hoangclt/Downloads/laptrinhweb/backend/recommendation-service/src/main/java/com/example/cafe/recommendation/service/QuizService.java
 /home/hoangclt/Downloads/laptrinhweb/backend/recommendation-service/src/main/java/com/example/cafe/recommendation/service/RecommendationKafkaListener.java
 /home/hoangclt/Downloads/laptrinhweb/backend/recommendation-service/src/main/java/com/example/cafe/recommendation/service/RecommendationService.java

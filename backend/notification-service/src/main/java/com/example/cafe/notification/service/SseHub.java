@@ -37,6 +37,7 @@ public class SseHub {
         KDS_TICKET,
         TABLE_STATUS,
         MENU_AVAILABILITY,
+        INVENTORY_ALERT,
         NOTIFICATION,
         ALL
     }
@@ -111,6 +112,10 @@ public class SseHub {
 
     public void publishMenuAvailability(Object data) {
         publish("menu.availability", data, TargetType.MENU_AVAILABILITY, null, null, null, null);
+    }
+
+    public void publishInventoryAlert(Object data) {
+        publish("inventory.alert", data, TargetType.INVENTORY_ALERT, null, null, null, null);
     }
 
     public void publishNotification(Long userId, Object data) {
@@ -228,6 +233,7 @@ public class SseHub {
             case KDS_TICKET -> forKdsTicket();
             case TABLE_STATUS -> forTableStatus(msg.tableId(), msg.sessionId());
             case MENU_AVAILABILITY, ALL -> forAll();
+            case INVENTORY_ALERT -> forInventoryAlert();
             case NOTIFICATION -> forUser(msg.userId());
         };
     }
@@ -254,6 +260,10 @@ public class SseHub {
 
     public static Predicate<AuthContext> forAll() {
         return u -> true;
+    }
+
+    public static Predicate<AuthContext> forInventoryAlert() {
+        return u -> u.hasPerm("INVENTORY_MANAGE");
     }
 
     public static Predicate<AuthContext> forUser(Long userId) {

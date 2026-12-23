@@ -33,7 +33,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class EwalletCallbackTest {
 
-    private static final String SECRET = "test-ewallet-hmac-secret-123";
+    private static final String SECRET = "test-ewallet-hmac-secret-1234567890-abcdef";
 
     @Mock private PaymentRepository paymentRepo;
     @Mock private EwalletSessionRepository ewalletSessionRepo;
@@ -166,5 +166,18 @@ class EwalletCallbackTest {
         assertEquals("FAILED", session.getStatus());
         assertNull(pending.getInvoiceNumber());
         verifyNoInteractions(outboxRelay, orderClient, invoiceGen);
+    }
+
+    @Test
+    void rejectsMissingShortOrPlaceholderMockSecretAtStartup() {
+        for (String bad : List.of("", "   ", "CHANGE_ME", "too-short-secret")) {
+            IllegalStateException ex = assertThrows(IllegalStateException.class, () -> new PaymentService(
+                    paymentRepo, ewalletSessionRepo, invoiceGen, outboxRelay,
+                    branchConfigCache, orderClient, userClient, objectMapper, clock, bad
+            ));
+            if (!bad.isBlank() && !"CHANGE_ME".equals(bad)) {
+                assertFalse(ex.getMessage().contains(bad), "Error message must not leak secret");
+            }
+        }
     }
 }

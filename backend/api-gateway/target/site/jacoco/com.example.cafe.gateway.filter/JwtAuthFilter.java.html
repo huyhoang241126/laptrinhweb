@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JwtAuthFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">api-gateway</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.gateway.filter</a> &gt; <span class="el_source">JwtAuthFilter.java</span></div><h1>JwtAuthFilter.java</h1><pre class="source lang-java linenums">package com.example.cafe.gateway.filter;
+
+import com.example.cafe.gateway.util.Headers;
+import com.example.cafe.gateway.config.CafeGatewayProperties;
+import com.example.cafe.gateway.controller.SystemFeaturesController;
+import com.example.cafe.gateway.util.AuthUtils;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.Jws;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import javax.crypto.SecretKey;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Component
+public class JwtAuthFilter implements GlobalFilter, Ordered {
+
+<span class="fc" id="L36">    private static final Logger log = LoggerFactory.getLogger(JwtAuthFilter.class);</span>
+<span class="fc" id="L37">    private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();</span>
+
+    public static final String BLACKLIST_PREFIX = &quot;jwt:bl:&quot;;
+    public static final String GUEST_SESSION_PREFIX = &quot;guest:session:&quot;;
+    public static final String REDIS_FAILOPEN_METRIC = &quot;gateway_redis_failopen&quot;;
+    public static final long CLOCK_SKEW_SECONDS = 5L;
+
+    private final ReactiveStringRedisTemplate redisTemplate;
+    private final SecretKey signingKey;
+    private final CafeGatewayProperties properties;
+    private final SystemFeaturesController featuresController;
+    private final Counter redisFailOpenCounter;
+
+    public JwtAuthFilter(ReactiveStringRedisTemplate redisTemplate,
+                         CafeGatewayProperties properties,
+                         SystemFeaturesController featuresController,
+                         MeterRegistry meterRegistry,
+<span class="fc" id="L54">                         @Value(&quot;${jwt.secret:}&quot;) String jwtSecret) {</span>
+<span class="fc" id="L55">        this.redisTemplate = redisTemplate;</span>
+<span class="fc" id="L56">        this.properties = properties;</span>
+<span class="fc" id="L57">        this.featuresController = featuresController;</span>
+<span class="fc" id="L58">        this.signingKey = AuthUtils.getSigningKey(jwtSecret);</span>
+<span class="fc" id="L59">        this.redisFailOpenCounter = Counter.builder(REDIS_FAILOPEN_METRIC)</span>
+<span class="fc" id="L60">                .description(&quot;Number of times API Gateway failed open due to Redis errors&quot;)</span>
+<span class="fc" id="L61">                .register(meterRegistry);</span>
+<span class="fc" id="L62">    }</span>
+
+    @Override
+    public Mono&lt;Void&gt; filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+<span class="fc" id="L66">        ServerHttpRequest request = exchange.getRequest();</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        if (request.getMethod() == HttpMethod.OPTIONS) {</span>
+<span class="nc" id="L68">            return chain.filter(exchange);</span>
+        }
+
+<span class="fc" id="L71">        String path = request.getURI().getPath();</span>
+<span class="fc" id="L72">        String clientBranch = request.getHeaders().getFirst(Headers.BRANCH_ID);</span>
+<span class="fc" id="L73">        boolean multiBranch = featuresController.isMultiBranchEnabled();</span>
+
+        // Step 1: Strip spoofed headers from client
+<span class="fc" id="L76">        ServerHttpRequest.Builder reqBuilder = request.mutate().headers(h -&gt; {</span>
+<span class="fc" id="L77">            List&lt;String&gt; toRemove = h.keySet().stream()</span>
+<span class="fc" id="L78">                    .filter(k -&gt; k.toLowerCase().startsWith(&quot;x-user-&quot;))</span>
+<span class="fc" id="L79">                    .toList();</span>
+<span class="fc" id="L80">            toRemove.forEach(h::remove);</span>
+<span class="fc" id="L81">            h.remove(Headers.BRANCH_ID);</span>
+<span class="fc" id="L82">            h.remove(Headers.TABLE_ID);</span>
+<span class="fc" id="L83">            h.remove(Headers.SESSION_ID);</span>
+<span class="fc" id="L84">            h.remove(Headers.INTERNAL_SECRET);</span>
+<span class="fc" id="L85">        });</span>
+
+<span class="fc" id="L87">        boolean isPublic = isPublicPath(request.getMethod(), path);</span>
+<span class="fc" id="L88">        String authHeader = request.getHeaders().getFirst(&quot;Authorization&quot;);</span>
+
+<span class="pc bpc" id="L90" title="1 of 4 branches missed.">        if (authHeader == null || !authHeader.startsWith(&quot;Bearer &quot;)) {</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            if (isPublic) {</span>
+<span class="fc" id="L92">                return forwardAnonymous(exchange, chain, reqBuilder, clientBranch, multiBranch);</span>
+            }
+<span class="fc" id="L94">            return AuthUtils.writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;UNAUTHORIZED&quot;,</span>
+                    &quot;Vui lòng đăng nhập để tiếp tục&quot;);
+        }
+
+<span class="fc" id="L98">        String token = authHeader.substring(7).trim();</span>
+        Jws&lt;Claims&gt; jws;
+        try {
+<span class="fc" id="L101">            jws = Jwts.parser()</span>
+<span class="fc" id="L102">                    .verifyWith(signingKey)</span>
+<span class="fc" id="L103">                    .clockSkewSeconds(CLOCK_SKEW_SECONDS)</span>
+<span class="fc" id="L104">                    .build()</span>
+<span class="fc" id="L105">                    .parseSignedClaims(token);</span>
+<span class="fc" id="L106">        } catch (ExpiredJwtException ex) {</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">            if (isPublic) {</span>
+<span class="nc" id="L108">                return forwardAnonymous(exchange, chain, reqBuilder, clientBranch, multiBranch);</span>
+            }
+<span class="fc" id="L110">            return AuthUtils.writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;TOKEN_EXPIRED&quot;,</span>
+                    &quot;Phiên đăng nhập đã hết hạn&quot;);
+<span class="fc" id="L112">        } catch (JwtException | IllegalArgumentException ex) {</span>
+<span class="fc bfc" id="L113" title="All 2 branches covered.">            if (isPublic) {</span>
+<span class="fc" id="L114">                return forwardAnonymous(exchange, chain, reqBuilder, clientBranch, multiBranch);</span>
+            }
+<span class="fc" id="L116">            return AuthUtils.writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;TOKEN_INVALID&quot;,</span>
+                    &quot;Token không hợp lệ&quot;);
+<span class="fc" id="L118">        }</span>
+
+        // Only accept HS256 (reject none and any other algorithm)
+<span class="fc" id="L121">        String alg = jws.getHeader().getAlgorithm();</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (!&quot;HS256&quot;.equals(alg)) {</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">            if (isPublic) {</span>
+<span class="nc" id="L124">                return forwardAnonymous(exchange, chain, reqBuilder, clientBranch, multiBranch);</span>
+            }
+<span class="fc" id="L126">            return AuthUtils.writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;TOKEN_INVALID&quot;,</span>
+                    &quot;Thuật toán token không được hỗ trợ&quot;);
+        }
+
+<span class="fc" id="L130">        Claims claims = jws.getPayload();</span>
+<span class="fc" id="L131">        String userId = claims.getSubject();</span>
+<span class="fc" id="L132">        String role = claims.get(&quot;role&quot;, String.class);</span>
+<span class="pc bpc" id="L133" title="4 of 8 branches missed.">        if (userId == null || userId.isBlank() || role == null || role.isBlank()) {</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">            if (isPublic) {</span>
+<span class="nc" id="L135">                return forwardAnonymous(exchange, chain, reqBuilder, clientBranch, multiBranch);</span>
+            }
+<span class="nc" id="L137">            return AuthUtils.writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;TOKEN_INVALID&quot;,</span>
+                    &quot;Token không hợp lệ&quot;);
+        }
+
+<span class="fc" id="L141">        boolean isGuest = &quot;GUEST&quot;.equalsIgnoreCase(role);</span>
+<span class="fc" id="L142">        String sessionId = claims.get(&quot;sessionId&quot;, String.class);</span>
+<span class="pc bpc" id="L143" title="2 of 6 branches missed.">        if (isGuest &amp;&amp; (sessionId == null || sessionId.isBlank())) {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">            if (isPublic) {</span>
+<span class="nc" id="L145">                return forwardAnonymous(exchange, chain, reqBuilder, clientBranch, multiBranch);</span>
+            }
+<span class="nc" id="L147">            return AuthUtils.writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;TOKEN_INVALID&quot;,</span>
+                    &quot;Phiên bàn không hợp lệ&quot;);
+        }
+
+<span class="fc" id="L151">        String jti = claims.getId();</span>
+<span class="pc bpc" id="L152" title="2 of 4 branches missed.">        Mono&lt;Boolean&gt; blacklistedMono = (jti == null || jti.isBlank())</span>
+<span class="nc" id="L153">                ? Mono.just(false)</span>
+<span class="fc" id="L154">                : redisTemplate.hasKey(BLACKLIST_PREFIX + jti).defaultIfEmpty(false);</span>
+
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        Mono&lt;Boolean&gt; guestSessionValidMono = !isGuest</span>
+<span class="fc" id="L157">                ? Mono.just(true)</span>
+<span class="fc" id="L158">                : redisTemplate.hasKey(GUEST_SESSION_PREFIX + sessionId).defaultIfEmpty(false);</span>
+
+<span class="fc" id="L160">        return Mono.zip(blacklistedMono, guestSessionValidMono)</span>
+<span class="fc" id="L161">                .map(tuple -&gt; {</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">                    if (Boolean.TRUE.equals(tuple.getT1())) {</span>
+<span class="fc" id="L163">                        return RedisCheckResult.BLACKLISTED;</span>
+                    }
+<span class="fc bfc" id="L165" title="All 2 branches covered.">                    if (!Boolean.TRUE.equals(tuple.getT2())) {</span>
+<span class="fc" id="L166">                        return RedisCheckResult.GUEST_SESSION_MISSING;</span>
+                    }
+<span class="fc" id="L168">                    return RedisCheckResult.VALID;</span>
+                })
+<span class="fc" id="L170">                .onErrorResume(ex -&gt; {</span>
+<span class="fc" id="L171">                    log.warn(&quot;Redis unavailable during JWT check (fail-open): {}&quot;, ex.getMessage());</span>
+<span class="fc" id="L172">                    redisFailOpenCounter.increment();</span>
+<span class="fc" id="L173">                    return Mono.just(RedisCheckResult.VALID);</span>
+                })
+<span class="fc" id="L175">                .flatMap(result -&gt; {</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">                    if (result != RedisCheckResult.VALID) {</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">                        if (isPublic) {</span>
+<span class="nc" id="L178">                            return forwardAnonymous(exchange, chain, reqBuilder, clientBranch, multiBranch);</span>
+                        }
+<span class="fc bfc" id="L180" title="All 2 branches covered.">                        String msg = result == RedisCheckResult.BLACKLISTED</span>
+<span class="fc" id="L181">                                ? &quot;Token đã bị thu hồi&quot;</span>
+<span class="fc" id="L182">                                : &quot;Phiên bàn đã đóng&quot;;</span>
+<span class="fc" id="L183">                        return AuthUtils.writeError(exchange, HttpStatus.UNAUTHORIZED, &quot;TOKEN_INVALID&quot;, msg);</span>
+                    }
+
+                    @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L187">                    List&lt;Object&gt; rawPerms = claims.get(&quot;perms&quot;, List.class);</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">                    String permsCsv = rawPerms == null ? &quot;&quot; : rawPerms.stream()</span>
+<span class="fc" id="L189">                            .map(String::valueOf)</span>
+<span class="fc" id="L190">                            .collect(Collectors.joining(&quot;,&quot;));</span>
+
+<span class="fc" id="L192">                    Number branchNum = claims.get(&quot;branchId&quot;, Number.class);</span>
+<span class="fc" id="L193">                    String resolvedBranch = resolveBranchId(clientBranch, branchNum, multiBranch);</span>
+<span class="fc" id="L194">                    Number tableNum = claims.get(&quot;tableId&quot;, Number.class);</span>
+
+<span class="fc" id="L196">                    exchange.getAttributes().put(&quot;userId&quot;, userId);</span>
+<span class="fc" id="L197">                    reqBuilder.header(Headers.USER_ID, userId);</span>
+<span class="fc" id="L198">                    reqBuilder.header(Headers.USER_ROLE, role);</span>
+<span class="fc" id="L199">                    reqBuilder.header(Headers.USER_PERMS, permsCsv);</span>
+<span class="fc" id="L200">                    reqBuilder.header(Headers.BRANCH_ID, resolvedBranch);</span>
+<span class="fc" id="L201">                    reqBuilder.header(Headers.INTERNAL_SECRET, properties.getInternalSecret());</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">                    if (tableNum != null) {</span>
+<span class="fc" id="L203">                        reqBuilder.header(Headers.TABLE_ID, String.valueOf(tableNum.longValue()));</span>
+                    }
+<span class="pc bpc" id="L205" title="1 of 4 branches missed.">                    if (sessionId != null &amp;&amp; !sessionId.isBlank()) {</span>
+<span class="fc" id="L206">                        reqBuilder.header(Headers.SESSION_ID, sessionId);</span>
+                    }
+<span class="fc" id="L208">                    return chain.filter(exchange.mutate().request(reqBuilder.build()).build());</span>
+                });
+    }
+
+    private Mono&lt;Void&gt; forwardAnonymous(ServerWebExchange exchange,
+                                        GatewayFilterChain chain,
+                                        ServerHttpRequest.Builder reqBuilder,
+                                        String clientBranch,
+                                        boolean multiBranch) {
+<span class="fc" id="L217">        reqBuilder.header(Headers.BRANCH_ID, resolveBranchId(clientBranch, null, multiBranch));</span>
+<span class="fc" id="L218">        reqBuilder.header(Headers.INTERNAL_SECRET, properties.getInternalSecret());</span>
+<span class="fc" id="L219">        return chain.filter(exchange.mutate().request(reqBuilder.build()).build());</span>
+    }
+
+    static String resolveBranchId(String clientBranch, Number jwtBranch, boolean multiBranch) {
+<span class="fc bfc" id="L223" title="All 2 branches covered.">        if (!multiBranch) {</span>
+<span class="fc" id="L224">            return &quot;1&quot;;</span>
+        }
+<span class="pc bpc" id="L226" title="1 of 4 branches missed.">        if (clientBranch != null &amp;&amp; clientBranch.trim().matches(&quot;\\d+&quot;)) {</span>
+<span class="fc" id="L227">            return clientBranch.trim();</span>
+        }
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">        if (jwtBranch != null) {</span>
+<span class="fc" id="L230">            return String.valueOf(jwtBranch.longValue());</span>
+        }
+<span class="nc" id="L232">        return &quot;1&quot;;</span>
+    }
+
+    public boolean isPublicPath(HttpMethod method, String path) {
+<span class="pc bpc" id="L236" title="2 of 4 branches missed.">        if (method == null || path == null) {</span>
+<span class="nc" id="L237">            return false;</span>
+        }
+<span class="fc" id="L239">        List&lt;String&gt; rules = properties.getPublicPaths();</span>
+<span class="pc bpc" id="L240" title="2 of 4 branches missed.">        if (rules == null || rules.isEmpty()) {</span>
+<span class="nc" id="L241">            rules = CafeGatewayProperties.DEFAULT_PUBLIC_PATHS;</span>
+        }
+<span class="fc" id="L243">        String reqMethod = method.name();</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (String rule : rules) {</span>
+<span class="pc bpc" id="L245" title="2 of 4 branches missed.">            if (rule == null || rule.isBlank()) {</span>
+<span class="nc" id="L246">                continue;</span>
+            }
+<span class="fc" id="L248">            String trimmed = rule.trim();</span>
+<span class="fc" id="L249">            int spaceIdx = trimmed.indexOf(' ');</span>
+<span class="pc bpc" id="L250" title="1 of 2 branches missed.">            if (spaceIdx &gt; 0) {</span>
+<span class="fc" id="L251">                String ruleMethod = trimmed.substring(0, spaceIdx).trim();</span>
+<span class="fc" id="L252">                String pattern = trimmed.substring(spaceIdx + 1).trim();</span>
+<span class="pc bpc" id="L253" title="1 of 4 branches missed.">                if ((&quot;*&quot;.equals(ruleMethod) || ruleMethod.equalsIgnoreCase(reqMethod))</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">                        &amp;&amp; PATH_MATCHER.match(pattern, path)) {</span>
+<span class="fc" id="L255">                    return true;</span>
+                }
+<span class="pc bnc" id="L257" title="All 2 branches missed.">            } else if (PATH_MATCHER.match(trimmed, path)) {</span>
+<span class="nc" id="L258">                return true;</span>
+            }
+<span class="fc" id="L260">        }</span>
+<span class="fc" id="L261">        return false;</span>
+    }
+
+<span class="fc" id="L264">    private enum RedisCheckResult {</span>
+<span class="fc" id="L265">        VALID, BLACKLISTED, GUEST_SESSION_MISSING</span>
+    }
+
+    @Override
+    public int getOrder() {
+<span class="fc" id="L270">        return Ordered.HIGHEST_PRECEDENCE + 2;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

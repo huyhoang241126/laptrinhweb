@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InternalPromotionController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.controller</a> &gt; <span class="el_source">InternalPromotionController.java</span></div><h1>InternalPromotionController.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.controller;
+
+import com.example.cafe.marketing.dto.MarketingDtos.*;
+import com.example.cafe.marketing.service.PromotionService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping(&quot;/internal/promotions&quot;)
+public class InternalPromotionController {
+    private final PromotionService promotionService;
+
+<span class="nc" id="L14">    public InternalPromotionController(PromotionService promotionService) {</span>
+<span class="nc" id="L15">        this.promotionService = promotionService;</span>
+<span class="nc" id="L16">    }</span>
+
+    @PostMapping(&quot;/preview&quot;)
+    public PromotionPreviewResponse preview(@Valid @RequestBody PromotionPreviewRequest req) {
+<span class="nc" id="L20">        return promotionService.preview(req);</span>
+    }
+
+    @PostMapping(&quot;/reserve&quot;)
+    public PromotionReserveResponse reserve(@Valid @RequestBody PromotionReserveRequest req) {
+<span class="nc" id="L25">        return promotionService.reserve(req);</span>
+    }
+
+    @PostMapping(&quot;/{reservationId}/commit&quot;)
+    public ResponseEntity&lt;Void&gt; commit(@PathVariable String reservationId,
+                                       @Valid @RequestBody PromotionCommitRequest req) {
+<span class="nc" id="L31">        promotionService.commit(reservationId, req.orderId());</span>
+<span class="nc" id="L32">        return ResponseEntity.noContent().build();</span>
+    }
+
+    @PostMapping(&quot;/{reservationId}/release&quot;)
+    public ResponseEntity&lt;Void&gt; release(@PathVariable String reservationId) {
+<span class="nc" id="L37">        promotionService.release(reservationId);</span>
+<span class="nc" id="L38">        return ResponseEntity.noContent().build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

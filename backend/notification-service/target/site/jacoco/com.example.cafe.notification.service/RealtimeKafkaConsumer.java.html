@@ -1,0 +1,592 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RealtimeKafkaConsumer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.service</a> &gt; <span class="el_source">RealtimeKafkaConsumer.java</span></div><h1>RealtimeKafkaConsumer.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.service;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.notification.client.OrderClient;
+import com.example.cafe.notification.dto.NotificationDtos.NotificationType;
+import com.example.cafe.notification.entity.ProcessedEventEntity;
+import com.example.cafe.notification.entity.ProcessedEventId;
+import com.example.cafe.notification.repository.ProcessedEventRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Consumer lắng nghe `order.events`, `table.events`, `menu.events`, `payment.events` (B5.8, B9, H7):
+ * - Đọc EventEnvelope JSON; đặt traceId vào MDC khi xử lý.
+ * - Idempotent qua bảng `processed_event` (cùng eventId chỉ xử lý 1 lần; dọn dòng cũ &gt; 7 ngày).
+ * - Lỗi parse JSON / IllegalArgumentException ném thẳng ra DefaultErrorHandler để đẩy sang `.DLT`.
+ */
+@Component
+public class RealtimeKafkaConsumer {
+<span class="fc" id="L36">    private static final Logger log = LoggerFactory.getLogger(RealtimeKafkaConsumer.class);</span>
+
+    public static final String ORDER_CONSUMER_ID = &quot;notification-order-consumer&quot;;
+    public static final String TABLE_CONSUMER_ID = &quot;notification-table-consumer&quot;;
+    public static final String MENU_CONSUMER_ID = &quot;notification-menu-consumer&quot;;
+    public static final String PAYMENT_CONSUMER_ID = &quot;notification-payment-consumer&quot;;
+    public static final String INVENTORY_CONSUMER_ID = &quot;notification-inventory-consumer&quot;;
+    public static final String REVIEW_CONSUMER_ID = &quot;notification-review-consumer&quot;;
+    public static final String HR_CONSUMER_ID = &quot;notification-hr-consumer&quot;;
+    public static final String CAMPAIGN_CONSUMER_ID = &quot;notification-campaign-consumer&quot;;
+
+    public static final long SHIFT_VARIANCE_ALERT_THRESHOLD = 50_000L;
+
+<span class="fc" id="L49">    private static final Set&lt;String&gt; NOTIFY_ORDER_STATUSES = Set.of(</span>
+<span class="fc" id="L50">            &quot;CONFIRMED&quot;, &quot;READY&quot;, &quot;DELIVERING&quot;, &quot;COMPLETED&quot;, &quot;REJECTED&quot;, &quot;CANCELLED&quot;</span>
+    );
+
+<span class="fc" id="L53">    private static final Duration PROCESSED_EVENT_RETENTION = Duration.ofDays(7);</span>
+
+    private final ObjectMapper objectMapper;
+    private final SseHub sseHub;
+    private final NotificationService notificationService;
+    private final OrderClient orderClient;
+    private final ProcessedEventRepository processedEventRepo;
+    private final Clock clock;
+
+<span class="fc" id="L62">    public RealtimeKafkaConsumer(ObjectMapper objectMapper,</span>
+                                 SseHub sseHub,
+                                 NotificationService notificationService,
+                                 OrderClient orderClient,
+                                 ProcessedEventRepository processedEventRepo,
+                                 Clock clock) {
+<span class="fc" id="L68">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L69">        this.sseHub = sseHub;</span>
+<span class="fc" id="L70">        this.notificationService = notificationService;</span>
+<span class="fc" id="L71">        this.orderClient = orderClient;</span>
+<span class="fc" id="L72">        this.processedEventRepo = processedEventRepo;</span>
+<span class="fc" id="L73">        this.clock = clock;</span>
+<span class="fc" id="L74">    }</span>
+
+    @KafkaListener(
+            id = ORDER_CONSUMER_ID,
+            topics = Topics.ORDER_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onOrderEvent(String message) throws Exception {
+<span class="fc" id="L84">        processEnvelope(message, ORDER_CONSUMER_ID, this::handleOrderEvent);</span>
+<span class="fc" id="L85">    }</span>
+
+    @KafkaListener(
+            id = TABLE_CONSUMER_ID,
+            topics = Topics.TABLE_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onTableEvent(String message) throws Exception {
+<span class="fc" id="L95">        processEnvelope(message, TABLE_CONSUMER_ID, this::handleTableEvent);</span>
+<span class="fc" id="L96">    }</span>
+
+    @KafkaListener(
+            id = MENU_CONSUMER_ID,
+            topics = Topics.MENU_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onMenuEvent(String message) throws Exception {
+<span class="fc" id="L106">        processEnvelope(message, MENU_CONSUMER_ID, this::handleMenuEvent);</span>
+<span class="fc" id="L107">    }</span>
+
+    @KafkaListener(
+            id = PAYMENT_CONSUMER_ID,
+            topics = Topics.PAYMENT_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onPaymentEvent(String message) throws Exception {
+<span class="fc" id="L117">        processEnvelope(message, PAYMENT_CONSUMER_ID, this::handlePaymentEvent);</span>
+<span class="fc" id="L118">    }</span>
+
+    @KafkaListener(
+            id = INVENTORY_CONSUMER_ID,
+            topics = Topics.INVENTORY_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onInventoryEvent(String message) throws Exception {
+<span class="fc" id="L128">        processEnvelope(message, INVENTORY_CONSUMER_ID, this::handleInventoryEvent);</span>
+<span class="fc" id="L129">    }</span>
+
+    @KafkaListener(
+            id = REVIEW_CONSUMER_ID,
+            topics = Topics.REVIEW_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onReviewEvent(String message) throws Exception {
+<span class="fc" id="L139">        processEnvelope(message, REVIEW_CONSUMER_ID, this::handleReviewEvent);</span>
+<span class="fc" id="L140">    }</span>
+
+    @KafkaListener(
+            id = HR_CONSUMER_ID,
+            topics = Topics.HR_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onHrEvent(String message) throws Exception {
+<span class="fc" id="L150">        processEnvelope(message, HR_CONSUMER_ID, this::handleHrEvent);</span>
+<span class="fc" id="L151">    }</span>
+
+    @KafkaListener(
+            id = CAMPAIGN_CONSUMER_ID,
+            topics = Topics.CAMPAIGN_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:notification-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onCampaignEvent(String message) throws Exception {
+<span class="fc" id="L161">        processEnvelope(message, CAMPAIGN_CONSUMER_ID, this::handleCampaignEvent);</span>
+<span class="fc" id="L162">    }</span>
+
+    @Scheduled(cron = &quot;0 30 3 * * *&quot;, zone = &quot;Asia/Ho_Chi_Minh&quot;)
+    @Transactional
+    public void cleanupOldProcessedEvents() {
+<span class="nc" id="L167">        int deleted = processedEventRepo.deleteOlderThan(clock.instant().minus(PROCESSED_EVENT_RETENTION));</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">        if (deleted &gt; 0) {</span>
+<span class="nc" id="L169">            log.info(&quot;Cleaned up {} processed_event rows older than 7 days&quot;, deleted);</span>
+        }
+<span class="nc" id="L171">    }</span>
+
+    @FunctionalInterface
+    private interface EnvelopeHandler {
+        void handle(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception;
+    }
+
+    private void processEnvelope(String message, String consumerName, EnvelopeHandler handler) throws Exception {
+<span class="pc bpc" id="L179" title="2 of 4 branches missed.">        if (message == null || message.isBlank()) {</span>
+<span class="nc" id="L180">            throw new IllegalArgumentException(&quot;Empty Kafka message&quot;);</span>
+        }
+<span class="fc" id="L182">        EventEnvelope&lt;JsonNode&gt; envelope = objectMapper.readValue(</span>
+<span class="fc" id="L183">                message, new TypeReference&lt;EventEnvelope&lt;JsonNode&gt;&gt;() {}</span>
+        );
+<span class="pc bpc" id="L185" title="2 of 6 branches missed.">        if (envelope == null || envelope.eventId() == null || envelope.eventId().isBlank()) {</span>
+<span class="fc" id="L186">            throw new IllegalArgumentException(&quot;Missing eventId in EventEnvelope&quot;);</span>
+        }
+<span class="pc bpc" id="L188" title="2 of 4 branches missed.">        if (envelope.eventType() == null || envelope.eventType().isBlank()) {</span>
+<span class="nc" id="L189">            throw new IllegalArgumentException(&quot;Missing eventType in EventEnvelope&quot;);</span>
+        }
+
+<span class="fc" id="L192">        String previousTraceId = MDC.get(&quot;traceId&quot;);</span>
+        try {
+<span class="pc bpc" id="L194" title="2 of 4 branches missed.">            if (envelope.traceId() != null &amp;&amp; !envelope.traceId().isBlank()) {</span>
+<span class="fc" id="L195">                MDC.put(&quot;traceId&quot;, envelope.traceId());</span>
+            }
+
+<span class="fc" id="L198">            ProcessedEventId pk = new ProcessedEventId(envelope.eventId(), consumerName);</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">            if (processedEventRepo.existsById(pk)) {</span>
+<span class="fc" id="L200">                log.debug(&quot;Duplicate event {} for consumer {} ignored&quot;, envelope.eventId(), consumerName);</span>
+<span class="fc" id="L201">                return;</span>
+            }
+
+<span class="fc" id="L204">            handler.handle(envelope);</span>
+<span class="fc" id="L205">            processedEventRepo.save(new ProcessedEventEntity(envelope.eventId(), consumerName, clock.instant()));</span>
+<span class="fc" id="L206">        } finally {</span>
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">            if (previousTraceId != null) {</span>
+<span class="nc" id="L208">                MDC.put(&quot;traceId&quot;, previousTraceId);</span>
+<span class="nc" id="L209">            } else {</span>
+<span class="fc" id="L210">                MDC.remove(&quot;traceId&quot;);</span>
+            }
+        }
+<span class="fc" id="L213">    }</span>
+
+    private void handleOrderEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L216">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L217" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L219" title="3 of 6 branches missed.">        switch (envelope.eventType()) {</span>
+            case EventPayloads.ORDER_CREATED -&gt; {
+<span class="fc" id="L221">                String status = text(payload, &quot;status&quot;);</span>
+<span class="fc" id="L222">                Long orderId = longVal(payload, &quot;id&quot;);</span>
+<span class="fc" id="L223">                String code = text(payload, &quot;code&quot;);</span>
+<span class="fc" id="L224">                String customerName = text(payload, &quot;customerName&quot;);</span>
+
+                // H7: order.new gửi ORDER_CONFIRM khi có đơn PENDING mới (đơn POS bắt đầu từ CONFIRMED không gửi order.new)
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">                if (&quot;PENDING&quot;.equals(status)) {</span>
+<span class="fc" id="L228">                    sseHub.publishOrderNew(payload);</span>
+<span class="fc" id="L229">                    notificationService.notifyPermissionHolders(</span>
+<span class="fc" id="L230">                            &quot;ORDER_CONFIRM&quot;,</span>
+<span class="fc" id="L231">                            NotificationType.ORDER_NEW,</span>
+<span class="fc" id="L232">                            &quot;Đơn hàng mới &quot; + nonNull(code),</span>
+<span class="fc" id="L233">                            &quot;Khách &quot; + nonNull(customerName) + &quot; vừa đặt đơn mới&quot;,</span>
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">                            orderId != null ? &quot;/staff/orders/&quot; + orderId : &quot;/staff/orders&quot;</span>
+                    );
+<span class="pc bnc" id="L236" title="All 4 branches missed.">                } else if (&quot;CONFIRMED&quot;.equals(status) &amp;&amp; orderId != null) {</span>
+<span class="nc" id="L237">                    pushKdsTicket(&quot;ADD&quot;, orderId, code);</span>
+                }
+            }
+            case EventPayloads.ORDER_STATUS_CHANGED -&gt; {
+<span class="fc" id="L241">                EventPayloads.OrderStatusChangedPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L242">                        payload, EventPayloads.OrderStatusChangedPayload.class);</span>
+
+<span class="fc" id="L244">                Map&lt;String, Object&gt; statusEvent = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L245">                statusEvent.put(&quot;orderId&quot;, p.orderId());</span>
+<span class="fc" id="L246">                statusEvent.put(&quot;code&quot;, p.code());</span>
+<span class="fc" id="L247">                statusEvent.put(&quot;status&quot;, p.to());</span>
+<span class="fc" id="L248">                statusEvent.put(&quot;paymentStatus&quot;, p.paymentStatus());</span>
+<span class="fc" id="L249">                statusEvent.put(&quot;etaMinutes&quot;, p.etaMinutes());</span>
+<span class="fc" id="L250">                statusEvent.put(&quot;reason&quot;, p.reason());</span>
+<span class="fc" id="L251">                statusEvent.put(&quot;updatedAt&quot;, p.at());</span>
+
+<span class="fc" id="L253">                sseHub.publishOrderStatus(statusEvent, p.customerId(), p.sessionId());</span>
+
+                // H7: kds.ticket ADD khi CONFIRMED, REMOVE khi READY/CANCELLED
+<span class="fc bfc" id="L256" title="All 2 branches covered.">                if (&quot;CONFIRMED&quot;.equals(p.to())) {</span>
+<span class="fc" id="L257">                    pushKdsTicket(&quot;ADD&quot;, p.orderId(), p.code());</span>
+<span class="pc bpc" id="L258" title="3 of 4 branches missed.">                } else if (&quot;READY&quot;.equals(p.to()) || &quot;CANCELLED&quot;.equals(p.to())) {</span>
+<span class="fc" id="L259">                    pushKdsTicket(&quot;REMOVE&quot;, p.orderId(), p.code());</span>
+                }
+
+                // H7: AppNotification ORDER_STATUS chỉ tạo cho khách đăng nhập (không gửi GUEST -&gt; customerId == null)
+<span class="pc bpc" id="L263" title="3 of 8 branches missed.">                if (p.customerId() != null &amp;&amp; p.customerId() &gt; 0 &amp;&amp; p.to() != null &amp;&amp; NOTIFY_ORDER_STATUSES.contains(p.to())) {</span>
+<span class="fc" id="L264">                    notificationService.createAndPush(</span>
+<span class="fc" id="L265">                            p.customerId(),</span>
+<span class="fc" id="L266">                            NotificationType.ORDER_STATUS,</span>
+<span class="fc" id="L267">                            &quot;Cập nhật đơn &quot; + nonNull(p.code()),</span>
+<span class="fc" id="L268">                            orderStatusBody(p.to(), p.code()),</span>
+<span class="fc" id="L269">                            &quot;/orders/&quot; + p.orderId()</span>
+                    );
+                }
+            }
+            case EventPayloads.ORDER_ITEM_STATUS_CHANGED -&gt; {
+<span class="nc" id="L274">                EventPayloads.OrderItemStatusChangedPayload p = objectMapper.treeToValue(</span>
+<span class="nc" id="L275">                        payload, EventPayloads.OrderItemStatusChangedPayload.class);</span>
+<span class="nc" id="L276">                pushKdsTicket(&quot;UPDATE&quot;, p.orderId(), null);</span>
+            }
+            case EventPayloads.ORDER_ITEMS_ADDED -&gt; {
+<span class="nc" id="L279">                Long orderId = longVal(payload, &quot;id&quot;);</span>
+<span class="nc" id="L280">                String code = text(payload, &quot;code&quot;);</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">                if (orderId != null) {</span>
+<span class="nc" id="L282">                    pushKdsTicket(&quot;UPDATE&quot;, orderId, code);</span>
+                }
+            }
+            case EventPayloads.ORDER_CANCEL_REQUESTED -&gt; {
+<span class="fc" id="L286">                EventPayloads.OrderCancelRequestedPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L287">                        payload, EventPayloads.OrderCancelRequestedPayload.class);</span>
+<span class="pc bpc" id="L288" title="2 of 4 branches missed.">                String body = (p.reason() != null &amp;&amp; !p.reason().isBlank())</span>
+<span class="fc" id="L289">                        ? &quot;Lý do: &quot; + p.reason()</span>
+<span class="nc" id="L290">                        : &quot;Khách yêu cầu huỷ đơn&quot;;</span>
+<span class="fc" id="L291">                notificationService.notifyPermissionHolders(</span>
+<span class="fc" id="L292">                        &quot;ORDER_CONFIRM&quot;,</span>
+<span class="fc" id="L293">                        NotificationType.CANCEL_REQUEST,</span>
+<span class="fc" id="L294">                        &quot;Yêu cầu huỷ đơn &quot; + nonNull(p.code()),</span>
+<span class="fc" id="L295">                        body,</span>
+<span class="fc" id="L296">                        &quot;/staff/orders/&quot; + p.orderId()</span>
+                );
+            }
+<span class="nc" id="L299">            default -&gt; log.debug(&quot;Ignored order.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L301">    }</span>
+
+    private void handleTableEvent(EventEnvelope&lt;JsonNode&gt; envelope) {
+<span class="fc" id="L304">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L305" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L307" title="1 of 2 branches missed.">        if (EventPayloads.TABLE_STATUS_CHANGED.equals(envelope.eventType())) {</span>
+<span class="fc" id="L308">            Long tableId = longVal(payload, &quot;id&quot;);</span>
+<span class="fc" id="L309">            String sessionId = text(payload, &quot;sessionId&quot;);</span>
+<span class="fc" id="L310">            String status = text(payload, &quot;status&quot;);</span>
+<span class="fc" id="L311">            String tableName = text(payload, &quot;name&quot;);</span>
+
+<span class="fc" id="L313">            sseHub.publishTableStatus(payload, tableId, sessionId);</span>
+
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">            if (&quot;AWAITING_PAYMENT&quot;.equals(status)) {</span>
+<span class="pc bpc" id="L316" title="3 of 4 branches missed.">                String label = tableName != null ? tableName : (tableId != null ? String.valueOf(tableId) : &quot;&quot;);</span>
+<span class="fc" id="L317">                notificationService.notifyPermissionHolders(</span>
+<span class="fc" id="L318">                        &quot;PAYMENT_TAKE&quot;,</span>
+<span class="fc" id="L319">                        NotificationType.SYSTEM,</span>
+<span class="fc" id="L320">                        &quot;Yêu cầu thanh toán &quot; + label,</span>
+<span class="fc" id="L321">                        &quot;Bàn &quot; + label + &quot; yêu cầu tính tiền&quot;,</span>
+<span class="fc" id="L322">                        &quot;/staff/tables&quot;</span>
+                );
+            }
+<span class="fc" id="L325">        } else {</span>
+<span class="nc" id="L326">            log.debug(&quot;Ignored table.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L328">    }</span>
+
+    private void handleMenuEvent(EventEnvelope&lt;JsonNode&gt; envelope) {
+<span class="fc" id="L331">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L332" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">        if (EventPayloads.PRODUCT_AVAILABILITY_CHANGED.equals(envelope.eventType())) {</span>
+<span class="fc" id="L335">            sseHub.publishMenuAvailability(payload);</span>
+<span class="fc" id="L336">        } else {</span>
+<span class="nc" id="L337">            log.debug(&quot;Ignored menu.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L339">    }</span>
+
+    private void handlePaymentEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L342">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L343" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L345" title="2 of 6 branches missed.">        switch (envelope.eventType()) {</span>
+            case EventPayloads.PAYMENT_COMPLETED -&gt; {
+<span class="nc" id="L347">                Long customerId = longVal(payload, &quot;customerId&quot;);</span>
+<span class="nc" id="L348">                Long orderId = longVal(payload, &quot;orderId&quot;);</span>
+<span class="nc" id="L349">                String orderCode = text(payload, &quot;orderCode&quot;);</span>
+<span class="nc bnc" id="L350" title="All 4 branches missed.">                if (customerId != null &amp;&amp; customerId &gt; 0) {</span>
+<span class="nc" id="L351">                    notificationService.createAndPush(</span>
+<span class="nc" id="L352">                            customerId,</span>
+<span class="nc" id="L353">                            NotificationType.ORDER_STATUS,</span>
+<span class="nc" id="L354">                            &quot;Thanh toán thành công &quot; + nonNull(orderCode),</span>
+<span class="nc" id="L355">                            &quot;Đơn hàng &quot; + nonNull(orderCode) + &quot; đã được thanh toán&quot;,</span>
+<span class="nc bnc" id="L356" title="All 2 branches missed.">                            orderId != null ? &quot;/orders/&quot; + orderId : &quot;/orders&quot;</span>
+                    );
+                }
+            }
+            case EventPayloads.REFUND_REQUESTED -&gt; {
+<span class="fc" id="L361">                EventPayloads.RefundEventPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L362">                        payload, EventPayloads.RefundEventPayload.class);</span>
+<span class="fc" id="L363">                notificationService.notifyPermissionHolders(</span>
+<span class="fc" id="L364">                        &quot;REFUND_EXECUTE&quot;,</span>
+<span class="fc" id="L365">                        NotificationType.REFUND,</span>
+<span class="fc" id="L366">                        &quot;Yêu cầu hoàn tiền &quot; + nonNull(p.orderCode()),</span>
+<span class="fc" id="L367">                        &quot;Yêu cầu hoàn &quot; + p.amount() + &quot;đ cho đơn &quot; + nonNull(p.orderCode()),</span>
+<span class="fc" id="L368">                        &quot;/staff/refunds&quot;</span>
+                );
+            }
+            case EventPayloads.REFUND_PROCESSED -&gt; {
+<span class="fc" id="L372">                EventPayloads.RefundEventPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L373">                        payload, EventPayloads.RefundEventPayload.class);</span>
+<span class="pc bpc" id="L374" title="2 of 4 branches missed.">                if (p.customerId() != null &amp;&amp; p.customerId() &gt; 0) {</span>
+<span class="fc" id="L375">                    notificationService.createAndPush(</span>
+<span class="fc" id="L376">                            p.customerId(),</span>
+<span class="fc" id="L377">                            NotificationType.REFUND,</span>
+<span class="fc" id="L378">                            &quot;Hoàn tiền thành công &quot; + nonNull(p.orderCode()),</span>
+<span class="fc" id="L379">                            &quot;Đã hoàn &quot; + p.amount() + &quot;đ cho đơn &quot; + nonNull(p.orderCode()),</span>
+<span class="fc" id="L380">                            &quot;/orders/&quot; + p.orderId()</span>
+                    );
+                }
+            }
+            case EventPayloads.REFUND_REJECTED -&gt; {
+<span class="fc" id="L385">                EventPayloads.RefundEventPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L386">                        payload, EventPayloads.RefundEventPayload.class);</span>
+<span class="pc bpc" id="L387" title="2 of 4 branches missed.">                if (p.customerId() != null &amp;&amp; p.customerId() &gt; 0) {</span>
+<span class="fc" id="L388">                    notificationService.createAndPush(</span>
+<span class="fc" id="L389">                            p.customerId(),</span>
+<span class="fc" id="L390">                            NotificationType.REFUND,</span>
+<span class="fc" id="L391">                            &quot;Từ chối hoàn tiền &quot; + nonNull(p.orderCode()),</span>
+<span class="fc" id="L392">                            &quot;Yêu cầu hoàn tiền cho đơn &quot; + nonNull(p.orderCode()) + &quot; đã bị từ chối&quot;,</span>
+<span class="fc" id="L393">                            &quot;/orders/&quot; + p.orderId()</span>
+                    );
+                }
+            }
+            case EventPayloads.SHIFT_CLOSED -&gt; {
+<span class="fc" id="L398">                EventPayloads.ShiftEventPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L399">                        payload, EventPayloads.ShiftEventPayload.class);</span>
+<span class="pc bpc" id="L400" title="1 of 4 branches missed.">                if (p.variance() != null &amp;&amp; Math.abs(p.variance()) &gt; SHIFT_VARIANCE_ALERT_THRESHOLD) {</span>
+<span class="fc" id="L401">                    notificationService.notifyPermissionHolders(</span>
+<span class="fc" id="L402">                            &quot;SHIFT_VIEW_ALL&quot;,</span>
+<span class="fc" id="L403">                            NotificationType.SHIFT,</span>
+<span class="fc" id="L404">                            &quot;Lệch tiền ca thu ngân #&quot; + p.shiftId(),</span>
+<span class="fc" id="L405">                            &quot;Ca của &quot; + nonNull(p.cashierName()) + &quot; lệch &quot; + p.variance() + &quot;đ&quot;,</span>
+<span class="fc" id="L406">                            &quot;/staff/shifts/&quot; + p.shiftId()</span>
+                    );
+                }
+            }
+<span class="nc" id="L410">            default -&gt; log.debug(&quot;Ignored payment.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L412">    }</span>
+
+    private void handleInventoryEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L415">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L416" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L418" title="1 of 2 branches missed.">        if (EventPayloads.STOCK_ALERT.equals(envelope.eventType())) {</span>
+<span class="fc" id="L419">            EventPayloads.StockAlertPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L420">                    payload, EventPayloads.StockAlertPayload.class);</span>
+<span class="fc" id="L421">            String title = &quot;Cảnh báo kho: &quot; + nonNull(p.ingredientName());</span>
+<span class="pc bpc" id="L422" title="2 of 4 branches missed.">            String body = (p.message() != null &amp;&amp; !p.message().isBlank())</span>
+<span class="fc" id="L423">                    ? p.message()</span>
+<span class="nc" id="L424">                    : &quot;Nguyên liệu &quot; + nonNull(p.ingredientName()) + &quot; (&quot; + nonNull(p.type()) + &quot;)&quot;;</span>
+
+<span class="fc" id="L426">            notificationService.notifyPermissionHolders(</span>
+<span class="fc" id="L427">                    &quot;INVENTORY_MANAGE&quot;,</span>
+<span class="fc" id="L428">                    NotificationType.LOW_STOCK,</span>
+<span class="fc" id="L429">                    title,</span>
+<span class="fc" id="L430">                    body,</span>
+<span class="fc" id="L431">                    &quot;/staff/inventory/alerts&quot;</span>
+            );
+<span class="fc" id="L433">            sseHub.publishInventoryAlert(payload);</span>
+<span class="fc" id="L434">        } else {</span>
+<span class="nc" id="L435">            log.debug(&quot;Ignored inventory.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L437">    }</span>
+
+    private void handleReviewEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L440">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L441" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L443" title="1 of 2 branches missed.">        if (EventPayloads.LOW_RATING.equals(envelope.eventType())) {</span>
+<span class="fc" id="L444">            EventPayloads.ReviewEventPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L445">                    payload, EventPayloads.ReviewEventPayload.class);</span>
+<span class="fc" id="L446">            String title = &quot;Đánh giá thấp (&quot; + p.rating() + &quot;★) đơn &quot; + nonNull(p.orderCode());</span>
+<span class="pc bpc" id="L447" title="2 of 4 branches missed.">            String body = (p.comment() != null &amp;&amp; !p.comment().isBlank())</span>
+<span class="fc" id="L448">                    ? p.comment()</span>
+<span class="nc" id="L449">                    : &quot;Khách &quot; + nonNull(p.customerName()) + &quot; đánh giá &quot; + p.rating() + &quot; sao&quot;;</span>
+
+<span class="fc" id="L451">            notificationService.notifyPermissionHolders(</span>
+<span class="fc" id="L452">                    &quot;REVIEW_MODERATE&quot;,</span>
+<span class="fc" id="L453">                    NotificationType.SYSTEM,</span>
+<span class="fc" id="L454">                    title,</span>
+<span class="fc" id="L455">                    body,</span>
+<span class="fc" id="L456">                    &quot;/staff/reviews&quot;</span>
+            );
+<span class="fc" id="L458">        } else {</span>
+<span class="nc" id="L459">            log.debug(&quot;Ignored review.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L461">    }</span>
+
+    private void handleHrEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L464">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L465" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L467" title="1 of 3 branches missed.">        switch (envelope.eventType()) {</span>
+            case EventPayloads.SWAP_REQUESTED -&gt; {
+<span class="fc" id="L469">                EventPayloads.HrSwapEventPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L470">                        payload, EventPayloads.HrSwapEventPayload.class);</span>
+<span class="fc" id="L471">                String title = &quot;Yêu cầu đổi ca #&quot; + p.swapRequestId();</span>
+<span class="pc bpc" id="L472" title="2 of 4 branches missed.">                String body = (p.reason() != null &amp;&amp; !p.reason().isBlank())</span>
+<span class="fc" id="L473">                        ? &quot;Lý do: &quot; + p.reason()</span>
+<span class="nc" id="L474">                        : &quot;Có yêu cầu đổi ca mới cần phản hồi&quot;;</span>
+<span class="pc bpc" id="L475" title="2 of 4 branches missed.">                if (p.toUserId() != null &amp;&amp; p.toUserId() &gt; 0) {</span>
+<span class="fc" id="L476">                    notificationService.createAndPush(</span>
+<span class="fc" id="L477">                            p.toUserId(),</span>
+<span class="fc" id="L478">                            NotificationType.SWAP,</span>
+<span class="fc" id="L479">                            title,</span>
+<span class="fc" id="L480">                            body,</span>
+<span class="fc" id="L481">                            &quot;/staff/schedule&quot;</span>
+                    );
+<span class="fc" id="L483">                } else {</span>
+<span class="nc" id="L484">                    notificationService.notifyPermissionHolders(</span>
+<span class="nc" id="L485">                            &quot;SCHEDULE_MANAGE&quot;,</span>
+<span class="nc" id="L486">                            NotificationType.SWAP,</span>
+<span class="nc" id="L487">                            title,</span>
+<span class="nc" id="L488">                            body,</span>
+<span class="nc" id="L489">                            &quot;/staff/schedule&quot;</span>
+                    );
+                }
+            }
+            case EventPayloads.SWAP_DECIDED -&gt; {
+<span class="fc" id="L494">                EventPayloads.HrSwapEventPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L495">                        payload, EventPayloads.HrSwapEventPayload.class);</span>
+<span class="fc" id="L496">                String title = &quot;Kết quả đổi ca #&quot; + p.swapRequestId();</span>
+<span class="fc" id="L497">                String body = &quot;Yêu cầu đổi ca đã được cập nhật: &quot; + nonNull(p.status());</span>
+<span class="pc bpc" id="L498" title="1 of 2 branches missed.">                if (p.fromUserId() &gt; 0) {</span>
+<span class="fc" id="L499">                    notificationService.createAndPush(</span>
+<span class="fc" id="L500">                            p.fromUserId(),</span>
+<span class="fc" id="L501">                            NotificationType.SWAP,</span>
+<span class="fc" id="L502">                            title,</span>
+<span class="fc" id="L503">                            body,</span>
+<span class="fc" id="L504">                            &quot;/staff/schedule&quot;</span>
+                    );
+                }
+<span class="pc bpc" id="L507" title="3 of 6 branches missed.">                if (p.toUserId() != null &amp;&amp; p.toUserId() &gt; 0 &amp;&amp; !p.toUserId().equals(p.fromUserId())) {</span>
+<span class="fc" id="L508">                    notificationService.createAndPush(</span>
+<span class="fc" id="L509">                            p.toUserId(),</span>
+<span class="fc" id="L510">                            NotificationType.SWAP,</span>
+<span class="fc" id="L511">                            title,</span>
+<span class="fc" id="L512">                            body,</span>
+<span class="fc" id="L513">                            &quot;/staff/schedule&quot;</span>
+                    );
+                }
+            }
+<span class="nc" id="L517">            default -&gt; log.debug(&quot;Ignored hr.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L519">    }</span>
+
+    private void handleCampaignEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L522">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L523" title="2 of 4 branches missed.">        if (payload == null || payload.isNull()) return;</span>
+
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">        if (EventPayloads.CAMPAIGN_DELIVERY.equals(envelope.eventType())) {</span>
+<span class="fc" id="L526">            EventPayloads.CampaignDeliveryPayload p = objectMapper.treeToValue(</span>
+<span class="fc" id="L527">                    payload, EventPayloads.CampaignDeliveryPayload.class);</span>
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">            if (p.userId() &gt; 0) {</span>
+<span class="pc bpc" id="L529" title="2 of 4 branches missed.">                String title = (p.title() != null &amp;&amp; !p.title().isBlank()) ? p.title() : &quot;Ưu đãi mới dành cho bạn&quot;;</span>
+<span class="fc" id="L530">                String body = nonNull(p.message());</span>
+<span class="pc bpc" id="L531" title="1 of 2 branches missed.">                String link = p.voucherId() != null ? &quot;/vouchers&quot; : &quot;/notifications&quot;;</span>
+<span class="fc" id="L532">                notificationService.createAndPush(</span>
+<span class="fc" id="L533">                        p.userId(),</span>
+<span class="fc" id="L534">                        NotificationType.PROMO,</span>
+<span class="fc" id="L535">                        title,</span>
+<span class="fc" id="L536">                        body,</span>
+<span class="fc" id="L537">                        link</span>
+                );
+            }
+<span class="fc" id="L540">        } else {</span>
+<span class="nc" id="L541">            log.debug(&quot;Ignored campaign.events eventType={}&quot;, envelope.eventType());</span>
+        }
+<span class="fc" id="L543">    }</span>
+
+    private void pushKdsTicket(String action, long orderId, String orderCode) {
+<span class="fc" id="L546">        Map&lt;String, Object&gt; ticket = null;</span>
+        try {
+<span class="fc" id="L548">            ticket = orderClient.getKdsTicket(orderId);</span>
+<span class="pc" id="L549">        } catch (Exception e) {</span>
+<span class="nc" id="L550">            log.warn(&quot;Could not fetch KDS ticket for orderId={} (action={}): {}&quot;, orderId, action, e.getMessage());</span>
+<span class="nc bnc" id="L551" title="All 2 branches missed.">            if (&quot;REMOVE&quot;.equals(action)) {</span>
+<span class="nc" id="L552">                ticket = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc" id="L553">                ticket.put(&quot;orderId&quot;, orderId);</span>
+<span class="nc" id="L554">                ticket.put(&quot;orderCode&quot;, orderCode);</span>
+            }
+        }
+<span class="pc bpc" id="L557" title="1 of 2 branches missed.">        if (ticket != null) {</span>
+<span class="fc" id="L558">            Map&lt;String, Object&gt; kdsEvent = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L559">            kdsEvent.put(&quot;action&quot;, action);</span>
+<span class="fc" id="L560">            kdsEvent.put(&quot;ticket&quot;, ticket);</span>
+<span class="fc" id="L561">            sseHub.publishKdsTicket(kdsEvent);</span>
+        }
+<span class="fc" id="L563">    }</span>
+
+    private static String orderStatusBody(String status, String code) {
+<span class="fc" id="L566">        String label = nonNull(code);</span>
+<span class="pc bpc" id="L567" title="6 of 7 branches missed.">        return switch (status) {</span>
+<span class="nc" id="L568">            case &quot;CONFIRMED&quot; -&gt; &quot;Đơn &quot; + label + &quot; đã được xác nhận&quot;;</span>
+<span class="fc" id="L569">            case &quot;READY&quot; -&gt; &quot;Đơn &quot; + label + &quot; đã sẵn sàng&quot;;</span>
+<span class="nc" id="L570">            case &quot;DELIVERING&quot; -&gt; &quot;Đơn &quot; + label + &quot; đang được giao&quot;;</span>
+<span class="nc" id="L571">            case &quot;COMPLETED&quot; -&gt; &quot;Đơn &quot; + label + &quot; đã hoàn tất&quot;;</span>
+<span class="nc" id="L572">            case &quot;REJECTED&quot; -&gt; &quot;Đơn &quot; + label + &quot; đã bị từ chối&quot;;</span>
+<span class="nc" id="L573">            case &quot;CANCELLED&quot; -&gt; &quot;Đơn &quot; + label + &quot; đã bị huỷ&quot;;</span>
+<span class="nc" id="L574">            default -&gt; &quot;Đơn &quot; + label + &quot; chuyển sang &quot; + status;</span>
+        };
+    }
+
+    private static String nonNull(String s) {
+<span class="pc bpc" id="L579" title="1 of 2 branches missed.">        return s != null ? s : &quot;&quot;;</span>
+    }
+
+    private static String text(JsonNode node, String field) {
+<span class="pc bpc" id="L583" title="2 of 4 branches missed.">        if (node == null || !node.hasNonNull(field)) return null;</span>
+<span class="fc" id="L584">        return node.get(field).asText();</span>
+    }
+
+    private static Long longVal(JsonNode node, String field) {
+<span class="pc bpc" id="L588" title="2 of 4 branches missed.">        if (node == null || !node.hasNonNull(field)) return null;</span>
+<span class="fc" id="L589">        return node.get(field).asLong();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

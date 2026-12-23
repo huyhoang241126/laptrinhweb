@@ -5,6 +5,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${ROOT_DIR}/.env"
 EXAMPLE_FILE="${ROOT_DIR}/.env.example"
 
+if [[ ! -f "${EXAMPLE_FILE}" ]]; then
+  echo "[init-env] LỖI: Không tìm thấy tệp mẫu ${EXAMPLE_FILE}. Hãy kiểm tra lại kho mã." >&2
+  exit 1
+fi
+
 if [[ -f "${ENV_FILE}" ]]; then
   echo "[init-env] .env đã tồn tại tại ${ENV_FILE} — không ghi đè."
   exit 0

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuditLogEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">report-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.report.entity</a> &gt; <span class="el_source">AuditLogEntity.java</span></div><h1>AuditLogEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.report.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = &quot;audit_log&quot;)
+public class AuditLogEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = &quot;at&quot;, nullable = false)
+    private Instant at;
+
+    @Column(name = &quot;actor_id&quot;)
+    private Long actorId;
+
+    @Column(name = &quot;actor_name&quot;, length = 120)
+    private String actorName;
+
+    @Column(name = &quot;actor_role&quot;, length = 32)
+    private String actorRole;
+
+    @Column(name = &quot;action&quot;, length = 48)
+    private String action;
+
+    @Column(name = &quot;entity_type&quot;, length = 64)
+    private String entityType;
+
+    @Column(name = &quot;entity_id&quot;, length = 64)
+    private String entityId;
+
+    @Column(name = &quot;before_json&quot;, columnDefinition = &quot;JSON&quot;)
+    private String beforeJson;
+
+    @Column(name = &quot;after_json&quot;, columnDefinition = &quot;JSON&quot;)
+    private String afterJson;
+
+    @Column(name = &quot;reason&quot;, length = 500)
+    private String reason;
+
+    @Column(name = &quot;trace_id&quot;, length = 64)
+    private String traceId;
+
+<span class="fc" id="L53">    public AuditLogEntity() {}</span>
+
+<span class="fc" id="L55">    public Long getId() { return id; }</span>
+<span class="nc" id="L56">    public void setId(Long id) { this.id = id; }</span>
+
+<span class="fc" id="L58">    public Instant getAt() { return at; }</span>
+<span class="fc" id="L59">    public void setAt(Instant at) { this.at = at; }</span>
+
+<span class="fc" id="L61">    public Long getActorId() { return actorId; }</span>
+<span class="fc" id="L62">    public void setActorId(Long actorId) { this.actorId = actorId; }</span>
+
+<span class="fc" id="L64">    public String getActorName() { return actorName; }</span>
+<span class="fc" id="L65">    public void setActorName(String actorName) { this.actorName = actorName; }</span>
+
+<span class="fc" id="L67">    public String getActorRole() { return actorRole; }</span>
+<span class="fc" id="L68">    public void setActorRole(String actorRole) { this.actorRole = actorRole; }</span>
+
+<span class="fc" id="L70">    public String getAction() { return action; }</span>
+<span class="fc" id="L71">    public void setAction(String action) { this.action = action; }</span>
+
+<span class="fc" id="L73">    public String getEntityType() { return entityType; }</span>
+<span class="fc" id="L74">    public void setEntityType(String entityType) { this.entityType = entityType; }</span>
+
+<span class="fc" id="L76">    public String getEntityId() { return entityId; }</span>
+<span class="fc" id="L77">    public void setEntityId(String entityId) { this.entityId = entityId; }</span>
+
+<span class="fc" id="L79">    public String getBeforeJson() { return beforeJson; }</span>
+<span class="fc" id="L80">    public void setBeforeJson(String beforeJson) { this.beforeJson = beforeJson; }</span>
+
+<span class="fc" id="L82">    public String getAfterJson() { return afterJson; }</span>
+<span class="fc" id="L83">    public void setAfterJson(String afterJson) { this.afterJson = afterJson; }</span>
+
+<span class="fc" id="L85">    public String getReason() { return reason; }</span>
+<span class="fc" id="L86">    public void setReason(String reason) { this.reason = reason; }</span>
+
+<span class="fc" id="L88">    public String getTraceId() { return traceId; }</span>
+<span class="fc" id="L89">    public void setTraceId(String traceId) { this.traceId = traceId; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

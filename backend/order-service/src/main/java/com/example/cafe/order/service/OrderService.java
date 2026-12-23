@@ -6,6 +6,8 @@ import com.cafe.common.util.TimeUtil;
 import com.cafe.common.web.AuthContext;
 import com.cafe.common.web.PageResponse;
 import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.order.client.MarketingClient;
 import com.example.cafe.order.client.ProductClient;
 import com.example.cafe.order.client.StoreClient;
 import com.example.cafe.order.client.UserClient;
@@ -19,6 +21,9 @@ import com.example.cafe.order.repository.OrderStatusHistoryRepository;
 import jakarta.persistence.criteria.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -48,9 +53,11 @@ public class OrderService {
     private final ProductClient productClient;
     private final StoreClient storeClient;
     private final UserClient userClient;
+    private final MarketingClient marketingClient;
     private final OrderMapper mapper;
     private final OrderEventPublisher eventPublisher;
     private final Clock clock;
+    private final int appTier;
 
     public OrderService(OrderRepository orderRepo,
                         OrderStatusHistoryRepository historyRepo,
@@ -63,6 +70,24 @@ public class OrderService {
                         OrderMapper mapper,
                         OrderEventPublisher eventPublisher,
                         Clock clock) {
+        this(orderRepo, historyRepo, codeGenerator, cartService, pickupSlotService,
+                productClient, storeClient, userClient, null, mapper, eventPublisher, clock, 1);
+    }
+
+    @Autowired
+    public OrderService(OrderRepository orderRepo,
+                        OrderStatusHistoryRepository historyRepo,
+                        OrderCodeGenerator codeGenerator,
+                        CartService cartService,
+                        PickupSlotService pickupSlotService,
+                        ProductClient productClient,
+                        StoreClient storeClient,
+                        UserClient userClient,
+                        MarketingClient marketingClient,
+                        OrderMapper mapper,
+                        OrderEventPublisher eventPublisher,
+                        Clock clock,
+                        @Value("${app.tier:1}") int appTier) {
         this.orderRepo = orderRepo;
         this.historyRepo = historyRepo;
         this.codeGenerator = codeGenerator;
@@ -71,9 +96,11 @@ public class OrderService {
         this.productClient = productClient;
         this.storeClient = storeClient;
         this.userClient = userClient;
+        this.marketingClient = marketingClient;
         this.mapper = mapper;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+        this.appTier = appTier;
     }
 
     // ==================== QUOTE ====================
@@ -124,20 +151,32 @@ public class OrderService {
             }
         }
 
-        if (req.channel() == OrderChannel.DELIVERY) {
+        long deliveryFee = 0L;
+        long voucherDiscount = 0L;
+        long pointsDiscount = 0L;
+        Object voucherObj = null;
+        Long previewPointsToEarn = null;
+
+        boolean hasVoucher = req.voucherCode() != null && !req.voucherCode().isBlank();
+        boolean hasPoints = req.usePoints() > 0;
+
+        if (req.channel() == OrderChannel.DELIVERY && appTier < 2) {
             problems.add(new QuoteProblem(ErrorCode.FEATURE_UNAVAILABLE.name(), "Tính năng giao hàng chưa khả dụng"));
         }
-        if (req.voucherCode() != null && !req.voucherCode().isBlank()) {
-            problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Dịch vụ voucher chưa khả dụng"));
-        }
-        if (req.usePoints() > 0) {
-            problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Dịch vụ điểm thưởng chưa khả dụng"));
+        if (appTier < 2) {
+            if (hasVoucher) {
+                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Dịch vụ voucher chưa khả dụng"));
+            }
+            if (hasPoints) {
+                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Dịch vụ điểm thưởng chưa khả dụng"));
+            }
         }
         if (user.isGuest() && req.channel() != OrderChannel.QR_TABLE) {
             problems.add(new QuoteProblem(ErrorCode.PERMISSION_DENIED.name(), "Khách tại bàn chỉ được đặt kênh QR_TABLE"));
         }
 
-        if (req.channel() == OrderChannel.QR_TABLE || req.channel() == OrderChannel.PICKUP) {
+        if (req.channel() == OrderChannel.QR_TABLE || req.channel() == OrderChannel.PICKUP
+                || (req.channel() == OrderChannel.DELIVERY && appTier >= 2)) {
             try {
                 StoreClient.BranchOrderContext branch = storeClient.getBranchOrderContext(user.branchId());
                 if (req.channel() == OrderChannel.QR_TABLE) {
@@ -162,26 +201,89 @@ public class OrderService {
                         problems.add(new QuoteProblem(slotErr, ErrorCode.SLOT_FULL.name().equals(slotErr)
                                 ? "Khung giờ nhận đã đầy" : "Khung giờ nhận không hợp lệ"));
                     }
+                } else if (req.channel() == OrderChannel.DELIVERY) {
+                    if (branch.shipping() == null || !branch.shipping().enabled()) {
+                        problems.add(new QuoteProblem(ErrorCode.DELIVERY_DISABLED.name(), "Cửa hàng tạm tắt giao hàng"));
+                    } else if (req.delivery() == null || req.delivery().lat() == null || req.delivery().lng() == null) {
+                        problems.add(new QuoteProblem(ErrorCode.VALIDATION_FAILED.name(), "Thiếu thông tin toạ độ giao hàng"));
+                    } else {
+                        StoreClient.DeliveryQuote dq = storeClient.getDeliveryQuote(
+                                user.branchId(), req.delivery().lat(), req.delivery().lng(), subtotal);
+                        if (dq == null) {
+                            problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Không thể tính phí giao hàng"));
+                        } else if (!dq.deliverable()) {
+                            ErrorCode code = mapDeliveryQuoteError(dq);
+                            problems.add(new QuoteProblem(code.name(), deliveryErrorMessage(code)));
+                        } else {
+                            deliveryFee = dq.fee();
+                        }
+                    }
                 }
             } catch (Exception e) {
                 problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Không thể kiểm tra thông tin cửa hàng"));
             }
         }
 
-        long pointsToEarn = user.isCustomer()
-                ? PricingCalculator.pointsToEarn(subtotal, 0L, 0L, PricingCalculator.DEFAULT_POINTS_PER_AMOUNT, 1.0)
-                : 0L;
+        if (appTier >= 2 && (hasVoucher || hasPoints)) {
+            if (marketingClient == null) {
+                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Dịch vụ khuyến mãi tạm không khả dụng"));
+            } else {
+                try {
+                    MarketingClient.PromotionPreviewResponse preview = marketingClient.preview(
+                            new MarketingClient.PromotionPreviewRequest(
+                                    user.userId(), subtotal, req.channel().name(), req.voucherCode(), req.usePoints()
+                            )
+                    );
+                    if (preview != null) {
+                        voucherDiscount = preview.voucherDiscount();
+                        pointsDiscount = preview.pointsDiscount();
+                        previewPointsToEarn = preview.pointsToEarn();
+                        voucherObj = preview.voucherValidation();
+                        if (preview.problems() != null) {
+                            for (MarketingClient.PromotionProblem p : preview.problems()) {
+                                problems.add(new QuoteProblem(p.code(), p.message()));
+                            }
+                        }
+                    }
+                } catch (ApiException e) {
+                    problems.add(new QuoteProblem(e.getCode().name(), e.getMessage()));
+                } catch (Exception e) {
+                    problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), "Dịch vụ khuyến mãi tạm không khả dụng"));
+                }
+            }
+        }
 
-        return new PriceQuote(subtotal, 0L, 0L, 0L, subtotal, pointsToEarn, null, problems);
+        long total = Math.max(0L, subtotal - voucherDiscount - pointsDiscount + deliveryFee);
+        long pointsToEarn = previewPointsToEarn != null
+                ? previewPointsToEarn
+                : (user.isCustomer()
+                ? PricingCalculator.pointsToEarn(subtotal, voucherDiscount, pointsDiscount, PricingCalculator.DEFAULT_POINTS_PER_AMOUNT, 1.0)
+                : 0L);
+
+        return new PriceQuote(subtotal, voucherDiscount, pointsDiscount, deliveryFee, total, pointsToEarn, voucherObj, problems);
     }
 
     // ==================== CREATE CUSTOMER ORDER ====================
 
     @Transactional
     public OrderDto createCustomerOrder(AuthContext user, CreateOrderRequest req) {
+        return createCustomerOrderInternal(user, req, null, true);
+    }
+
+    @Transactional
+    public OrderDto createCustomerOrderFromItems(AuthContext user,
+                                                 CreateOrderRequest req,
+                                                 List<CartDtos.CartLineInput> explicitItems) {
+        return createCustomerOrderInternal(user, req, explicitItems, false);
+    }
+
+    private OrderDto createCustomerOrderInternal(AuthContext user,
+                                                 CreateOrderRequest req,
+                                                 List<CartDtos.CartLineInput> explicitItems,
+                                                 boolean clearCart) {
         user.requireAnyRole("CUSTOMER", "GUEST");
 
-        if (req.channel() == OrderChannel.DELIVERY) {
+        if (req.channel() == OrderChannel.DELIVERY && appTier < 2) {
             throw new ApiException(ErrorCode.FEATURE_UNAVAILABLE, "Tính năng giao hàng chưa khả dụng");
         }
         if (req.channel() == OrderChannel.POS) {
@@ -190,19 +292,32 @@ public class OrderService {
         if (user.isGuest() && req.channel() != OrderChannel.QR_TABLE) {
             throw ApiException.forbidden("Khách tại bàn chỉ được đặt kênh QR_TABLE");
         }
-        if ((req.voucherCode() != null && !req.voucherCode().isBlank()) || req.usePoints() > 0) {
+        boolean hasPromo = (req.voucherCode() != null && !req.voucherCode().isBlank()) || req.usePoints() > 0;
+        if (hasPromo && appTier < 2) {
             throw ApiException.serviceUnavailable("Dịch vụ voucher/điểm thưởng chưa khả dụng");
         }
 
-        List<CartDtos.StoredCartItem> stored = cartService.loadStored(user);
-        if (stored.isEmpty()) {
-            throw new ApiException(ErrorCode.CART_EMPTY, "Giỏ hàng trống");
+        List<CartDtos.CartLineInput> inputs;
+        if (explicitItems != null) {
+            if (explicitItems.isEmpty()) {
+                throw new ApiException(ErrorCode.CART_EMPTY, "Giỏ hàng trống");
+            }
+            inputs = explicitItems;
+        } else {
+            List<CartDtos.StoredCartItem> stored = cartService.loadStored(user);
+            if (stored.isEmpty()) {
+                throw new ApiException(ErrorCode.CART_EMPTY, "Giỏ hàng trống");
+            }
+            inputs = stored.stream()
+                    .map(s -> new CartDtos.CartLineInput(s.productId(), s.quantity(), s.selections(), s.note()))
+                    .toList();
         }
-        List<CartDtos.CartLineInput> inputs = stored.stream()
-                .map(s -> new CartDtos.CartLineInput(s.productId(), s.quantity(), s.selections(), s.note()))
-                .toList();
 
         List<ProductClient.ResolvedLine> resolvedLines = resolveLinesStrict(inputs);
+        long previewSubtotal = 0L;
+        for (int i = 0; i < inputs.size(); i++) {
+            previewSubtotal += resolvedLines.get(i).unitPrice() * inputs.get(i).quantity();
+        }
 
         Long branchId = user.branchId();
         StoreClient.BranchOrderContext branch = storeClient.getBranchOrderContext(branchId);
@@ -213,6 +328,9 @@ public class OrderService {
         String sessionId = null;
         Instant pickupAt = null;
         String reservedSlotKey = null;
+        long deliveryFee = 0L;
+        Double deliveryDistanceKm = null;
+        Integer deliveryEtaMinutes = null;
 
         if (req.channel() == OrderChannel.QR_TABLE) {
             if (!branch.isOpenNow()) {
@@ -232,6 +350,28 @@ public class OrderService {
             if (tableInfo.branchId() != null) {
                 branchId = tableInfo.branchId();
             }
+        } else if (req.channel() == OrderChannel.DELIVERY) {
+            serviceType = ServiceType.DELIVERY;
+            if (branch.shipping() == null || !branch.shipping().enabled()) {
+                throw new ApiException(ErrorCode.DELIVERY_DISABLED, "Cửa hàng tạm tắt giao hàng");
+            }
+            if (req.delivery() == null || req.delivery().lat() == null || req.delivery().lng() == null) {
+                throw ApiException.validation("Thiếu thông tin giao hàng");
+            }
+            StoreClient.DeliveryQuote dq = storeClient.getDeliveryQuote(
+                    branchId, req.delivery().lat(), req.delivery().lng(), previewSubtotal);
+            if (dq == null) {
+                throw ApiException.serviceUnavailable("Không thể tính phí giao hàng");
+            }
+            if (!dq.deliverable()) {
+                ErrorCode errCode = mapDeliveryQuoteError(dq);
+                throw new ApiException(errCode, deliveryErrorMessage(errCode));
+            }
+            deliveryFee = dq.fee();
+            deliveryDistanceKm = dq.distanceKm();
+            if (dq.etaMinutes() > 0) {
+                deliveryEtaMinutes = dq.etaMinutes();
+            }
         } else {
             serviceType = ServiceType.TAKE_AWAY;
             String err = validatePickupSlot(branch, req.pickupSlotStart());
@@ -250,6 +390,7 @@ public class OrderService {
             pickupAt = req.pickupSlotStart().toInstant();
         }
 
+        String reservedPromoId = null;
         try {
             Long customerId = user.isCustomer() ? user.userId() : null;
             String customerName = req.customerName();
@@ -268,6 +409,34 @@ public class OrderService {
                 if (customerName == null || customerName.isBlank()) {
                     customerName = "Khách " + (tableName != null ? tableName : "tại bàn");
                 }
+            }
+
+            String appliedVoucherCode = null;
+            long voucherDiscount = 0L;
+            int pointsUsed = 0;
+            long pointsDiscount = 0L;
+            if (appTier >= 2 && hasPromo) {
+                if (marketingClient == null) {
+                    throw ApiException.serviceUnavailable("Dịch vụ khuyến mãi tạm không khả dụng");
+                }
+                MarketingClient.PromotionReserveResponse reserved;
+                try {
+                    reserved = marketingClient.reserve(new MarketingClient.PromotionReserveRequest(
+                            customerId, previewSubtotal, req.channel().name(), req.voucherCode(), req.usePoints()
+                    ));
+                } catch (ApiException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw ApiException.serviceUnavailable("Dịch vụ khuyến mãi tạm không khả dụng");
+                }
+                if (reserved == null || reserved.reservationId() == null || reserved.reservationId().isBlank()) {
+                    throw ApiException.serviceUnavailable("Dịch vụ khuyến mãi tạm không khả dụng");
+                }
+                reservedPromoId = reserved.reservationId();
+                appliedVoucherCode = reserved.voucherCode();
+                voucherDiscount = reserved.voucherDiscount();
+                pointsUsed = reserved.pointsUsed();
+                pointsDiscount = reserved.pointsDiscount();
             }
 
             Instant now = clock.instant();
@@ -290,14 +459,97 @@ public class OrderService {
             order.setCreatedAt(now);
             order.setUpdatedAt(now);
 
+            if (req.channel() == OrderChannel.DELIVERY && req.delivery() != null) {
+                String recipient = (req.delivery().recipient() != null && !req.delivery().recipient().isBlank())
+                        ? req.delivery().recipient().trim() : customerName;
+                String phone = (req.delivery().phone() != null && !req.delivery().phone().isBlank())
+                        ? req.delivery().phone().trim() : customerPhone;
+                String address = req.delivery().address() != null ? req.delivery().address().trim() : "";
+                double lat = req.delivery().lat();
+                double lng = req.delivery().lng();
+                double dist = deliveryDistanceKm != null ? deliveryDistanceKm : 0.0;
+                DeliveryInfo info = new DeliveryInfo(recipient, phone, address, lat, lng, dist, deliveryFee);
+                order.setDeliveryJson(mapper.writeJson(info));
+                order.setDeliveryRecipient(recipient);
+                order.setDeliveryPhone(phone);
+                order.setDeliveryAddress(address);
+                order.setDeliveryLat(lat);
+                order.setDeliveryLng(lng);
+                order.setDeliveryDistanceKm(dist);
+                order.setDeliveryFee(deliveryFee);
+                if (deliveryEtaMinutes != null) {
+                    order.setEtaMinutes(deliveryEtaMinutes);
+                }
+            }
+
+            if (reservedPromoId != null) {
+                order.setPromoReservationId(reservedPromoId);
+                order.setVoucherCode(appliedVoucherCode);
+                order.setVoucherDiscount(voucherDiscount);
+                order.setPointsUsed(pointsUsed);
+                order.setPointsDiscount(pointsDiscount);
+            }
+
             long subtotal = appendResolvedItems(order, inputs, resolvedLines);
             order.setSubtotal(subtotal);
-            order.setTotal(subtotal);
+            order.setTotal(Math.max(0L, subtotal - voucherDiscount - pointsDiscount + deliveryFee));
 
             order = orderRepo.save(order);
             recordHistory(order.getId(), null, OrderStatus.PENDING, null, user.userId(), now);
 
-            cartService.clear(user);
+            final String slotToReleaseOnRollback = reservedSlotKey;
+            final String promoReservation = reservedPromoId;
+            final Long savedOrderId = order.getId();
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                if (clearCart) {
+                                    cartService.clear(user);
+                                }
+                                if (promoReservation != null && marketingClient != null) {
+                                    try {
+                                        marketingClient.commit(promoReservation,
+                                                new MarketingClient.PromotionCommitRequest(savedOrderId));
+                                    } catch (Exception e) {
+                                        log.error("Failed to commit promo reservation {} for order {}: {}",
+                                                promoReservation, savedOrderId, e.getMessage());
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void afterCompletion(int status) {
+                                if (status != STATUS_COMMITTED) {
+                                    if (slotToReleaseOnRollback != null) {
+                                        pickupSlotService.release(slotToReleaseOnRollback);
+                                    }
+                                    if (promoReservation != null && marketingClient != null) {
+                                        try {
+                                            marketingClient.release(promoReservation);
+                                        } catch (Exception e) {
+                                            log.warn("Failed to release promo reservation {}: {}",
+                                                    promoReservation, e.getMessage());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                );
+                // Ownership transferred to TransactionSynchronization
+                reservedSlotKey = null;
+                reservedPromoId = null;
+            } else {
+                if (clearCart) {
+                    cartService.clear(user);
+                }
+                if (promoReservation != null && marketingClient != null) {
+                    marketingClient.commit(promoReservation,
+                            new MarketingClient.PromotionCommitRequest(savedOrderId));
+                    reservedPromoId = null;
+                }
+            }
 
             if (req.channel() == OrderChannel.QR_TABLE && tableId != null) {
                 try {
@@ -319,6 +571,13 @@ public class OrderService {
         } catch (RuntimeException ex) {
             if (reservedSlotKey != null) {
                 pickupSlotService.release(reservedSlotKey);
+            }
+            if (reservedPromoId != null && marketingClient != null) {
+                try {
+                    marketingClient.release(reservedPromoId);
+                } catch (Exception e) {
+                    log.warn("Failed to release promo reservation {} after error: {}", reservedPromoId, e.getMessage());
+                }
             }
             throw ex;
         }
@@ -705,8 +964,10 @@ public class OrderService {
                 userClient.consumeApproval(new UserClient.ConsumeApprovalRequest(
                         req.approvalCode().trim(), "CANCEL_PAID_ORDER", order.getId()));
             }
-            order.setPaymentStatus(PaymentStatus.REFUNDED);
-            order.setRefundedTotal(order.getTotal());
+            if (appTier < 2) {
+                order.setPaymentStatus(PaymentStatus.REFUNDED);
+                order.setRefundedTotal(order.getTotal());
+            }
         }
 
         Instant now = clock.instant();
@@ -720,6 +981,9 @@ public class OrderService {
         long delta = prevPayment == PaymentStatus.UNPAID ? -order.getTotal() : 0L;
         notifyTableUpdated(order, delta, true);
         enqueueOrderStatusChanged(order, prevStatus);
+        if (prevPayment == PaymentStatus.PAID && appTier >= 2) {
+            enqueueOrderCancelPaidAudit(user, order, prevStatus, prevPayment, order.getReason());
+        }
         return mapper.toDto(order);
     }
 
@@ -905,6 +1169,47 @@ public class OrderService {
             notifyTableUpdated(order, -order.getTotal(), OrderStatusMachine.isTerminal(order.getStatus()));
         }
         enqueueOrderStatusChanged(order, order.getStatus());
+    }
+
+    @Transactional
+    public void applyRefundProcessed(EventPayloads.RefundEventPayload payload) {
+        OrderEntity order = orderRepo.findById(payload.orderId()).orElse(null);
+        if (order == null) {
+            log.warn("Received REFUND_PROCESSED for unknown orderId={}", payload.orderId());
+            return;
+        }
+        OrderStatus prevStatus = order.getStatus();
+        long added = Math.max(0L, payload.amount());
+        long newRefundedTotal = order.getTotal() > 0
+                ? Math.min(order.getTotal(), order.getRefundedTotal() + added)
+                : order.getRefundedTotal() + added;
+        order.setRefundedTotal(newRefundedTotal);
+
+        boolean isFull = payload.full() || (order.getTotal() > 0 && newRefundedTotal >= order.getTotal());
+        if (isFull) {
+            order.setPaymentStatus(PaymentStatus.REFUNDED);
+        } else if (newRefundedTotal > 0) {
+            order.setPaymentStatus(PaymentStatus.PARTIALLY_REFUNDED);
+        }
+
+        Instant now = clock.instant();
+        boolean transitionedToCancelled = false;
+        if (payload.full() && order.getStatus() != OrderStatus.COMPLETED && order.getStatus() != OrderStatus.CANCELLED) {
+            order.setStatus(OrderStatus.CANCELLED);
+            if (order.getReason() == null || order.getReason().isBlank()) {
+                order.setReason("Hoàn tiền toàn phần");
+            }
+            transitionedToCancelled = true;
+        }
+        order.setUpdatedAt(now);
+        order = orderRepo.save(order);
+
+        if (transitionedToCancelled) {
+            recordHistory(order.getId(), prevStatus, OrderStatus.CANCELLED, order.getReason(), null, now);
+            releasePickupSlotIfApplicable(order);
+            notifyTableUpdated(order, 0L, true);
+        }
+        enqueueOrderStatusChanged(order, prevStatus);
     }
 
     // ==================== TIMEOUT SCHEDULER SUPPORT ====================
@@ -1105,5 +1410,65 @@ public class OrderService {
         } catch (Exception e) {
             log.warn("Failed to notify store-service order-updated for order {}: {}", order.getId(), e.getMessage());
         }
+    }
+
+    private void enqueueOrderCancelPaidAudit(AuthContext user,
+                                             OrderEntity order,
+                                             OrderStatus prevStatus,
+                                             PaymentStatus prevPayment,
+                                             String reason) {
+        String actorName = "Nhân viên #" + (user.userId() != null ? user.userId() : 0L);
+        if (user.userId() != null) {
+            try {
+                UserClient.UserInfo staff = userClient.getUser(user.userId());
+                if (staff != null && staff.fullName() != null && !staff.fullName().isBlank()) {
+                    actorName = staff.fullName();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("status", prevStatus != null ? prevStatus.name() : null);
+        before.put("paymentStatus", prevPayment != null ? prevPayment.name() : null);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("status", order.getStatus().name());
+        after.put("paymentStatus", order.getPaymentStatus().name());
+        String traceId = MDC.get("traceId");
+        EventPayloads.AuditEventPayload audit = new EventPayloads.AuditEventPayload(
+                user.userId() != null ? user.userId() : 0L,
+                actorName,
+                user.role() != null ? user.role() : "STAFF",
+                "ORDER_CANCEL_PAID",
+                "ORDER",
+                String.valueOf(order.getId()),
+                before,
+                after,
+                reason,
+                traceId == null ? "" : traceId,
+                TimeUtil.nowVn(clock)
+        );
+        eventPublisher.enqueue(Topics.AUDIT_EVENTS, String.valueOf(order.getId()), EventPayloads.AUDIT_RECORDED, audit);
+    }
+
+    private ErrorCode mapDeliveryQuoteError(StoreClient.DeliveryQuote dq) {
+        String reason = dq.reason();
+        if ("OUT_OF_RANGE".equals(reason) || "OUT_OF_DELIVERY_RANGE".equals(reason)) {
+            return ErrorCode.OUT_OF_DELIVERY_RANGE;
+        }
+        if ("CLOSED".equals(reason)) {
+            return ErrorCode.STORE_CLOSED;
+        }
+        if ("DELIVERY_DISABLED".equals(reason)) {
+            return ErrorCode.DELIVERY_DISABLED;
+        }
+        return dq.inRange() ? ErrorCode.DELIVERY_DISABLED : ErrorCode.OUT_OF_DELIVERY_RANGE;
+    }
+
+    private String deliveryErrorMessage(ErrorCode code) {
+        return switch (code) {
+            case OUT_OF_DELIVERY_RANGE -> "Địa chỉ nằm ngoài phạm vi giao hàng";
+            case STORE_CLOSED -> "Quán hiện đang đóng cửa";
+            default -> "Cửa hàng tạm tắt giao hàng";
+        };
     }
 }

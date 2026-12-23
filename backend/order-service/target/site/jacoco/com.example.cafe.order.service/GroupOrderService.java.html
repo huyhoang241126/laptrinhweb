@@ -1,0 +1,584 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GroupOrderService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">GroupOrderService.java</span></div><h1>GroupOrderService.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.order.client.ProductClient;
+import com.example.cafe.order.client.UserClient;
+import com.example.cafe.order.dto.CartDtos.CartLineInput;
+import com.example.cafe.order.dto.CartDtos.OptionSelection;
+import com.example.cafe.order.dto.GroupOrderDtos.*;
+import com.example.cafe.order.dto.OrderDtos.CreateOrderRequest;
+import com.example.cafe.order.dto.OrderDtos.OrderChannel;
+import com.example.cafe.order.dto.OrderDtos.OrderDto;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+
+/**
+ * Đơn nhóm Tầng 3 (H6.5, B6.5):
+ * - Lưu trạng thái trong Redis `group:{code}` (mã 8 ký tự ngẫu nhiên, TTL 2 giờ, gia hạn khi còn hoạt động).
+ * - Token người tham gia sinh bằng SecureRandom (32 ký tự base64url &gt;= 22).
+ * - Đồng bộ realtime qua SSE `group-order.updated` &amp; Redis pub/sub `rt:group`.
+ */
+@Service
+public class GroupOrderService {
+<span class="fc" id="L38">    public static final Duration GROUP_TTL = Duration.ofHours(2);</span>
+    public static final String KEY_PREFIX = &quot;group:&quot;;
+    private static final String CODE_ALPHABET = &quot;ABCDEFGHJKLMNPQRSTUVWXYZ23456789&quot;;
+    private static final int CODE_LENGTH = 8;
+    private static final int TOKEN_BYTES = 24; // 32 base64url chars (&gt;= 22)
+
+<span class="fc" id="L44">    private final SecureRandom secureRandom = new SecureRandom();</span>
+    private final StringRedisTemplate redis;
+    private final ObjectMapper objectMapper;
+    private final ProductClient productClient;
+    private final UserClient userClient;
+    private final OrderService orderService;
+    private final GroupOrderSseHub sseHub;
+    private final Clock clock;
+    private final int appTier;
+
+    @Autowired
+    public GroupOrderService(StringRedisTemplate redis,
+                             ObjectMapper objectMapper,
+                             ProductClient productClient,
+                             UserClient userClient,
+                             OrderService orderService,
+                             GroupOrderSseHub sseHub,
+                             Clock clock,
+<span class="fc" id="L62">                             @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+<span class="fc" id="L63">        this.redis = redis;</span>
+<span class="fc" id="L64">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L65">        this.productClient = productClient;</span>
+<span class="fc" id="L66">        this.userClient = userClient;</span>
+<span class="fc" id="L67">        this.orderService = orderService;</span>
+<span class="fc" id="L68">        this.sseHub = sseHub;</span>
+<span class="fc" id="L69">        this.clock = clock;</span>
+<span class="fc" id="L70">        this.appTier = appTier;</span>
+<span class="fc" id="L71">    }</span>
+
+    public GroupOrder create(AuthContext user, CreateGroupOrderRequest req) {
+<span class="fc" id="L74">        requireTier3();</span>
+<span class="fc" id="L75">        user.requireAnyRole(&quot;CUSTOMER&quot;, &quot;GUEST&quot;);</span>
+
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">        if (req.channel() == OrderChannel.POS) {</span>
+<span class="nc" id="L78">            throw ApiException.forbidden(&quot;Không hỗ trợ đơn nhóm cho kênh POS&quot;);</span>
+        }
+<span class="pc bpc" id="L80" title="3 of 4 branches missed.">        if (user.isGuest() &amp;&amp; req.channel() != OrderChannel.QR_TABLE) {</span>
+<span class="nc" id="L81">            throw ApiException.forbidden(&quot;Khách tại bàn chỉ được tạo đơn nhóm kênh QR_TABLE&quot;);</span>
+        }
+<span class="pc bpc" id="L83" title="3 of 6 branches missed.">        if (req.channel() == OrderChannel.QR_TABLE &amp;&amp; (req.tableToken() == null || req.tableToken().isBlank())) {</span>
+<span class="nc" id="L84">            throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Thiếu mã bàn QR&quot;);</span>
+        }
+
+<span class="fc" id="L87">        String code = generateUniqueCode();</span>
+<span class="fc" id="L88">        Instant now = clock.instant();</span>
+<span class="fc" id="L89">        Instant expiresAt = now.plus(GROUP_TTL);</span>
+<span class="fc" id="L90">        String hostId = &quot;p-&quot; + UUID.randomUUID().toString().substring(0, 8);</span>
+<span class="fc" id="L91">        String hostName = resolveHostDisplayName(user);</span>
+
+<span class="fc" id="L93">        StoredParticipant host = new StoredParticipant(</span>
+                hostId,
+                hostName,
+                true,
+                null,
+<span class="fc" id="L98">                user.ownerKey(),</span>
+                now
+        );
+
+<span class="fc" id="L102">        StoredGroupOrder stored = new StoredGroupOrder(</span>
+                code,
+                GroupOrderStatus.OPEN,
+<span class="fc" id="L105">                req.channel(),</span>
+<span class="fc" id="L106">                req.tableToken(),</span>
+<span class="fc" id="L107">                user.ownerKey(),</span>
+                hostId,
+<span class="fc" id="L109">                user.branchId(),</span>
+                expiresAt,
+                null,
+<span class="fc" id="L112">                List.of(host),</span>
+<span class="fc" id="L113">                List.of()</span>
+        );
+<span class="fc" id="L115">        saveStored(stored);</span>
+<span class="fc" id="L116">        return toGroupOrder(stored);</span>
+    }
+
+    public GroupOrder get(String code) {
+<span class="fc" id="L120">        requireTier3();</span>
+<span class="fc" id="L121">        StoredGroupOrder stored = loadStoredOrThrow(code);</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (isExpired(stored)) {</span>
+<span class="fc" id="L123">            StoredGroupOrder expired = withStatus(stored, GroupOrderStatus.EXPIRED, stored.expiresAt(), stored.orderId());</span>
+<span class="fc" id="L124">            return toGroupOrder(expired);</span>
+        }
+<span class="fc" id="L126">        return toGroupOrder(stored);</span>
+    }
+
+    public JoinGroupOrderResponse join(String code, JoinGroupOrderRequest req) {
+<span class="fc" id="L130">        requireTier3();</span>
+<span class="fc" id="L131">        StoredGroupOrder stored = loadStoredOrThrow(code);</span>
+<span class="fc" id="L132">        requireNotExpired(stored);</span>
+<span class="fc" id="L133">        requireOpen(stored);</span>
+
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        String displayName = req.displayName() == null ? &quot;&quot; : req.displayName().trim();</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">        if (displayName.isEmpty()) {</span>
+<span class="nc" id="L137">            throw ApiException.validation(&quot;Tên hiển thị không được để trống&quot;);</span>
+        }
+
+<span class="fc" id="L140">        Instant now = clock.instant();</span>
+<span class="fc" id="L141">        String token = generateParticipantToken();</span>
+<span class="fc" id="L142">        String participantId = &quot;p-&quot; + UUID.randomUUID().toString().substring(0, 8);</span>
+
+<span class="fc" id="L144">        List&lt;StoredParticipant&gt; participants = new ArrayList&lt;&gt;(stored.participants());</span>
+<span class="fc" id="L145">        participants.add(new StoredParticipant(</span>
+                participantId,
+                displayName,
+                false,
+<span class="fc" id="L149">                sha256Hex(token),</span>
+                null,
+                now
+        ));
+
+<span class="fc" id="L154">        StoredGroupOrder updated = new StoredGroupOrder(</span>
+<span class="fc" id="L155">                stored.code(),</span>
+<span class="fc" id="L156">                stored.status(),</span>
+<span class="fc" id="L157">                stored.channel(),</span>
+<span class="fc" id="L158">                stored.tableToken(),</span>
+<span class="fc" id="L159">                stored.hostOwnerKey(),</span>
+<span class="fc" id="L160">                stored.hostParticipantId(),</span>
+<span class="fc" id="L161">                stored.branchId(),</span>
+<span class="fc" id="L162">                now.plus(GROUP_TTL),</span>
+<span class="fc" id="L163">                stored.orderId(),</span>
+                participants,
+<span class="fc" id="L165">                stored.items()</span>
+        );
+<span class="fc" id="L167">        saveStored(updated);</span>
+
+<span class="fc" id="L169">        GroupOrder group = toGroupOrder(updated);</span>
+<span class="fc" id="L170">        sseHub.publish(group);</span>
+<span class="fc" id="L171">        return new JoinGroupOrderResponse(token, group);</span>
+    }
+
+    public GroupOrder putItem(String code, String participantToken, AuthContext user, CartLineInput input) {
+<span class="fc" id="L175">        requireTier3();</span>
+<span class="fc" id="L176">        StoredGroupOrder stored = loadStoredOrThrow(code);</span>
+<span class="fc" id="L177">        requireNotExpired(stored);</span>
+<span class="fc" id="L178">        requireOpen(stored);</span>
+
+<span class="fc" id="L180">        StoredParticipant actor = resolveParticipant(stored, participantToken, user);</span>
+
+<span class="fc" id="L182">        List&lt;OptionSelection&gt; normSel = CartService.normalizeSelections(input.selections());</span>
+<span class="fc" id="L183">        String normNote = CartService.normalizeNote(input.note());</span>
+<span class="fc" id="L184">        validateLineStrict(input.productId(), normSel);</span>
+
+<span class="fc" id="L186">        String itemKey = computeGroupItemKey(actor.id(), input.productId(), normSel, normNote);</span>
+<span class="fc" id="L187">        List&lt;StoredGroupItem&gt; items = new ArrayList&lt;&gt;(stored.items());</span>
+<span class="fc" id="L188">        boolean merged = false;</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        for (int i = 0; i &lt; items.size(); i++) {</span>
+<span class="fc" id="L190">            StoredGroupItem existing = items.get(i);</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">            if (existing.itemKey().equals(itemKey)) {</span>
+<span class="nc" id="L192">                items.set(i, new StoredGroupItem(</span>
+                        itemKey,
+<span class="nc" id="L194">                        existing.participantId(),</span>
+<span class="nc" id="L195">                        existing.productId(),</span>
+<span class="nc" id="L196">                        existing.quantity() + input.quantity(),</span>
+                        normSel,
+                        normNote
+                ));
+<span class="nc" id="L200">                merged = true;</span>
+<span class="nc" id="L201">                break;</span>
+            }
+        }
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        if (!merged) {</span>
+<span class="fc" id="L205">            items.add(new StoredGroupItem(itemKey, actor.id(), input.productId(), input.quantity(), normSel, normNote));</span>
+        }
+
+<span class="fc" id="L208">        Instant now = clock.instant();</span>
+<span class="fc" id="L209">        StoredGroupOrder updated = new StoredGroupOrder(</span>
+<span class="fc" id="L210">                stored.code(),</span>
+<span class="fc" id="L211">                stored.status(),</span>
+<span class="fc" id="L212">                stored.channel(),</span>
+<span class="fc" id="L213">                stored.tableToken(),</span>
+<span class="fc" id="L214">                stored.hostOwnerKey(),</span>
+<span class="fc" id="L215">                stored.hostParticipantId(),</span>
+<span class="fc" id="L216">                stored.branchId(),</span>
+<span class="fc" id="L217">                now.plus(GROUP_TTL),</span>
+<span class="fc" id="L218">                stored.orderId(),</span>
+<span class="fc" id="L219">                stored.participants(),</span>
+                items
+        );
+<span class="fc" id="L222">        saveStored(updated);</span>
+
+<span class="fc" id="L224">        GroupOrder group = toGroupOrder(updated);</span>
+<span class="fc" id="L225">        sseHub.publish(group);</span>
+<span class="fc" id="L226">        return group;</span>
+    }
+
+    public GroupOrder deleteItem(String code, String itemKey, String participantToken, AuthContext user) {
+<span class="fc" id="L230">        requireTier3();</span>
+<span class="fc" id="L231">        StoredGroupOrder stored = loadStoredOrThrow(code);</span>
+<span class="fc" id="L232">        requireNotExpired(stored);</span>
+<span class="fc" id="L233">        requireOpen(stored);</span>
+
+<span class="fc" id="L235">        StoredParticipant actor = resolveParticipant(stored, participantToken, user);</span>
+
+<span class="fc" id="L237">        int idx = -1;</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        for (int i = 0; i &lt; stored.items().size(); i++) {</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">            if (stored.items().get(i).itemKey().equals(itemKey)) {</span>
+<span class="fc" id="L240">                idx = i;</span>
+<span class="fc" id="L241">                break;</span>
+            }
+        }
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">        if (idx &lt; 0) {</span>
+<span class="nc" id="L245">            throw ApiException.notFound(&quot;Không tìm thấy món trong đơn nhóm&quot;);</span>
+        }
+
+<span class="fc" id="L248">        StoredGroupItem target = stored.items().get(idx);</span>
+<span class="fc bfc" id="L249" title="All 4 branches covered.">        if (!actor.isHost() &amp;&amp; !actor.id().equals(target.participantId())) {</span>
+<span class="fc" id="L250">            throw ApiException.forbidden(&quot;Bạn chỉ có thể xoá món của chính mình&quot;);</span>
+        }
+
+<span class="fc" id="L253">        List&lt;StoredGroupItem&gt; items = new ArrayList&lt;&gt;(stored.items());</span>
+<span class="fc" id="L254">        items.remove(idx);</span>
+
+<span class="fc" id="L256">        Instant now = clock.instant();</span>
+<span class="fc" id="L257">        StoredGroupOrder updated = new StoredGroupOrder(</span>
+<span class="fc" id="L258">                stored.code(),</span>
+<span class="fc" id="L259">                stored.status(),</span>
+<span class="fc" id="L260">                stored.channel(),</span>
+<span class="fc" id="L261">                stored.tableToken(),</span>
+<span class="fc" id="L262">                stored.hostOwnerKey(),</span>
+<span class="fc" id="L263">                stored.hostParticipantId(),</span>
+<span class="fc" id="L264">                stored.branchId(),</span>
+<span class="fc" id="L265">                now.plus(GROUP_TTL),</span>
+<span class="fc" id="L266">                stored.orderId(),</span>
+<span class="fc" id="L267">                stored.participants(),</span>
+                items
+        );
+<span class="fc" id="L270">        saveStored(updated);</span>
+
+<span class="fc" id="L272">        GroupOrder group = toGroupOrder(updated);</span>
+<span class="fc" id="L273">        sseHub.publish(group);</span>
+<span class="fc" id="L274">        return group;</span>
+    }
+
+    public GroupOrder lock(AuthContext user, String code) {
+<span class="fc" id="L278">        requireTier3();</span>
+<span class="fc" id="L279">        user.requireAnyRole(&quot;CUSTOMER&quot;, &quot;GUEST&quot;);</span>
+<span class="fc" id="L280">        StoredGroupOrder stored = loadStoredOrThrow(code);</span>
+<span class="fc" id="L281">        requireNotExpired(stored);</span>
+<span class="fc" id="L282">        requireHost(stored, user);</span>
+
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">        if (stored.status() == GroupOrderStatus.CHECKED_OUT) {</span>
+<span class="nc" id="L285">            throw new ApiException(ErrorCode.GROUP_ORDER_LOCKED, &quot;Đơn nhóm đã được tạo đơn&quot;);</span>
+        }
+
+<span class="fc" id="L288">        Instant now = clock.instant();</span>
+<span class="fc" id="L289">        StoredGroupOrder updated = withStatus(stored, GroupOrderStatus.LOCKED, now.plus(GROUP_TTL), stored.orderId());</span>
+<span class="fc" id="L290">        saveStored(updated);</span>
+
+<span class="fc" id="L292">        GroupOrder group = toGroupOrder(updated);</span>
+<span class="fc" id="L293">        sseHub.publish(group);</span>
+<span class="fc" id="L294">        return group;</span>
+    }
+
+    public OrderDto checkout(AuthContext user, String code, CheckoutGroupOrderRequest req) {
+<span class="fc" id="L298">        requireTier3();</span>
+<span class="fc" id="L299">        user.requireAnyRole(&quot;CUSTOMER&quot;, &quot;GUEST&quot;);</span>
+<span class="fc" id="L300">        StoredGroupOrder stored = loadStoredOrThrow(code);</span>
+<span class="fc" id="L301">        requireNotExpired(stored);</span>
+<span class="fc" id="L302">        requireHost(stored, user);</span>
+
+<span class="fc bfc" id="L304" title="All 2 branches covered.">        if (stored.status() == GroupOrderStatus.CHECKED_OUT) {</span>
+<span class="fc" id="L305">            throw new ApiException(ErrorCode.GROUP_ORDER_LOCKED, &quot;Đơn nhóm đã được đặt hàng&quot;);</span>
+        }
+<span class="pc bpc" id="L307" title="2 of 4 branches missed.">        if (stored.items() == null || stored.items().isEmpty()) {</span>
+<span class="nc" id="L308">            throw new ApiException(ErrorCode.CART_EMPTY, &quot;Đơn nhóm chưa có món nào&quot;);</span>
+        }
+
+<span class="fc" id="L311">        List&lt;CartLineInput&gt; lineInputs = stored.items().stream()</span>
+<span class="fc" id="L312">                .map(it -&gt; new CartLineInput(it.productId(), it.quantity(), it.selections(), it.note()))</span>
+<span class="fc" id="L313">                .toList();</span>
+
+<span class="fc" id="L315">        CreateOrderRequest orderReq = new CreateOrderRequest(</span>
+<span class="fc" id="L316">                stored.channel(),</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">                req != null ? req.serviceType() : null,</span>
+<span class="fc" id="L318">                stored.tableToken(),</span>
+                null,
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">                req != null ? req.pickupSlotStart() : null,</span>
+<span class="pc bpc" id="L321" title="1 of 2 branches missed.">                req != null ? req.delivery() : null,</span>
+                lineInputs,
+<span class="pc bpc" id="L323" title="1 of 2 branches missed.">                req != null ? req.voucherCode() : null,</span>
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">                req != null ? req.usePoints() : 0,</span>
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">                req != null ? req.paymentMethod() : null,</span>
+<span class="pc bpc" id="L326" title="1 of 2 branches missed.">                req != null ? req.customerPhone() : null,</span>
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">                req != null ? req.customerName() : null,</span>
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">                req != null ? req.note() : null</span>
+        );
+
+<span class="fc" id="L331">        OrderDto created = orderService.createCustomerOrderFromItems(user, orderReq, lineInputs);</span>
+
+<span class="fc" id="L333">        Instant now = clock.instant();</span>
+<span class="fc" id="L334">        StoredGroupOrder checkedOut = withStatus(stored, GroupOrderStatus.CHECKED_OUT, now.plus(GROUP_TTL), created.id());</span>
+<span class="fc" id="L335">        saveStored(checkedOut);</span>
+
+<span class="fc" id="L337">        GroupOrder group = toGroupOrder(checkedOut);</span>
+<span class="fc" id="L338">        sseHub.publish(group);</span>
+<span class="fc" id="L339">        return created;</span>
+    }
+
+    public SseEmitter stream(String code) {
+<span class="fc" id="L343">        requireTier3();</span>
+<span class="fc" id="L344">        loadStoredOrThrow(code);</span>
+<span class="fc" id="L345">        return sseHub.subscribe(normalizeCode(code));</span>
+    }
+
+    // ==================== HELPERS ====================
+
+    private void requireTier3() {
+<span class="fc bfc" id="L351" title="All 2 branches covered.">        if (appTier &lt; 3) {</span>
+<span class="fc" id="L352">            throw ApiException.featureUnavailable(&quot;Tính năng đơn nhóm chỉ khả dụng từ Tầng 3 (APP_TIER &gt;= 3)&quot;);</span>
+        }
+<span class="fc" id="L354">    }</span>
+
+    private void requireNotExpired(StoredGroupOrder stored) {
+<span class="fc bfc" id="L357" title="All 2 branches covered.">        if (isExpired(stored)) {</span>
+<span class="fc" id="L358">            throw new ApiException(ErrorCode.GROUP_ORDER_EXPIRED, &quot;Đơn nhóm đã hết hạn&quot;);</span>
+        }
+<span class="fc" id="L360">    }</span>
+
+    private boolean isExpired(StoredGroupOrder stored) {
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">        return stored.status() == GroupOrderStatus.EXPIRED</span>
+<span class="pc bpc" id="L364" title="1 of 2 branches missed.">                || stored.expiresAt() == null</span>
+<span class="fc bfc" id="L365" title="All 2 branches covered.">                || !clock.instant().isBefore(stored.expiresAt());</span>
+    }
+
+    private void requireOpen(StoredGroupOrder stored) {
+<span class="pc bpc" id="L369" title="1 of 4 branches missed.">        if (stored.status() == GroupOrderStatus.LOCKED || stored.status() == GroupOrderStatus.CHECKED_OUT) {</span>
+<span class="fc" id="L370">            throw new ApiException(ErrorCode.GROUP_ORDER_LOCKED, &quot;Đơn nhóm đã bị khoá&quot;);</span>
+        }
+<span class="fc" id="L372">    }</span>
+
+    private void requireHost(StoredGroupOrder stored, AuthContext user) {
+<span class="pc bpc" id="L375" title="1 of 4 branches missed.">        if (!user.isAuthenticated() || !stored.hostOwnerKey().equals(user.ownerKey())) {</span>
+<span class="fc" id="L376">            throw ApiException.forbidden(&quot;Chỉ chủ nhóm mới có quyền thực hiện thao tác này&quot;);</span>
+        }
+<span class="fc" id="L378">    }</span>
+
+    private StoredParticipant resolveParticipant(StoredGroupOrder stored, String participantToken, AuthContext user) {
+<span class="pc bpc" id="L381" title="1 of 4 branches missed.">        if (participantToken != null &amp;&amp; !participantToken.isBlank()) {</span>
+<span class="fc" id="L382">            String hash = sha256Hex(participantToken.trim());</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">            for (StoredParticipant p : stored.participants()) {</span>
+<span class="fc bfc" id="L384" title="All 2 branches covered.">                if (hash.equals(p.tokenHash())) {</span>
+<span class="fc" id="L385">                    return p;</span>
+                }
+<span class="fc" id="L387">            }</span>
+<span class="nc" id="L388">            throw ApiException.unauthorized(&quot;Token người tham gia không hợp lệ&quot;);</span>
+        }
+<span class="pc bpc" id="L390" title="3 of 6 branches missed.">        if (user != null &amp;&amp; user.isAuthenticated() &amp;&amp; stored.hostOwnerKey().equals(user.ownerKey())) {</span>
+<span class="pc bpc" id="L391" title="1 of 2 branches missed.">            for (StoredParticipant p : stored.participants()) {</span>
+<span class="pc bpc" id="L392" title="1 of 2 branches missed.">                if (p.isHost()) {</span>
+<span class="fc" id="L393">                    return p;</span>
+                }
+<span class="nc" id="L395">            }</span>
+        }
+<span class="nc" id="L397">        throw ApiException.unauthorized(&quot;Thiếu header X-Participant-Token&quot;);</span>
+    }
+
+    private String resolveHostDisplayName(AuthContext user) {
+<span class="pc bpc" id="L401" title="2 of 4 branches missed.">        if (user.isCustomer() &amp;&amp; user.userId() != null) {</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">            if (userClient != null) {</span>
+                try {
+<span class="fc" id="L404">                    UserClient.UserInfo info = userClient.getUser(user.userId());</span>
+<span class="pc bpc" id="L405" title="5 of 6 branches missed.">                    if (info != null &amp;&amp; info.fullName() != null &amp;&amp; !info.fullName().isBlank()) {</span>
+<span class="nc" id="L406">                        return info.fullName().trim();</span>
+                    }
+<span class="nc" id="L408">                } catch (Exception ignored) {</span>
+<span class="fc" id="L409">                }</span>
+            }
+<span class="fc" id="L411">            return &quot;Khách #&quot; + user.userId();</span>
+        }
+<span class="nc" id="L413">        return &quot;Chủ nhóm&quot;;</span>
+    }
+
+    private String generateUniqueCode() {
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">        for (int attempt = 0; attempt &lt; 10; attempt++) {</span>
+<span class="fc" id="L418">            StringBuilder sb = new StringBuilder(CODE_LENGTH);</span>
+<span class="fc bfc" id="L419" title="All 2 branches covered.">            for (int i = 0; i &lt; CODE_LENGTH; i++) {</span>
+<span class="fc" id="L420">                sb.append(CODE_ALPHABET.charAt(secureRandom.nextInt(CODE_ALPHABET.length())));</span>
+            }
+<span class="fc" id="L422">            String candidate = sb.toString();</span>
+<span class="fc" id="L423">            Boolean exists = redis.hasKey(redisKey(candidate));</span>
+<span class="pc bpc" id="L424" title="2 of 4 branches missed.">            if (exists == null || !exists) {</span>
+<span class="fc" id="L425">                return candidate;</span>
+            }
+        }
+<span class="nc" id="L428">        throw new IllegalStateException(&quot;Cannot generate unique group order code&quot;);</span>
+    }
+
+    private String generateParticipantToken() {
+<span class="fc" id="L432">        byte[] bytes = new byte[TOKEN_BYTES];</span>
+<span class="fc" id="L433">        secureRandom.nextBytes(bytes);</span>
+<span class="fc" id="L434">        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);</span>
+    }
+
+    private String redisKey(String code) {
+<span class="fc" id="L438">        return KEY_PREFIX + normalizeCode(code);</span>
+    }
+
+    private String normalizeCode(String code) {
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        return code == null ? &quot;&quot; : code.trim().toUpperCase(Locale.ROOT);</span>
+    }
+
+    private StoredGroupOrder loadStoredOrThrow(String code) {
+<span class="fc" id="L446">        String raw = redis.opsForValue().get(redisKey(code));</span>
+<span class="pc bpc" id="L447" title="2 of 4 branches missed.">        if (raw == null || raw.isBlank()) {</span>
+<span class="nc" id="L448">            throw ApiException.notFound(&quot;Không tìm thấy đơn nhóm&quot;);</span>
+        }
+        try {
+<span class="fc" id="L451">            return objectMapper.readValue(raw, StoredGroupOrder.class);</span>
+<span class="nc" id="L452">        } catch (Exception e) {</span>
+<span class="nc" id="L453">            throw new IllegalStateException(&quot;Cannot deserialize group order&quot;, e);</span>
+        }
+    }
+
+    private void saveStored(StoredGroupOrder stored) {
+        try {
+<span class="fc" id="L459">            redis.opsForValue().set(redisKey(stored.code()), objectMapper.writeValueAsString(stored), GROUP_TTL);</span>
+<span class="nc" id="L460">        } catch (Exception e) {</span>
+<span class="nc" id="L461">            throw new IllegalStateException(&quot;Cannot serialize group order&quot;, e);</span>
+<span class="fc" id="L462">        }</span>
+<span class="fc" id="L463">    }</span>
+
+    private StoredGroupOrder withStatus(StoredGroupOrder stored, GroupOrderStatus status, Instant expiresAt, Long orderId) {
+<span class="fc" id="L466">        return new StoredGroupOrder(</span>
+<span class="fc" id="L467">                stored.code(),</span>
+                status,
+<span class="fc" id="L469">                stored.channel(),</span>
+<span class="fc" id="L470">                stored.tableToken(),</span>
+<span class="fc" id="L471">                stored.hostOwnerKey(),</span>
+<span class="fc" id="L472">                stored.hostParticipantId(),</span>
+<span class="fc" id="L473">                stored.branchId(),</span>
+                expiresAt,
+                orderId,
+<span class="fc" id="L476">                stored.participants(),</span>
+<span class="fc" id="L477">                stored.items()</span>
+        );
+    }
+
+    private void validateLineStrict(Long productId, List&lt;OptionSelection&gt; selections) {
+<span class="fc" id="L482">        ProductClient.ResolveResponse res = productClient.resolve(</span>
+<span class="fc" id="L483">                new ProductClient.ResolveRequest(List.of(new ProductClient.ResolveItem(0, productId, selections)))</span>
+        );
+<span class="pc bpc" id="L485" title="3 of 6 branches missed.">        if (res != null &amp;&amp; res.problems() != null &amp;&amp; !res.problems().isEmpty()) {</span>
+<span class="nc" id="L486">            throw CartService.mapResolveProblem(res.problems().get(0));</span>
+        }
+<span class="fc" id="L488">    }</span>
+
+    private GroupOrder toGroupOrder(StoredGroupOrder stored) {
+<span class="fc" id="L491">        Map&lt;String, String&gt; nameByParticipantId = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L492">        List&lt;GroupParticipant&gt; participants = new ArrayList&lt;&gt;();</span>
+<span class="pc bpc" id="L493" title="1 of 2 branches missed.">        if (stored.participants() != null) {</span>
+<span class="fc bfc" id="L494" title="All 2 branches covered.">            for (StoredParticipant p : stored.participants()) {</span>
+<span class="fc" id="L495">                nameByParticipantId.put(p.id(), p.displayName());</span>
+<span class="fc" id="L496">                participants.add(new GroupParticipant(</span>
+<span class="fc" id="L497">                        p.id(),</span>
+<span class="fc" id="L498">                        p.displayName(),</span>
+<span class="fc" id="L499">                        p.isHost(),</span>
+<span class="fc" id="L500">                        TimeUtil.toVn(p.joinedAt())</span>
+                ));
+<span class="fc" id="L502">            }</span>
+        }
+
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">        List&lt;StoredGroupItem&gt; storedItems = stored.items() != null ? stored.items() : List.of();</span>
+<span class="fc" id="L506">        Map&lt;Integer, ProductClient.ResolvedLine&gt; lineByRef = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L507">        Map&lt;Integer, ProductClient.ResolveProblem&gt; problemByRef = new HashMap&lt;&gt;();</span>
+
+<span class="fc bfc" id="L509" title="All 2 branches covered.">        if (!storedItems.isEmpty()) {</span>
+<span class="fc" id="L510">            List&lt;ProductClient.ResolveItem&gt; resolveItems = new ArrayList&lt;&gt;(storedItems.size());</span>
+<span class="fc bfc" id="L511" title="All 2 branches covered.">            for (int i = 0; i &lt; storedItems.size(); i++) {</span>
+<span class="fc" id="L512">                StoredGroupItem it = storedItems.get(i);</span>
+<span class="fc" id="L513">                resolveItems.add(new ProductClient.ResolveItem(i, it.productId(), it.selections()));</span>
+            }
+<span class="fc" id="L515">            ProductClient.ResolveResponse resolved = productClient.resolve(new ProductClient.ResolveRequest(resolveItems));</span>
+<span class="pc bpc" id="L516" title="2 of 4 branches missed.">            if (resolved != null &amp;&amp; resolved.lines() != null) {</span>
+<span class="fc bfc" id="L517" title="All 2 branches covered.">                for (ProductClient.ResolvedLine rl : resolved.lines()) {</span>
+<span class="fc" id="L518">                    lineByRef.put(rl.ref(), rl);</span>
+<span class="fc" id="L519">                }</span>
+            }
+<span class="pc bpc" id="L521" title="2 of 4 branches missed.">            if (resolved != null &amp;&amp; resolved.problems() != null) {</span>
+<span class="pc bpc" id="L522" title="1 of 2 branches missed.">                for (ProductClient.ResolveProblem prob : resolved.problems()) {</span>
+<span class="nc" id="L523">                    problemByRef.putIfAbsent(prob.ref(), prob);</span>
+<span class="nc" id="L524">                }</span>
+            }
+        }
+
+<span class="fc" id="L528">        List&lt;GroupLine&gt; lines = new ArrayList&lt;&gt;(storedItems.size());</span>
+<span class="fc" id="L529">        long subtotal = 0L;</span>
+<span class="fc bfc" id="L530" title="All 2 branches covered.">        for (int i = 0; i &lt; storedItems.size(); i++) {</span>
+<span class="fc" id="L531">            StoredGroupItem it = storedItems.get(i);</span>
+<span class="fc" id="L532">            ProductClient.ResolvedLine rl = lineByRef.get(i);</span>
+<span class="fc" id="L533">            ProductClient.ResolveProblem prob = problemByRef.get(i);</span>
+<span class="pc bpc" id="L534" title="2 of 4 branches missed.">            boolean available = (rl != null &amp;&amp; prob == null);</span>
+<span class="pc bpc" id="L535" title="2 of 4 branches missed.">            String issue = prob != null ? prob.code() : (rl == null ? &quot;PRODUCT_UNAVAILABLE&quot; : null);</span>
+<span class="pc bpc" id="L536" title="1 of 2 branches missed.">            long unitPrice = rl != null ? rl.unitPrice() : 0L;</span>
+<span class="fc" id="L537">            long lineTotal = unitPrice * it.quantity();</span>
+<span class="fc" id="L538">            subtotal += lineTotal;</span>
+<span class="fc" id="L539">            lines.add(new GroupLine(</span>
+<span class="fc" id="L540">                    it.itemKey(),</span>
+<span class="fc" id="L541">                    it.participantId(),</span>
+<span class="fc" id="L542">                    nameByParticipantId.getOrDefault(it.participantId(), &quot;Thành viên&quot;),</span>
+<span class="fc" id="L543">                    it.productId(),</span>
+<span class="pc bpc" id="L544" title="1 of 2 branches missed.">                    rl != null ? rl.productName() : (&quot;Sản phẩm #&quot; + it.productId()),</span>
+<span class="pc bpc" id="L545" title="1 of 2 branches missed.">                    rl != null ? rl.imageUrl() : null,</span>
+<span class="pc bpc" id="L546" title="2 of 4 branches missed.">                    rl != null &amp;&amp; rl.chosen() != null ? rl.chosen() : List.of(),</span>
+<span class="fc" id="L547">                    it.quantity(),</span>
+                    unitPrice,
+                    lineTotal,
+<span class="fc" id="L550">                    it.note(),</span>
+                    available,
+                    issue
+            ));
+        }
+
+<span class="fc" id="L556">        return new GroupOrder(</span>
+<span class="fc" id="L557">                stored.code(),</span>
+<span class="fc" id="L558">                stored.status(),</span>
+<span class="fc" id="L559">                stored.channel(),</span>
+<span class="fc" id="L560">                stored.tableToken(),</span>
+                participants,
+                lines,
+                subtotal,
+<span class="fc" id="L564">                TimeUtil.toVn(stored.expiresAt()),</span>
+<span class="fc" id="L565">                stored.orderId(),</span>
+<span class="fc" id="L566">                &quot;/group/&quot; + stored.code()</span>
+        );
+    }
+
+    static String computeGroupItemKey(String participantId, Long productId,
+                                      List&lt;OptionSelection&gt; normSel, String normNote) {
+<span class="fc" id="L572">        return participantId + &quot;:&quot; + CartService.computeItemKey(productId, normSel, normNote);</span>
+    }
+
+    static String sha256Hex(String raw) {
+        try {
+<span class="fc" id="L577">            MessageDigest md = MessageDigest.getInstance(&quot;SHA-256&quot;);</span>
+<span class="fc" id="L578">            return HexFormat.of().formatHex(md.digest(raw.getBytes(StandardCharsets.UTF_8)));</span>
+<span class="nc" id="L579">        } catch (Exception e) {</span>
+<span class="nc" id="L580">            throw new IllegalStateException(&quot;SHA-256 unavailable&quot;, e);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

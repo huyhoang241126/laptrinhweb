@@ -146,4 +146,38 @@ public final class StoreDtos {
             long amountDue
     ) {}
     public record PickupSlotLoad(OffsetDateTime slotStart, int bookedCount) {}
+
+    // Reservations (Tier 3 - H6.6)
+    public record ReservationDto(
+            Long id,
+            String code,
+            Long branchId,
+            Long tableId,
+            String customerName,
+            String phone,
+            int partySize,
+            OffsetDateTime startAt,
+            int durationMinutes,
+            String status,
+            String note,
+            OffsetDateTime createdAt
+    ) {}
+
+    public record ReservationSlot(
+            OffsetDateTime start,
+            boolean available,
+            int tablesLeft
+    ) {}
+
+    public record ReservationCreateRequest(
+            Long branchId,
+            @NotBlank @Size(max = 120) String customerName,
+            @NotBlank @Size(max = 30) String phone,
+            @Min(1) int partySize,
+            @NotNull OffsetDateTime startAt,
+            Integer durationMinutes,
+            @Size(max = 500) String note
+    ) {}
+
+    public record ReservationTableAssignRequest(Long tableId) {}
 }

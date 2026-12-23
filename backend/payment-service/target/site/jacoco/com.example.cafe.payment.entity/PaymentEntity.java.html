@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.entity</a> &gt; <span class="el_source">PaymentEntity.java</span></div><h1>PaymentEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.entity;
+
+import com.example.cafe.payment.dto.PaymentDtos.PaymentMethod;
+import com.example.cafe.payment.dto.PaymentDtos.PaymentState;
+import jakarta.persistence.*;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = &quot;payments&quot;)
+<span class="fc" id="L11">public class PaymentEntity {</span>
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = &quot;order_id&quot;, nullable = false)
+    private Long orderId;
+
+    @Column(name = &quot;bill_id&quot;)
+    private Long billId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PaymentMethod method;
+
+    @Column(nullable = false)
+    private long amount;
+
+    @Column
+    private Long tendered;
+
+    @Column(name = &quot;change_amount&quot;)
+    private Long changeAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PaymentState status;
+
+    @Column(length = 120)
+    private String reference;
+
+    @Column(name = &quot;paid_at&quot;)
+    private Instant paidAt;
+
+    @Column(name = &quot;cashier_id&quot;)
+    private Long cashierId;
+
+    @Column(name = &quot;cashier_name&quot;, length = 150)
+    private String cashierName;
+
+    @Column(name = &quot;shift_id&quot;)
+    private Long shiftId;
+
+    @Column(name = &quot;invoice_number&quot;, length = 32, unique = true)
+    private String invoiceNumber;
+
+<span class="fc" id="L57">    @Column(name = &quot;payment_version&quot;, nullable = false)</span>
+    private long paymentVersion = 1L;
+
+    @Column(name = &quot;created_at&quot;, nullable = false)
+    private Instant createdAt;
+
+<span class="fc" id="L63">    public Long getId() { return id; }</span>
+<span class="fc" id="L64">    public void setId(Long id) { this.id = id; }</span>
+<span class="fc" id="L65">    public Long getOrderId() { return orderId; }</span>
+<span class="fc" id="L66">    public void setOrderId(Long orderId) { this.orderId = orderId; }</span>
+<span class="fc" id="L67">    public Long getBillId() { return billId; }</span>
+<span class="fc" id="L68">    public void setBillId(Long billId) { this.billId = billId; }</span>
+<span class="fc" id="L69">    public PaymentMethod getMethod() { return method; }</span>
+<span class="fc" id="L70">    public void setMethod(PaymentMethod method) { this.method = method; }</span>
+<span class="fc" id="L71">    public long getAmount() { return amount; }</span>
+<span class="fc" id="L72">    public void setAmount(long amount) { this.amount = amount; }</span>
+<span class="fc" id="L73">    public Long getTendered() { return tendered; }</span>
+<span class="fc" id="L74">    public void setTendered(Long tendered) { this.tendered = tendered; }</span>
+<span class="fc" id="L75">    public Long getChangeAmount() { return changeAmount; }</span>
+<span class="fc" id="L76">    public void setChangeAmount(Long changeAmount) { this.changeAmount = changeAmount; }</span>
+<span class="fc" id="L77">    public PaymentState getStatus() { return status; }</span>
+<span class="fc" id="L78">    public void setStatus(PaymentState status) { this.status = status; }</span>
+<span class="fc" id="L79">    public String getReference() { return reference; }</span>
+<span class="fc" id="L80">    public void setReference(String reference) { this.reference = reference; }</span>
+<span class="fc" id="L81">    public Instant getPaidAt() { return paidAt; }</span>
+<span class="fc" id="L82">    public void setPaidAt(Instant paidAt) { this.paidAt = paidAt; }</span>
+<span class="fc" id="L83">    public Long getCashierId() { return cashierId; }</span>
+<span class="fc" id="L84">    public void setCashierId(Long cashierId) { this.cashierId = cashierId; }</span>
+<span class="nc" id="L85">    public String getCashierName() { return cashierName; }</span>
+<span class="fc" id="L86">    public void setCashierName(String cashierName) { this.cashierName = cashierName; }</span>
+<span class="fc" id="L87">    public Long getShiftId() { return shiftId; }</span>
+<span class="fc" id="L88">    public void setShiftId(Long shiftId) { this.shiftId = shiftId; }</span>
+<span class="fc" id="L89">    public String getInvoiceNumber() { return invoiceNumber; }</span>
+<span class="fc" id="L90">    public void setInvoiceNumber(String invoiceNumber) { this.invoiceNumber = invoiceNumber; }</span>
+<span class="fc" id="L91">    public long getPaymentVersion() { return paymentVersion; }</span>
+<span class="fc" id="L92">    public void setPaymentVersion(long paymentVersion) { this.paymentVersion = paymentVersion; }</span>
+<span class="nc" id="L93">    public Instant getCreatedAt() { return createdAt; }</span>
+<span class="fc" id="L94">    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

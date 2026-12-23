@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReviewCaseEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.entity</a> &gt; <span class="el_source">ReviewCaseEntity.java</span></div><h1>ReviewCaseEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.entity;
+
+import jakarta.persistence.*;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = &quot;review_case&quot;)
+<span class="nc" id="L9">public class ReviewCaseEntity {</span>
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = &quot;review_id&quot;, nullable = false, unique = true)
+    private Long reviewId;
+
+    @Column(name = &quot;order_code&quot;, nullable = false, length = 40)
+    private String orderCode;
+
+    @Column(name = &quot;customer_name&quot;, nullable = false, length = 120)
+    private String customerName;
+
+    @Column(nullable = false)
+    private int rating;
+
+    @Column(nullable = false, length = 500)
+    private String comment;
+
+<span class="nc" id="L29">    @Column(nullable = false, length = 24)</span>
+    private String status = &quot;OPEN&quot;;
+
+    @Column(name = &quot;assignee_name&quot;, length = 120)
+    private String assigneeName;
+
+    @Column(name = &quot;resolution_note&quot;, length = 1000)
+    private String resolutionNote;
+
+    @Column(name = &quot;created_at&quot;, nullable = false)
+    private Instant createdAt;
+
+    @Column(name = &quot;updated_at&quot;, nullable = false)
+    private Instant updatedAt;
+
+<span class="nc" id="L44">    public Long getId() { return id; }</span>
+<span class="nc" id="L45">    public void setId(Long id) { this.id = id; }</span>
+<span class="nc" id="L46">    public Long getReviewId() { return reviewId; }</span>
+<span class="nc" id="L47">    public void setReviewId(Long reviewId) { this.reviewId = reviewId; }</span>
+<span class="nc" id="L48">    public String getOrderCode() { return orderCode; }</span>
+<span class="nc" id="L49">    public void setOrderCode(String orderCode) { this.orderCode = orderCode; }</span>
+<span class="nc" id="L50">    public String getCustomerName() { return customerName; }</span>
+<span class="nc" id="L51">    public void setCustomerName(String customerName) { this.customerName = customerName; }</span>
+<span class="nc" id="L52">    public int getRating() { return rating; }</span>
+<span class="nc" id="L53">    public void setRating(int rating) { this.rating = rating; }</span>
+<span class="nc" id="L54">    public String getComment() { return comment; }</span>
+<span class="nc" id="L55">    public void setComment(String comment) { this.comment = comment; }</span>
+<span class="nc" id="L56">    public String getStatus() { return status; }</span>
+<span class="nc" id="L57">    public void setStatus(String status) { this.status = status; }</span>
+<span class="nc" id="L58">    public String getAssigneeName() { return assigneeName; }</span>
+<span class="nc" id="L59">    public void setAssigneeName(String assigneeName) { this.assigneeName = assigneeName; }</span>
+<span class="nc" id="L60">    public String getResolutionNote() { return resolutionNote; }</span>
+<span class="nc" id="L61">    public void setResolutionNote(String resolutionNote) { this.resolutionNote = resolutionNote; }</span>
+<span class="nc" id="L62">    public Instant getCreatedAt() { return createdAt; }</span>
+<span class="nc" id="L63">    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }</span>
+<span class="nc" id="L64">    public Instant getUpdatedAt() { return updatedAt; }</span>
+<span class="nc" id="L65">    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

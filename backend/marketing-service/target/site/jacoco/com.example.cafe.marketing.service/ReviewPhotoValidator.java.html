@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReviewPhotoValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">ReviewPhotoValidator.java</span></div><h1>ReviewPhotoValidator.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Path;
+import java.util.regex.Pattern;
+
+/**
+ * Kiểm tra ảnh đánh giá theo H8.4:
+ * - Tối đa 3 ảnh, mỗi ảnh &lt;= 2 MB (413 FILE_TOO_LARGE)
+ * - Magic bytes: JPEG (FF D8 FF), PNG (89 50 4E 47), WebP (RIFF....WEBP) (415 UNSUPPORTED_MEDIA_TYPE)
+ * - Chặn path traversal (..) khi phục vụ ảnh
+ */
+@Component
+<span class="fc" id="L17">public class ReviewPhotoValidator {</span>
+
+    public static final int MAX_PHOTOS = 3;
+    public static final long MAX_FILE_SIZE_BYTES = 2L * 1024L * 1024L;
+<span class="fc" id="L21">    private static final Pattern SAFE_FILENAME = Pattern.compile(&quot;^[a-zA-Z0-9._-]+$&quot;);</span>
+
+<span class="fc" id="L23">    public record ValidatedImage(String extension, String contentType) {}</span>
+
+    public void validateCount(int count) {
+<span class="fc bfc" id="L26" title="All 2 branches covered.">        if (count &gt; MAX_PHOTOS) {</span>
+<span class="fc" id="L27">            throw ApiException.validation(&quot;Tối đa &quot; + MAX_PHOTOS + &quot; ảnh cho mỗi đánh giá&quot;);</span>
+        }
+<span class="fc" id="L29">    }</span>
+
+    public ValidatedImage validateBytes(byte[] bytes) {
+<span class="pc bpc" id="L32" title="2 of 4 branches missed.">        if (bytes == null || bytes.length == 0) {</span>
+<span class="nc" id="L33">            throw new ApiException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, &quot;Tệp ảnh rỗng hoặc không hợp lệ&quot;);</span>
+        }
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        if (bytes.length &gt; MAX_FILE_SIZE_BYTES) {</span>
+<span class="fc" id="L36">            throw new ApiException(ErrorCode.FILE_TOO_LARGE, &quot;Kích thước ảnh vượt quá 2 MB&quot;);</span>
+        }
+<span class="fc" id="L38">        return detectMagicBytes(bytes);</span>
+    }
+
+    public ValidatedImage detectMagicBytes(byte[] bytes) {
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">        if (bytes == null) {</span>
+<span class="nc" id="L43">            throw new ApiException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, &quot;Định dạng ảnh không được hỗ trợ&quot;);</span>
+        }
+        // JPEG: FF D8 FF
+<span class="pc bpc" id="L46" title="3 of 8 branches missed.">        if (bytes.length &gt;= 3</span>
+                &amp;&amp; (bytes[0] &amp; 0xFF) == 0xFF
+                &amp;&amp; (bytes[1] &amp; 0xFF) == 0xD8
+                &amp;&amp; (bytes[2] &amp; 0xFF) == 0xFF) {
+<span class="fc" id="L50">            return new ValidatedImage(&quot;jpg&quot;, &quot;image/jpeg&quot;);</span>
+        }
+        // PNG: 89 50 4E 47
+<span class="pc bpc" id="L53" title="4 of 10 branches missed.">        if (bytes.length &gt;= 4</span>
+                &amp;&amp; (bytes[0] &amp; 0xFF) == 0x89
+                &amp;&amp; (bytes[1] &amp; 0xFF) == 0x50
+                &amp;&amp; (bytes[2] &amp; 0xFF) == 0x4E
+                &amp;&amp; (bytes[3] &amp; 0xFF) == 0x47) {
+<span class="fc" id="L58">            return new ValidatedImage(&quot;png&quot;, &quot;image/png&quot;);</span>
+        }
+        // WebP: RIFF....WEBP
+<span class="pc bpc" id="L61" title="8 of 18 branches missed.">        if (bytes.length &gt;= 12</span>
+                &amp;&amp; bytes[0] == 'R' &amp;&amp; bytes[1] == 'I' &amp;&amp; bytes[2] == 'F' &amp;&amp; bytes[3] == 'F'
+                &amp;&amp; bytes[8] == 'W' &amp;&amp; bytes[9] == 'E' &amp;&amp; bytes[10] == 'B' &amp;&amp; bytes[11] == 'P') {
+<span class="fc" id="L64">            return new ValidatedImage(&quot;webp&quot;, &quot;image/webp&quot;);</span>
+        }
+<span class="fc" id="L66">        throw new ApiException(ErrorCode.UNSUPPORTED_MEDIA_TYPE,</span>
+                &quot;Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP hợp lệ&quot;);
+    }
+
+    public Path resolveSafePath(Path baseDir, String filename) {
+<span class="pc bpc" id="L71" title="1 of 4 branches missed.">        if (filename == null || filename.isBlank()</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">                || filename.contains(&quot;..&quot;)</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">                || filename.contains(&quot;/&quot;)</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">                || filename.contains(&quot;\\&quot;)</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">                || !SAFE_FILENAME.matcher(filename).matches()) {</span>
+<span class="fc" id="L76">            throw ApiException.validation(&quot;Tên tệp ảnh không hợp lệ&quot;);</span>
+        }
+<span class="fc" id="L78">        Path normalizedBase = baseDir.toAbsolutePath().normalize();</span>
+<span class="fc" id="L79">        Path resolved = normalizedBase.resolve(filename).normalize();</span>
+<span class="pc bpc" id="L80" title="2 of 4 branches missed.">        if (!resolved.startsWith(normalizedBase) || resolved.equals(normalizedBase)) {</span>
+<span class="nc" id="L81">            throw ApiException.validation(&quot;Đường dẫn ảnh không hợp lệ&quot;);</span>
+        }
+<span class="fc" id="L83">        return resolved;</span>
+    }
+
+    public String contentTypeForFilename(String filename) {
+<span class="nc" id="L87">        String lower = filename.toLowerCase();</span>
+<span class="nc bnc" id="L88" title="All 4 branches missed.">        if (lower.endsWith(&quot;.jpg&quot;) || lower.endsWith(&quot;.jpeg&quot;)) {</span>
+<span class="nc" id="L89">            return &quot;image/jpeg&quot;;</span>
+        }
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        if (lower.endsWith(&quot;.png&quot;)) {</span>
+<span class="nc" id="L92">            return &quot;image/png&quot;;</span>
+        }
+<span class="nc bnc" id="L94" title="All 2 branches missed.">        if (lower.endsWith(&quot;.webp&quot;)) {</span>
+<span class="nc" id="L95">            return &quot;image/webp&quot;;</span>
+        }
+<span class="nc" id="L97">        return &quot;application/octet-stream&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

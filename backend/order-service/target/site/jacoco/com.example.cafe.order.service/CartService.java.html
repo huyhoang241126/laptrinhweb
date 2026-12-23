@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CartService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">CartService.java</span></div><h1>CartService.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.order.client.ProductClient;
+import com.example.cafe.order.dto.CartDtos.*;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Giỏ hàng Redis theo B8:
+ * khoá cart:{ownerKey} (u:{userId} TTL 7 ngày, g:{sessionId} TTL 4 giờ, gia hạn khi ghi).
+ */
+@Service
+public class CartService {
+<span class="fc" id="L25">    public static final Duration USER_CART_TTL = Duration.ofDays(7);</span>
+<span class="fc" id="L26">    public static final Duration GUEST_CART_TTL = Duration.ofHours(4);</span>
+
+    private final StringRedisTemplate redis;
+    private final ObjectMapper objectMapper;
+    private final ProductClient productClient;
+
+<span class="nc" id="L32">    public CartService(StringRedisTemplate redis, ObjectMapper objectMapper, ProductClient productClient) {</span>
+<span class="nc" id="L33">        this.redis = redis;</span>
+<span class="nc" id="L34">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L35">        this.productClient = productClient;</span>
+<span class="nc" id="L36">    }</span>
+
+    public String cartKey(AuthContext user) {
+<span class="nc" id="L39">        return &quot;cart:&quot; + user.ownerKey();</span>
+    }
+
+    public Duration cartTtl(AuthContext user) {
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        return user.isGuest() ? GUEST_CART_TTL : USER_CART_TTL;</span>
+    }
+
+    public List&lt;StoredCartItem&gt; loadStored(AuthContext user) {
+<span class="nc" id="L47">        String raw = redis.opsForValue().get(cartKey(user));</span>
+<span class="nc bnc" id="L48" title="All 4 branches missed.">        if (raw == null || raw.isBlank()) return new ArrayList&lt;&gt;();</span>
+        try {
+<span class="nc" id="L50">            return new ArrayList&lt;&gt;(objectMapper.readValue(raw, new TypeReference&lt;List&lt;StoredCartItem&gt;&gt;() {}));</span>
+<span class="nc" id="L51">        } catch (Exception e) {</span>
+<span class="nc" id="L52">            return new ArrayList&lt;&gt;();</span>
+        }
+    }
+
+    public void saveStored(AuthContext user, List&lt;StoredCartItem&gt; items) {
+<span class="nc" id="L57">        String key = cartKey(user);</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">        if (items.isEmpty()) {</span>
+<span class="nc" id="L59">            redis.delete(key);</span>
+<span class="nc" id="L60">            return;</span>
+        }
+        try {
+<span class="nc" id="L63">            redis.opsForValue().set(key, objectMapper.writeValueAsString(items), cartTtl(user));</span>
+<span class="nc" id="L64">        } catch (Exception e) {</span>
+<span class="nc" id="L65">            throw new IllegalStateException(&quot;Cannot serialize cart&quot;, e);</span>
+<span class="nc" id="L66">        }</span>
+<span class="nc" id="L67">    }</span>
+
+    public void clear(AuthContext user) {
+<span class="nc" id="L70">        redis.delete(cartKey(user));</span>
+<span class="nc" id="L71">    }</span>
+
+    public Cart getCart(AuthContext user) {
+<span class="nc" id="L74">        List&lt;StoredCartItem&gt; stored = loadStored(user);</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">        if (stored.isEmpty()) {</span>
+<span class="nc" id="L76">            return new Cart(List.of(), 0, 0L);</span>
+        }
+<span class="nc" id="L78">        List&lt;ProductClient.ResolveItem&gt; resolveItems = new ArrayList&lt;&gt;(stored.size());</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        for (int i = 0; i &lt; stored.size(); i++) {</span>
+<span class="nc" id="L80">            StoredCartItem s = stored.get(i);</span>
+<span class="nc" id="L81">            resolveItems.add(new ProductClient.ResolveItem(i, s.productId(), s.selections()));</span>
+        }
+<span class="nc" id="L83">        ProductClient.ResolveResponse resolved = productClient.resolve(new ProductClient.ResolveRequest(resolveItems));</span>
+<span class="nc" id="L84">        return buildCart(stored, resolved);</span>
+    }
+
+    public Cart addItem(AuthContext user, CartLineInput input) {
+<span class="nc" id="L88">        List&lt;OptionSelection&gt; normSel = normalizeSelections(input.selections());</span>
+<span class="nc" id="L89">        String normNote = normalizeNote(input.note());</span>
+
+<span class="nc" id="L91">        validateLineStrict(input.productId(), normSel);</span>
+
+<span class="nc" id="L93">        String itemKey = computeItemKey(input.productId(), normSel, normNote);</span>
+<span class="nc" id="L94">        List&lt;StoredCartItem&gt; stored = loadStored(user);</span>
+<span class="nc" id="L95">        boolean merged = false;</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        for (int i = 0; i &lt; stored.size(); i++) {</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">            if (stored.get(i).itemKey().equals(itemKey)) {</span>
+<span class="nc" id="L98">                StoredCartItem existing = stored.get(i);</span>
+<span class="nc" id="L99">                stored.set(i, new StoredCartItem(itemKey, existing.productId(),</span>
+<span class="nc" id="L100">                        existing.quantity() + input.quantity(), normSel, normNote));</span>
+<span class="nc" id="L101">                merged = true;</span>
+<span class="nc" id="L102">                break;</span>
+            }
+        }
+<span class="nc bnc" id="L105" title="All 2 branches missed.">        if (!merged) {</span>
+<span class="nc" id="L106">            stored.add(new StoredCartItem(itemKey, input.productId(), input.quantity(), normSel, normNote));</span>
+        }
+<span class="nc" id="L108">        saveStored(user, stored);</span>
+<span class="nc" id="L109">        return getCart(user);</span>
+    }
+
+    public Cart updateItem(AuthContext user, String itemKey, UpdateCartLineRequest req) {
+<span class="nc" id="L113">        List&lt;StoredCartItem&gt; stored = loadStored(user);</span>
+<span class="nc" id="L114">        int idx = -1;</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">        for (int i = 0; i &lt; stored.size(); i++) {</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">            if (stored.get(i).itemKey().equals(itemKey)) {</span>
+<span class="nc" id="L117">                idx = i;</span>
+<span class="nc" id="L118">                break;</span>
+            }
+        }
+<span class="nc bnc" id="L121" title="All 2 branches missed.">        if (idx &lt; 0) {</span>
+<span class="nc" id="L122">            throw ApiException.notFound();</span>
+        }
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        if (req.quantity() &lt;= 0) {</span>
+<span class="nc" id="L125">            stored.remove(idx);</span>
+<span class="nc" id="L126">            saveStored(user, stored);</span>
+<span class="nc" id="L127">            return getCart(user);</span>
+        }
+
+<span class="nc" id="L130">        StoredCartItem existing = stored.get(idx);</span>
+<span class="nc bnc" id="L131" title="All 2 branches missed.">        List&lt;OptionSelection&gt; normSel = req.selections() != null</span>
+<span class="nc" id="L132">                ? normalizeSelections(req.selections()) : existing.selections();</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">        String normNote = normalizeNote(req.note() != null ? req.note() : existing.note());</span>
+
+<span class="nc" id="L135">        validateLineStrict(existing.productId(), normSel);</span>
+
+<span class="nc" id="L137">        String newKey = computeItemKey(existing.productId(), normSel, normNote);</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        if (newKey.equals(itemKey)) {</span>
+<span class="nc" id="L139">            stored.set(idx, new StoredCartItem(newKey, existing.productId(), req.quantity(), normSel, normNote));</span>
+        } else {
+<span class="nc" id="L141">            stored.remove(idx);</span>
+<span class="nc" id="L142">            boolean merged = false;</span>
+<span class="nc bnc" id="L143" title="All 2 branches missed.">            for (int i = 0; i &lt; stored.size(); i++) {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">                if (stored.get(i).itemKey().equals(newKey)) {</span>
+<span class="nc" id="L145">                    StoredCartItem other = stored.get(i);</span>
+<span class="nc" id="L146">                    stored.set(i, new StoredCartItem(newKey, other.productId(),</span>
+<span class="nc" id="L147">                            other.quantity() + req.quantity(), normSel, normNote));</span>
+<span class="nc" id="L148">                    merged = true;</span>
+<span class="nc" id="L149">                    break;</span>
+                }
+            }
+<span class="nc bnc" id="L152" title="All 2 branches missed.">            if (!merged) {</span>
+<span class="nc" id="L153">                stored.add(new StoredCartItem(newKey, existing.productId(), req.quantity(), normSel, normNote));</span>
+            }
+        }
+<span class="nc" id="L156">        saveStored(user, stored);</span>
+<span class="nc" id="L157">        return getCart(user);</span>
+    }
+
+    public Cart removeItem(AuthContext user, String itemKey) {
+<span class="nc" id="L161">        List&lt;StoredCartItem&gt; stored = loadStored(user);</span>
+<span class="nc" id="L162">        stored.removeIf(i -&gt; i.itemKey().equals(itemKey));</span>
+<span class="nc" id="L163">        saveStored(user, stored);</span>
+<span class="nc" id="L164">        return getCart(user);</span>
+    }
+
+    public Cart clearCart(AuthContext user) {
+<span class="nc" id="L168">        clear(user);</span>
+<span class="nc" id="L169">        return new Cart(List.of(), 0, 0L);</span>
+    }
+
+    public void addRawValidated(AuthContext user, CartLineInput input) {
+<span class="nc" id="L173">        List&lt;OptionSelection&gt; normSel = normalizeSelections(input.selections());</span>
+<span class="nc" id="L174">        String normNote = normalizeNote(input.note());</span>
+<span class="nc" id="L175">        String itemKey = computeItemKey(input.productId(), normSel, normNote);</span>
+<span class="nc" id="L176">        List&lt;StoredCartItem&gt; stored = loadStored(user);</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">        for (int i = 0; i &lt; stored.size(); i++) {</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">            if (stored.get(i).itemKey().equals(itemKey)) {</span>
+<span class="nc" id="L179">                StoredCartItem existing = stored.get(i);</span>
+<span class="nc" id="L180">                stored.set(i, new StoredCartItem(itemKey, existing.productId(),</span>
+<span class="nc" id="L181">                        existing.quantity() + input.quantity(), normSel, normNote));</span>
+<span class="nc" id="L182">                saveStored(user, stored);</span>
+<span class="nc" id="L183">                return;</span>
+            }
+        }
+<span class="nc" id="L186">        stored.add(new StoredCartItem(itemKey, input.productId(), input.quantity(), normSel, normNote));</span>
+<span class="nc" id="L187">        saveStored(user, stored);</span>
+<span class="nc" id="L188">    }</span>
+
+    private void validateLineStrict(Long productId, List&lt;OptionSelection&gt; selections) {
+<span class="nc" id="L191">        ProductClient.ResolveResponse res = productClient.resolve(</span>
+<span class="nc" id="L192">                new ProductClient.ResolveRequest(List.of(new ProductClient.ResolveItem(0, productId, selections)))</span>
+        );
+<span class="nc bnc" id="L194" title="All 6 branches missed.">        if (res != null &amp;&amp; res.problems() != null &amp;&amp; !res.problems().isEmpty()) {</span>
+<span class="nc" id="L195">            ProductClient.ResolveProblem p = res.problems().get(0);</span>
+<span class="nc" id="L196">            throw mapResolveProblem(p);</span>
+        }
+<span class="nc" id="L198">    }</span>
+
+    public static ApiException mapResolveProblem(ProductClient.ResolveProblem p) {
+<span class="nc" id="L201">        ErrorCode code = parseErrorCode(p.code());</span>
+<span class="nc bnc" id="L202" title="All 5 branches missed.">        String message = switch (code) {</span>
+<span class="nc" id="L203">            case PRODUCT_UNAVAILABLE -&gt; &quot;Sản phẩm hiện không khả dụng&quot;;</span>
+<span class="nc" id="L204">            case OPTION_UNAVAILABLE -&gt; &quot;Tuỳ chọn hiện không khả dụng&quot;;</span>
+<span class="nc" id="L205">            case OPTION_INVALID -&gt; &quot;Tuỳ chọn không hợp lệ&quot;;</span>
+<span class="nc" id="L206">            case NOT_FOUND -&gt; &quot;Không tìm thấy sản phẩm&quot;;</span>
+<span class="nc" id="L207">            default -&gt; &quot;Không thể kiểm tra sản phẩm&quot;;</span>
+        };
+<span class="nc" id="L209">        return new ApiException(code, message);</span>
+    }
+
+    private static ErrorCode parseErrorCode(String raw) {
+<span class="nc bnc" id="L213" title="All 2 branches missed.">        if (raw == null) return ErrorCode.PRODUCT_UNAVAILABLE;</span>
+        try {
+<span class="nc" id="L215">            return ErrorCode.valueOf(raw);</span>
+<span class="nc" id="L216">        } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L217">            return ErrorCode.PRODUCT_UNAVAILABLE;</span>
+        }
+    }
+
+    private Cart buildCart(List&lt;StoredCartItem&gt; stored, ProductClient.ResolveResponse resolved) {
+<span class="nc" id="L222">        Map&lt;Integer, ProductClient.ResolvedLine&gt; lineByRef = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L223" title="All 4 branches missed.">        if (resolved != null &amp;&amp; resolved.lines() != null) {</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">            for (ProductClient.ResolvedLine l : resolved.lines()) {</span>
+<span class="nc" id="L225">                lineByRef.put(l.ref(), l);</span>
+<span class="nc" id="L226">            }</span>
+        }
+<span class="nc" id="L228">        Map&lt;Integer, ProductClient.ResolveProblem&gt; problemByRef = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L229" title="All 4 branches missed.">        if (resolved != null &amp;&amp; resolved.problems() != null) {</span>
+<span class="nc bnc" id="L230" title="All 2 branches missed.">            for (ProductClient.ResolveProblem p : resolved.problems()) {</span>
+<span class="nc" id="L231">                problemByRef.putIfAbsent(p.ref(), p);</span>
+<span class="nc" id="L232">            }</span>
+        }
+
+<span class="nc" id="L235">        List&lt;CartLine&gt; lines = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L236">        int itemCount = 0;</span>
+<span class="nc" id="L237">        long subtotal = 0L;</span>
+<span class="nc bnc" id="L238" title="All 2 branches missed.">        for (int i = 0; i &lt; stored.size(); i++) {</span>
+<span class="nc" id="L239">            StoredCartItem s = stored.get(i);</span>
+<span class="nc" id="L240">            ProductClient.ResolvedLine rl = lineByRef.get(i);</span>
+<span class="nc" id="L241">            ProductClient.ResolveProblem prob = problemByRef.get(i);</span>
+<span class="nc bnc" id="L242" title="All 4 branches missed.">            boolean available = (rl != null &amp;&amp; prob == null);</span>
+<span class="nc bnc" id="L243" title="All 4 branches missed.">            String issue = prob != null ? prob.code() : (rl == null ? &quot;PRODUCT_UNAVAILABLE&quot; : null);</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">            long unitPrice = rl != null ? rl.unitPrice() : 0L;</span>
+<span class="nc" id="L245">            long lineTotal = unitPrice * s.quantity();</span>
+<span class="nc" id="L246">            lines.add(new CartLine(</span>
+<span class="nc" id="L247">                    s.itemKey(),</span>
+<span class="nc" id="L248">                    s.productId(),</span>
+<span class="nc bnc" id="L249" title="All 2 branches missed.">                    rl != null ? rl.productName() : (&quot;Sản phẩm #&quot; + s.productId()),</span>
+<span class="nc bnc" id="L250" title="All 2 branches missed.">                    rl != null ? rl.imageUrl() : null,</span>
+<span class="nc bnc" id="L251" title="All 4 branches missed.">                    rl != null &amp;&amp; rl.chosen() != null ? rl.chosen() : List.of(),</span>
+<span class="nc" id="L252">                    s.quantity(),</span>
+                    unitPrice,
+                    lineTotal,
+<span class="nc" id="L255">                    s.note(),</span>
+                    available,
+                    issue
+            ));
+<span class="nc" id="L259">            itemCount += s.quantity();</span>
+<span class="nc" id="L260">            subtotal += lineTotal;</span>
+        }
+<span class="nc" id="L262">        return new Cart(lines, itemCount, subtotal);</span>
+    }
+
+    public static List&lt;OptionSelection&gt; normalizeSelections(List&lt;OptionSelection&gt; selections) {
+<span class="pc bpc" id="L266" title="1 of 4 branches missed.">        if (selections == null || selections.isEmpty()) return List.of();</span>
+<span class="fc" id="L267">        return selections.stream()</span>
+<span class="pc bpc" id="L268" title="2 of 4 branches missed.">                .filter(s -&gt; s.optionIds() != null &amp;&amp; !s.optionIds().isEmpty())</span>
+<span class="fc" id="L269">                .map(s -&gt; new OptionSelection(</span>
+<span class="fc" id="L270">                        s.groupId(),</span>
+<span class="fc" id="L271">                        s.optionIds().stream().distinct().sorted().toList()</span>
+                ))
+<span class="fc" id="L273">                .sorted(Comparator.comparing(OptionSelection::groupId))</span>
+<span class="fc" id="L274">                .toList();</span>
+    }
+
+    public static String normalizeNote(String note) {
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        if (note == null) return null;</span>
+<span class="fc" id="L279">        String trimmed = note.trim();</span>
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">        return trimmed.isEmpty() ? null : trimmed;</span>
+    }
+
+    public static String computeItemKey(Long productId, List&lt;OptionSelection&gt; normSel, String normNote) {
+<span class="fc" id="L284">        String selStr = normSel.stream()</span>
+<span class="fc" id="L285">                .map(s -&gt; s.groupId() + &quot;:&quot; + s.optionIds().stream().map(String::valueOf).collect(Collectors.joining(&quot;,&quot;)))</span>
+<span class="fc" id="L286">                .collect(Collectors.joining(&quot;|&quot;));</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">        String raw = productId + &quot;#&quot; + selStr + &quot;#&quot; + (normNote == null ? &quot;&quot; : normNote);</span>
+        try {
+<span class="fc" id="L289">            MessageDigest md = MessageDigest.getInstance(&quot;SHA-256&quot;);</span>
+<span class="fc" id="L290">            return HexFormat.of().formatHex(md.digest(raw.getBytes(StandardCharsets.UTF_8))).substring(0, 16);</span>
+<span class="nc" id="L291">        } catch (Exception e) {</span>
+<span class="nc" id="L292">            return Integer.toHexString(raw.hashCode());</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentEventConsumer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">PaymentEventConsumer.java</span></div><h1>PaymentEventConsumer.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.order.entity.ProcessedEventEntity;
+import com.example.cafe.order.entity.ProcessedEventId;
+import com.example.cafe.order.repository.ProcessedEventRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+
+/**
+ * Consumer lắng nghe topic payment.events (B9):
+ * idempotent qua bảng processed_event, xử lý PAYMENT_COMPLETED theo payment_version.
+ */
+@Component
+public class PaymentEventConsumer {
+<span class="fc" id="L26">    private static final Logger log = LoggerFactory.getLogger(PaymentEventConsumer.class);</span>
+    public static final String CONSUMER_NAME = &quot;order-service&quot;;
+
+    private final ProcessedEventRepository processedRepo;
+    private final OrderService orderService;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public PaymentEventConsumer(ProcessedEventRepository processedRepo,
+                                OrderService orderService,
+                                ObjectMapper objectMapper,
+<span class="fc" id="L37">                                Clock clock) {</span>
+<span class="fc" id="L38">        this.processedRepo = processedRepo;</span>
+<span class="fc" id="L39">        this.orderService = orderService;</span>
+<span class="fc" id="L40">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L41">        this.clock = clock;</span>
+<span class="fc" id="L42">    }</span>
+
+    @KafkaListener(
+            topics = Topics.PAYMENT_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:order-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onPaymentEvent(String message) throws Exception {
+<span class="fc" id="L51">        EventEnvelope&lt;JsonNode&gt; envelope = objectMapper.readValue(</span>
+<span class="fc" id="L52">                message, new TypeReference&lt;EventEnvelope&lt;JsonNode&gt;&gt;() {}</span>
+        );
+<span class="pc bpc" id="L54" title="3 of 6 branches missed.">        if (envelope == null || envelope.eventId() == null || envelope.eventId().isBlank()) {</span>
+<span class="nc" id="L55">            log.warn(&quot;Skipping payment event without eventId&quot;);</span>
+<span class="nc" id="L56">            return;</span>
+        }
+<span class="fc" id="L58">        ProcessedEventId id = new ProcessedEventId(envelope.eventId(), CONSUMER_NAME);</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        if (processedRepo.existsById(id)) {</span>
+<span class="fc" id="L60">            log.debug(&quot;Duplicate payment event {} ignored&quot;, envelope.eventId());</span>
+<span class="fc" id="L61">            return;</span>
+        }
+
+<span class="pc bpc" id="L64" title="3 of 4 branches missed.">        if (EventPayloads.PAYMENT_COMPLETED.equals(envelope.eventType()) &amp;&amp; envelope.payload() != null) {</span>
+<span class="nc" id="L65">            EventPayloads.PaymentCompletedPayload payload = objectMapper.treeToValue(</span>
+<span class="nc" id="L66">                    envelope.payload(), EventPayloads.PaymentCompletedPayload.class</span>
+            );
+<span class="nc" id="L68">            orderService.applyPaymentCompleted(payload);</span>
+<span class="pc bpc" id="L69" title="2 of 4 branches missed.">        } else if (EventPayloads.REFUND_PROCESSED.equals(envelope.eventType()) &amp;&amp; envelope.payload() != null) {</span>
+<span class="fc" id="L70">            EventPayloads.RefundEventPayload payload = objectMapper.treeToValue(</span>
+<span class="fc" id="L71">                    envelope.payload(), EventPayloads.RefundEventPayload.class</span>
+            );
+<span class="fc" id="L73">            orderService.applyRefundProcessed(payload);</span>
+        }
+
+<span class="fc" id="L76">        processedRepo.save(new ProcessedEventEntity(envelope.eventId(), CONSUMER_NAME, clock.instant()));</span>
+<span class="fc" id="L77">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

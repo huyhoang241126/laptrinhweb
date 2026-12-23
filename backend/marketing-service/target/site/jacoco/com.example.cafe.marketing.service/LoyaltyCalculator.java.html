@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoyaltyCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">LoyaltyCalculator.java</span></div><h1>LoyaltyCalculator.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+
+import com.example.cafe.marketing.dto.MarketingDtos.CustomerSegment;
+import com.example.cafe.marketing.dto.MarketingDtos.MarketingSettingsDto;
+import com.example.cafe.marketing.dto.MarketingDtos.MemberTier;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+/**
+ * Lớp nghiệp vụ thuần cho tính điểm, hạng thành viên và phân khúc CRM (H5.2, H8.3, H8.5, U8).
+ */
+@Component
+<span class="fc" id="L15">public class LoyaltyCalculator {</span>
+
+    public MemberTier calculateTier(long spend12m, MarketingSettingsDto settings) {
+<span class="fc" id="L18">        long safeSpend = Math.max(0L, spend12m);</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">        if (safeSpend &gt;= settings.tierThresholds().DIAMOND()) {</span>
+<span class="fc" id="L20">            return MemberTier.DIAMOND;</span>
+        }
+<span class="fc bfc" id="L22" title="All 2 branches covered.">        if (safeSpend &gt;= settings.tierThresholds().GOLD()) {</span>
+<span class="fc" id="L23">            return MemberTier.GOLD;</span>
+        }
+<span class="fc bfc" id="L25" title="All 2 branches covered.">        if (safeSpend &gt;= settings.tierThresholds().SILVER()) {</span>
+<span class="fc" id="L26">            return MemberTier.SILVER;</span>
+        }
+<span class="fc" id="L28">        return MemberTier.MEMBER;</span>
+    }
+
+    public MemberTier nextTier(MemberTier tier) {
+<span class="fc bfc" id="L32" title="All 4 branches covered.">        return switch (tier) {</span>
+<span class="fc" id="L33">            case MEMBER -&gt; MemberTier.SILVER;</span>
+<span class="fc" id="L34">            case SILVER -&gt; MemberTier.GOLD;</span>
+<span class="fc" id="L35">            case GOLD -&gt; MemberTier.DIAMOND;</span>
+<span class="fc" id="L36">            case DIAMOND -&gt; null;</span>
+        };
+    }
+
+    public Long amountToNextTier(long spend12m, MemberTier tier, MarketingSettingsDto settings) {
+<span class="fc" id="L41">        long safeSpend = Math.max(0L, spend12m);</span>
+<span class="fc bfc" id="L42" title="All 4 branches covered.">        return switch (tier) {</span>
+<span class="fc" id="L43">            case MEMBER -&gt; Math.max(0L, settings.tierThresholds().SILVER() - safeSpend);</span>
+<span class="fc" id="L44">            case SILVER -&gt; Math.max(0L, settings.tierThresholds().GOLD() - safeSpend);</span>
+<span class="fc" id="L45">            case GOLD -&gt; Math.max(0L, settings.tierThresholds().DIAMOND() - safeSpend);</span>
+<span class="fc" id="L46">            case DIAMOND -&gt; null;</span>
+        };
+    }
+
+    public double multiplierFor(MemberTier tier, MarketingSettingsDto settings) {
+<span class="fc bfc" id="L51" title="All 4 branches covered.">        return switch (tier) {</span>
+<span class="fc" id="L52">            case MEMBER -&gt; settings.tierMultipliers().MEMBER();</span>
+<span class="fc" id="L53">            case SILVER -&gt; settings.tierMultipliers().SILVER();</span>
+<span class="fc" id="L54">            case GOLD -&gt; settings.tierMultipliers().GOLD();</span>
+<span class="fc" id="L55">            case DIAMOND -&gt; settings.tierMultipliers().DIAMOND();</span>
+        };
+    }
+
+    /**
+     * H5.2: pointsToEarn = floor(floor(netAmount / pointsPerAmount) * multiplier).
+     * Trong đó netAmount = max(0, subtotal - voucherDiscount - pointsDiscount).
+     */
+    public int calculatePointsToEarn(long netAmount, MemberTier tier, MarketingSettingsDto settings) {
+<span class="pc bpc" id="L64" title="1 of 4 branches missed.">        if (netAmount &lt;= 0 || settings.pointsPerAmount() &lt;= 0) {</span>
+<span class="fc" id="L65">            return 0;</span>
+        }
+<span class="fc" id="L67">        long basePoints = netAmount / settings.pointsPerAmount();</span>
+<span class="fc" id="L68">        double multiplier = multiplierFor(tier, settings);</span>
+<span class="fc" id="L69">        return (int) Math.floor(basePoints * multiplier);</span>
+    }
+
+    public long calculatePointsDiscount(int usePoints, MarketingSettingsDto settings) {
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        if (usePoints &lt;= 0) {</span>
+<span class="nc" id="L74">            return 0L;</span>
+        }
+<span class="fc" id="L76">        return (long) usePoints * settings.pointValue();</span>
+    }
+
+    /**
+     * H5.2: điểm đổi tối đa không vượt quá số dư và không vượt quá 50% của (subtotal - voucherDiscount).
+     */
+    public int maxRedeemablePoints(long subtotalAfterVoucher, int availablePoints, MarketingSettingsDto settings) {
+<span class="pc bpc" id="L83" title="3 of 6 branches missed.">        if (subtotalAfterVoucher &lt;= 0 || availablePoints &lt;= 0 || settings.pointValue() &lt;= 0) {</span>
+<span class="nc" id="L84">            return 0;</span>
+        }
+<span class="fc" id="L86">        long maxDiscount = subtotalAfterVoucher / 2L;</span>
+<span class="fc" id="L87">        int maxByCap = (int) (maxDiscount / settings.pointValue());</span>
+<span class="fc" id="L88">        return Math.min(availablePoints, maxByCap);</span>
+    }
+
+    /**
+     * Số dư điểm không bao giờ âm (H8.3 / U8).
+     */
+    public int applyDelta(int currentBalance, int delta) {
+<span class="fc" id="L95">        long next = (long) currentBalance + delta;</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        if (next &lt; 0) {</span>
+<span class="fc" id="L97">            return 0;</span>
+        }
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">        if (next &gt; Integer.MAX_VALUE) {</span>
+<span class="nc" id="L100">            return Integer.MAX_VALUE;</span>
+        }
+<span class="fc" id="L102">        return (int) next;</span>
+    }
+
+    /**
+     * H8.5: NEW (0-1 đơn COMPLETED), RETURNING (&gt;= 2 đơn &amp; đơn gần nhất &lt;= inactiveDays),
+     * INACTIVE (đơn gần nhất &gt; inactiveDays).
+     */
+    public CustomerSegment classifySegment(int completedOrderCount, Instant lastOrderAt, int inactiveDays, Instant now) {
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (lastOrderAt != null) {</span>
+<span class="fc" id="L111">            Instant cutoff = now.minus(Math.max(1, inactiveDays), ChronoUnit.DAYS);</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">            if (lastOrderAt.isBefore(cutoff)) {</span>
+<span class="fc" id="L113">                return CustomerSegment.INACTIVE;</span>
+            }
+        }
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        if (completedOrderCount &gt;= 2) {</span>
+<span class="fc" id="L117">            return CustomerSegment.RETURNING;</span>
+        }
+<span class="fc" id="L119">        return CustomerSegment.NEW;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

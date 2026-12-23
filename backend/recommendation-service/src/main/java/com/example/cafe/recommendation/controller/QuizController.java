@@ -1,8 +1,9 @@
 package com.example.cafe.recommendation.controller;
 
 import com.cafe.common.error.ApiException;
-import com.example.cafe.recommendation.client.ProductClient.ProductSummaryDto;
-import com.example.cafe.recommendation.service.RecommendationService;
+import com.cafe.common.web.AuthContextHolder;
+import com.example.cafe.recommendation.dto.QuizDtos.QuizResult;
+import com.example.cafe.recommendation.service.QuizService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -10,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -18,24 +19,41 @@ import java.util.Map;
 public class QuizController {
 
     private final int appTier;
-    private final RecommendationService recommendationService;
+    private final QuizService quizService;
 
     public QuizController(@Value("${app.tier:1}") int appTier,
-                          RecommendationService recommendationService) {
+                          QuizService quizService) {
         this.appTier = appTier;
-        this.recommendationService = recommendationService;
+        this.quizService = quizService;
     }
 
     @GetMapping
     public Map<String, Object> getQuiz() {
         requireTier3();
-        return Map.of("questions", List.of());
+        return Map.of("questions", quizService.getQuestions());
     }
 
     @PostMapping("/answers")
-    public List<ProductSummaryDto> submitAnswers(@RequestBody(required = false) Map<String, Object> body) {
+    public QuizResult submitAnswers(@RequestBody(required = false) Map<String, Object> body) {
         requireTier3();
-        return recommendationService.getPopular(4, null);
+        Map<String, String> answers = extractAnswers(body);
+        return quizService.evaluateAndRecommend(answers, AuthContextHolder.get());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, String> extractAnswers(Map<String, Object> body) {
+        if (body == null || body.isEmpty()) {
+            return Map.of();
+        }
+        Object nested = body.get("answers");
+        Map<?, ?> source = (nested instanceof Map<?, ?> m) ? m : body;
+        Map<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : source.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) {
+                result.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));
+            }
+        }
+        return result;
     }
 
     private void requireTier3() {

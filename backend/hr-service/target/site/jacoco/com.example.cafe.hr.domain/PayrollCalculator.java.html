@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PayrollCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.domain</a> &gt; <span class="el_source">PayrollCalculator.java</span></div><h1>PayrollCalculator.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.domain;
+
+import com.cafe.common.util.TimeUtil;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Lớp thuần tính bảng lương theo quy tắc H8.7 (U10):
+ * - Tách 8 giờ đầu (480 phút) mỗi ngày theo múi Asia/Ho_Chi_Minh thành regularMinutes, phần vượt là overtimeMinutes.
+ * - Hỗ trợ ca qua nửa đêm (tách phút theo từng ngày VN và chỉ tính phần nằm trong tháng yêu cầu).
+ * - gross = (long) Math.floor(hourlyRate * (regularMinutes + 1.5 * overtimeMinutes) / 60.0), net = gross.
+ * - Dòng đã finalized=true không bị tính lại.
+ */
+public final class PayrollCalculator {
+
+    public static final int REGULAR_DAILY_LIMIT_MINUTES = 8 * 60; // 480
+    public static final double OVERTIME_MULTIPLIER = 1.5;
+<span class="fc" id="L26">    public static final ZoneId VN_ZONE = TimeUtil.VN_ZONE;</span>
+
+    private PayrollCalculator() {}
+
+<span class="fc" id="L30">    public record AttendanceInterval(Instant checkIn, Instant checkOut) {}</span>
+
+<span class="fc" id="L32">    public record PayrollSnapshot(</span>
+            int regularMinutes,
+            int overtimeMinutes,
+            long hourlyRate,
+            long gross,
+            long net,
+            boolean finalized
+    ) {}
+
+    public static PayrollSnapshot calculate(YearMonth month, long hourlyRate, List&lt;AttendanceInterval&gt; intervals) {
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">        if (month == null) {</span>
+<span class="nc" id="L43">            throw new IllegalArgumentException(&quot;month must not be null&quot;);</span>
+        }
+<span class="fc" id="L45">        long effectiveRate = Math.max(0L, hourlyRate);</span>
+<span class="fc" id="L46">        Map&lt;LocalDate, Long&gt; secondsByVnDay = new HashMap&lt;&gt;();</span>
+
+<span class="pc bpc" id="L48" title="1 of 2 branches missed.">        if (intervals != null) {</span>
+<span class="fc bfc" id="L49" title="All 2 branches covered.">            for (AttendanceInterval interval : intervals) {</span>
+<span class="pc bpc" id="L50" title="3 of 6 branches missed.">                if (interval == null || interval.checkIn() == null || interval.checkOut() == null) {</span>
+<span class="nc" id="L51">                    continue;</span>
+                }
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">                if (!interval.checkOut().isAfter(interval.checkIn())) {</span>
+<span class="nc" id="L54">                    continue;</span>
+                }
+<span class="fc" id="L56">                accumulateByVnDay(interval.checkIn(), interval.checkOut(), month, secondsByVnDay);</span>
+<span class="fc" id="L57">            }</span>
+        }
+
+<span class="fc" id="L60">        int regularMinutes = 0;</span>
+<span class="fc" id="L61">        int overtimeMinutes = 0;</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        for (long totalSeconds : secondsByVnDay.values()) {</span>
+<span class="fc" id="L63">            long dayMinutes = totalSeconds / 60L;</span>
+<span class="fc" id="L64">            long dayRegular = Math.min(REGULAR_DAILY_LIMIT_MINUTES, dayMinutes);</span>
+<span class="fc" id="L65">            long dayOvertime = Math.max(0L, dayMinutes - REGULAR_DAILY_LIMIT_MINUTES);</span>
+<span class="fc" id="L66">            regularMinutes += (int) dayRegular;</span>
+<span class="fc" id="L67">            overtimeMinutes += (int) dayOvertime;</span>
+<span class="fc" id="L68">        }</span>
+
+<span class="fc" id="L70">        long gross = computeGross(effectiveRate, regularMinutes, overtimeMinutes);</span>
+<span class="fc" id="L71">        return new PayrollSnapshot(regularMinutes, overtimeMinutes, effectiveRate, gross, gross, false);</span>
+    }
+
+    /**
+     * Nếu dòng hiện tại đã finalized=true thì giữ nguyên không tính lại.
+     */
+    public static PayrollSnapshot calculateOrKeepFinalized(
+            PayrollSnapshot existing,
+            YearMonth month,
+            long hourlyRate,
+            List&lt;AttendanceInterval&gt; intervals) {
+<span class="pc bpc" id="L82" title="2 of 4 branches missed.">        if (existing != null &amp;&amp; existing.finalized()) {</span>
+<span class="fc" id="L83">            return existing;</span>
+        }
+<span class="nc" id="L85">        return calculate(month, hourlyRate, intervals);</span>
+    }
+
+    public static long computeGross(long hourlyRate, int regularMinutes, int overtimeMinutes) {
+<span class="fc" id="L89">        return (long) Math.floor(hourlyRate * (regularMinutes + OVERTIME_MULTIPLIER * overtimeMinutes) / 60.0);</span>
+    }
+
+    private static void accumulateByVnDay(
+            Instant checkIn,
+            Instant checkOut,
+            YearMonth targetMonth,
+            Map&lt;LocalDate, Long&gt; secondsByVnDay) {
+<span class="fc" id="L97">        ZonedDateTime cursor = checkIn.atZone(VN_ZONE);</span>
+<span class="fc" id="L98">        ZonedDateTime end = checkOut.atZone(VN_ZONE);</span>
+
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        while (cursor.isBefore(end)) {</span>
+<span class="fc" id="L101">            LocalDate day = cursor.toLocalDate();</span>
+<span class="fc" id="L102">            ZonedDateTime nextMidnight = day.plusDays(1).atStartOfDay(VN_ZONE);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">            ZonedDateTime segmentEnd = end.isBefore(nextMidnight) ? end : nextMidnight;</span>
+<span class="fc" id="L104">            long seconds = Duration.between(cursor, segmentEnd).getSeconds();</span>
+<span class="pc bpc" id="L105" title="1 of 4 branches missed.">            if (seconds &gt; 0 &amp;&amp; YearMonth.from(day).equals(targetMonth)) {</span>
+<span class="fc" id="L106">                secondsByVnDay.merge(day, seconds, Long::sum);</span>
+            }
+<span class="fc" id="L108">            cursor = segmentEnd;</span>
+<span class="fc" id="L109">        }</span>
+<span class="fc" id="L110">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

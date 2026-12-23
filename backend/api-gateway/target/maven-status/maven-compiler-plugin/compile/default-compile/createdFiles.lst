@@ -15,6 +15,7 @@ com/example/cafe/gateway/filter/ServiceAvailabilityFilter.class
 com/example/cafe/gateway/config/RateLimiterConfig.class
 com/example/cafe/gateway/util/AuthUtils.class
 com/example/cafe/gateway/filter/CorrelationIdFilter.class
+com/example/cafe/gateway/config/RateLimiterConfig$CidrRange.class
 com/example/cafe/gateway/exception/GlobalExceptionHandler$1.class
 com/example/cafe/gateway/filter/RequestLogFilter.class
 com/example/cafe/gateway/controller/SystemFeaturesController$Cached.class

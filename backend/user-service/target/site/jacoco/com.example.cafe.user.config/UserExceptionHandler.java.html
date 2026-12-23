@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserExceptionHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.config</a> &gt; <span class="el_source">UserExceptionHandler.java</span></div><h1>UserExceptionHandler.java</h1><pre class="source lang-java linenums">package com.example.cafe.user.config;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.error.ErrorResponse;
+import com.cafe.common.error.GlobalExceptionHandler;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.Clock;
+import java.util.Locale;
+
+@RestControllerAdvice
+public class UserExceptionHandler extends GlobalExceptionHandler {
+
+    public UserExceptionHandler(Clock clock) {
+<span class="nc" id="L20">        super(clock);</span>
+<span class="nc" id="L21">    }</span>
+
+    @Override
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity&lt;ErrorResponse&gt; handleApi(ApiException ex, HttpServletRequest req) {
+<span class="nc" id="L26">        ResponseEntity&lt;ErrorResponse&gt; response = super.handleApi(ex, req);</span>
+<span class="nc bnc" id="L27" title="All 4 branches missed.">        if (ex.getCode() == ErrorCode.RATE_LIMITED &amp;&amp; ex.getDetails() != null) {</span>
+<span class="nc" id="L28">            Object retryAfter = ex.getDetails().get(&quot;retryAfterSeconds&quot;);</span>
+<span class="nc bnc" id="L29" title="All 2 branches missed.">            if (retryAfter != null) {</span>
+<span class="nc" id="L30">                return ResponseEntity.status(response.getStatusCode())</span>
+<span class="nc" id="L31">                        .header(&quot;Retry-After&quot;, String.valueOf(retryAfter))</span>
+<span class="nc" id="L32">                        .body(response.getBody());</span>
+            }
+        }
+<span class="nc" id="L35">        return response;</span>
+    }
+
+    @Override
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity&lt;ErrorResponse&gt; handleIntegrity(DataIntegrityViolationException ex, HttpServletRequest req) {
+<span class="nc bnc" id="L41" title="All 4 branches missed.">        String msg = ex.getMostSpecificCause() != null &amp;&amp; ex.getMostSpecificCause().getMessage() != null</span>
+<span class="nc" id="L42">                ? ex.getMostSpecificCause().getMessage().toLowerCase(Locale.ROOT)</span>
+<span class="nc" id="L43">                : &quot;&quot;;</span>
+<span class="nc bnc" id="L44" title="All 4 branches missed.">        if (msg.contains(&quot;uk_users_phone&quot;) || msg.contains(&quot;phone&quot;)) {</span>
+<span class="nc" id="L45">            return super.handleApi(new ApiException(ErrorCode.PHONE_TAKEN, &quot;Số điện thoại đã được sử dụng&quot;), req);</span>
+        }
+<span class="nc bnc" id="L47" title="All 2 branches missed.">        if (msg.contains(&quot;email&quot;)) {</span>
+<span class="nc" id="L48">            return super.handleApi(new ApiException(ErrorCode.EMAIL_TAKEN, &quot;Email đã được sử dụng&quot;), req);</span>
+        }
+<span class="nc" id="L50">        return super.handleIntegrity(ex, req);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

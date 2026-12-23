@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banknote, CheckCircle2, Plus, Printer, Receipt, Search, Trash2, Truck, XCircle } from 'lucide-react';
+import { Banknote, CheckCircle2, Plus, Printer, Receipt, Search, Split, Trash2, Truck, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { catalogApi, orderApi, paymentApi, staffApi } from '@/api/endpoints';
-import { errMsg } from '@/api/errors';
+import { errMsg, isApiError } from '@/api/errors';
 import { usePerm } from '@/auth/guards';
 import { createIdempotencyStore } from '@/lib/idempotency';
 import { formatDateTime, formatVND, parseVND } from '@/lib/format';
@@ -15,6 +15,8 @@ import { OrderStatusBadge, PaymentBadge } from '@/components/ui/StatusBadge';
 import { QrCode } from '@/components/ui/QrCanvas';
 import { InvoiceView } from '@/components/ui/Invoice';
 import { CupLabelsModal } from '@/components/ui/CupLabelsModal';
+import { ApprovalCodeModal } from '@/components/ui/ApprovalCodeModal';
+import { SplitBillModal } from '@/components/ui/SplitBillModal';
 import { ProductPickerModal } from '@/features/menu/ProductPickerModal';
 
 export function StaffOrdersPage() {
@@ -174,8 +176,10 @@ function OrderDetailModal({
   const [voidReason, setVoidReason] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-  const [approvalCode, setApprovalCode] = useState('');
+  const [approvalOpen, setApprovalOpen] = useState(false);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
   const [invOpen, setInvOpen] = useState(false);
 
   const q = useQuery({
@@ -226,15 +230,29 @@ function OrderDetailModal({
   });
 
   const cancelMut = useMutation({
-    mutationFn: () => staffApi.cancel(orderId!, cancelReason.trim(), approvalCode.trim() || null),
+    mutationFn: (code?: string | null) => staffApi.cancel(orderId!, cancelReason.trim(), code ?? null),
     onSuccess: () => {
       invalidate();
       setCancelOpen(false);
+      setApprovalOpen(false);
+      setApprovalError(null);
       setCancelReason('');
-      setApprovalCode('');
       toast.success('Đã huỷ đơn hàng');
     },
-    onError: (e) => toast.error(errMsg(e)),
+    onError: (e) => {
+      if (isApiError(e) && e.code === 'APPROVAL_REQUIRED') {
+        setCancelOpen(false);
+        setApprovalError(null);
+        setApprovalOpen(true);
+        return;
+      }
+      if (isApiError(e) && e.code === 'APPROVAL_INVALID') {
+        setApprovalError(errMsg(e));
+        setApprovalOpen(true);
+        return;
+      }
+      toast.error(errMsg(e));
+    },
   });
 
   const statusMut = useMutation({
@@ -252,7 +270,6 @@ function OrderDetailModal({
         <QueryBoundary q={q}>
           {(o) => {
             const isTerminal = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(o.status);
-            const needsApproval = o.paymentStatus === 'PAID' && !canRefund;
 
             return (
               <div className="space-y-4">
@@ -311,9 +328,14 @@ function OrderDetailModal({
                     </Button>
                   )}
                   {canPay && o.paymentStatus === 'UNPAID' && !['CANCELLED', 'REJECTED'].includes(o.status) && (
-                    <Button size="sm" onClick={() => setPayOpen(true)}>
-                      <Banknote className="w-4 h-4" />Thu tiền
-                    </Button>
+                    <>
+                      <Button size="sm" onClick={() => setPayOpen(true)}>
+                        <Banknote className="w-4 h-4" />Thu tiền
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={() => setSplitOpen(true)}>
+                        <Split className="w-4 h-4" />Tách bill
+                      </Button>
+                    </>
                   )}
                   {canHandover && o.status === 'READY' && o.channel === 'DELIVERY' && (
                     <Button size="sm" loading={statusMut.isPending} onClick={() => statusMut.mutate('DELIVERING')}>
@@ -334,7 +356,7 @@ function OrderDetailModal({
                     <Printer className="w-4 h-4" />In tem ly
                   </Button>
                   {canConfirm && !isTerminal && o.status !== 'PENDING' && (
-                    <Button variant="danger" size="sm" onClick={() => { setCancelOpen(true); setCancelReason(''); setApprovalCode(''); }}>
+                    <Button variant="danger" size="sm" onClick={() => { setCancelOpen(true); setCancelReason(''); setApprovalError(null); }}>
                       <XCircle className="w-4 h-4" />Huỷ đơn
                     </Button>
                   )}
@@ -355,23 +377,14 @@ function OrderDetailModal({
 
                 {/* Cancel order modal */}
                 <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title={`Huỷ đơn ${o.code}`}>
-                  <form onSubmit={(e) => { e.preventDefault(); cancelMut.mutate(); }} className="space-y-4">
+                  <form onSubmit={(e) => { e.preventDefault(); cancelMut.mutate(null); }} className="space-y-4">
                     <Field label="Lý do huỷ">
                       <Input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} required minLength={3} />
                     </Field>
-                    {needsApproval && (
-                      <Field
-                        label="Mã xác nhận quản lý (6 số)"
-                        hint="Đơn đã thanh toán, cần quản lý cấp mã ở mục Mã xác nhận."
-                      >
-                        <Input
-                          value={approvalCode}
-                          onChange={(e) => setApprovalCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          placeholder="000000"
-                          maxLength={6}
-                          required
-                        />
-                      </Field>
+                    {o.paymentStatus === 'PAID' && !canRefund && (
+                      <p className="text-xs text-roast bg-caramel/10 px-3 py-2 rounded-xl">
+                        Đơn đã thanh toán có thể yêu cầu mã xác nhận 6 số từ quản lý sau khi tiếp tục.
+                      </p>
                     )}
                     <div className="flex justify-end gap-2">
                       <Button type="button" variant="secondary" onClick={() => setCancelOpen(false)}>Đóng</Button>
@@ -379,6 +392,26 @@ function OrderDetailModal({
                     </div>
                   </form>
                 </Modal>
+
+                <ApprovalCodeModal
+                  open={approvalOpen}
+                  onClose={() => {
+                    setApprovalOpen(false);
+                    setApprovalError(null);
+                  }}
+                  onSubmit={(code) => cancelMut.mutate(code)}
+                  title={`Mã xác nhận huỷ đơn ${o.code}`}
+                  description="Đơn hàng đã thanh toán. Nhập mã xác nhận 6 số do quản lý cấp để hoàn tất huỷ đơn."
+                  error={approvalError}
+                  loading={cancelMut.isPending}
+                />
+
+                <SplitBillModal
+                  order={o}
+                  open={splitOpen}
+                  onClose={() => setSplitOpen(false)}
+                  onUpdated={invalidate}
+                />
 
                 {/* Payment modal */}
                 {payOpen && (

@@ -1,0 +1,808 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.service</a> &gt; <span class="el_source">InventoryService.java</span></div><h1>InventoryService.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.PageResponse;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.inventory.domain.FefoCalculator;
+import com.example.cafe.inventory.domain.FefoCalculator.BatchDeduction;
+import com.example.cafe.inventory.domain.FefoCalculator.BatchSlice;
+import com.example.cafe.inventory.domain.FefoCalculator.FefoResult;
+import com.example.cafe.inventory.domain.FefoCalculator.VarianceResult;
+import com.example.cafe.inventory.dto.InventoryDtos.*;
+import com.example.cafe.inventory.entity.*;
+import com.example.cafe.inventory.repository.*;
+import org.slf4j.MDC;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class InventoryService {
+
+<span class="fc" id="L38">    private static final DateTimeFormatter CODE_DATE_FMT = DateTimeFormatter.ofPattern(&quot;yyyyMMdd&quot;);</span>
+
+    private final IngredientRepository ingredientRepo;
+    private final IngredientBatchRepository batchRepo;
+    private final SupplierRepository supplierRepo;
+    private final PurchaseReceiptRepository receiptRepo;
+    private final PurchaseReceiptLineRepository receiptLineRepo;
+    private final RecipeRepository recipeRepo;
+    private final RecipeLineRepository recipeLineRepo;
+    private final OptionAdjustmentRepository optionAdjRepo;
+    private final StockMovementRepository movementRepo;
+    private final StocktakeRepository stocktakeRepo;
+    private final StocktakeLineRepository stocktakeLineRepo;
+    private final StockAlertRepository alertRepo;
+    private final InventoryAlertAndAvailabilityService alertAndAvailabilityService;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
+
+    public InventoryService(IngredientRepository ingredientRepo,
+                            IngredientBatchRepository batchRepo,
+                            SupplierRepository supplierRepo,
+                            PurchaseReceiptRepository receiptRepo,
+                            PurchaseReceiptLineRepository receiptLineRepo,
+                            RecipeRepository recipeRepo,
+                            RecipeLineRepository recipeLineRepo,
+                            OptionAdjustmentRepository optionAdjRepo,
+                            StockMovementRepository movementRepo,
+                            StocktakeRepository stocktakeRepo,
+                            StocktakeLineRepository stocktakeLineRepo,
+                            StockAlertRepository alertRepo,
+                            InventoryAlertAndAvailabilityService alertAndAvailabilityService,
+                            OutboxPublisher outboxPublisher,
+<span class="fc" id="L70">                            Clock clock) {</span>
+<span class="fc" id="L71">        this.ingredientRepo = ingredientRepo;</span>
+<span class="fc" id="L72">        this.batchRepo = batchRepo;</span>
+<span class="fc" id="L73">        this.supplierRepo = supplierRepo;</span>
+<span class="fc" id="L74">        this.receiptRepo = receiptRepo;</span>
+<span class="fc" id="L75">        this.receiptLineRepo = receiptLineRepo;</span>
+<span class="fc" id="L76">        this.recipeRepo = recipeRepo;</span>
+<span class="fc" id="L77">        this.recipeLineRepo = recipeLineRepo;</span>
+<span class="fc" id="L78">        this.optionAdjRepo = optionAdjRepo;</span>
+<span class="fc" id="L79">        this.movementRepo = movementRepo;</span>
+<span class="fc" id="L80">        this.stocktakeRepo = stocktakeRepo;</span>
+<span class="fc" id="L81">        this.stocktakeLineRepo = stocktakeLineRepo;</span>
+<span class="fc" id="L82">        this.alertRepo = alertRepo;</span>
+<span class="fc" id="L83">        this.alertAndAvailabilityService = alertAndAvailabilityService;</span>
+<span class="fc" id="L84">        this.outboxPublisher = outboxPublisher;</span>
+<span class="fc" id="L85">        this.clock = clock;</span>
+<span class="fc" id="L86">    }</span>
+
+    // ==================== INGREDIENTS ====================
+
+    @Transactional(readOnly = true)
+    public List&lt;IngredientDto&gt; listIngredients(IngredientStatus status, String query) {
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        List&lt;IngredientEntity&gt; list = status != null</span>
+<span class="nc" id="L93">                ? ingredientRepo.findAllByStatusOrderByNameAsc(status)</span>
+<span class="fc" id="L94">                : ingredientRepo.findAllByOrderByNameAsc();</span>
+
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        String q = query == null ? &quot;&quot; : query.trim().toLowerCase(Locale.ROOT);</span>
+<span class="fc" id="L97">        Map&lt;Long, LocalDate&gt; nearestByIng = new HashMap&lt;&gt;();</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        for (Object[] row : batchRepo.findNearestExpiryByIngredient()) {</span>
+<span class="nc" id="L99">            nearestByIng.put((Long) row[0], (LocalDate) row[1]);</span>
+<span class="nc" id="L100">        }</span>
+
+<span class="fc" id="L102">        return list.stream()</span>
+<span class="pc bpc" id="L103" title="3 of 4 branches missed.">                .filter(i -&gt; q.isEmpty() || i.getName().toLowerCase(Locale.ROOT).contains(q))</span>
+<span class="fc" id="L104">                .map(i -&gt; toIngredientDto(i, nearestByIng.get(i.getId())))</span>
+<span class="fc" id="L105">                .toList();</span>
+    }
+
+    @Transactional(readOnly = true)
+    public IngredientDto getIngredient(Long id) {
+<span class="fc" id="L110">        IngredientEntity entity = findIngredientOrThrow(id);</span>
+<span class="fc" id="L111">        LocalDate nearest = batchRepo.findNearestExpiryForIngredient(id);</span>
+<span class="fc" id="L112">        return toIngredientDto(entity, nearest);</span>
+    }
+
+    @Transactional
+    public IngredientDto createIngredient(CreateIngredientRequest req) {
+<span class="fc" id="L117">        String name = req.name().trim();</span>
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">        if (ingredientRepo.existsByNameIgnoreCase(name)) {</span>
+<span class="nc" id="L119">            throw new ApiException(ErrorCode.CONFLICT, &quot;Nguyên liệu '&quot; + name + &quot;' đã tồn tại&quot;);</span>
+        }
+<span class="fc" id="L121">        Instant now = clock.instant();</span>
+<span class="fc" id="L122">        IngredientEntity entity = new IngredientEntity();</span>
+<span class="fc" id="L123">        entity.setName(name);</span>
+<span class="fc" id="L124">        entity.setUnit(req.unit().trim());</span>
+<span class="fc" id="L125">        entity.setOnHand(BigDecimal.ZERO.setScale(3, RoundingMode.HALF_UP));</span>
+<span class="fc" id="L126">        entity.setMinLevel(req.minLevel().setScale(3, RoundingMode.HALF_UP));</span>
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">        entity.setAvgCost(req.avgCost() == null</span>
+<span class="nc" id="L128">                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)</span>
+<span class="fc" id="L129">                : req.avgCost().setScale(2, RoundingMode.HALF_UP));</span>
+<span class="fc" id="L130">        entity.setStatus(FefoCalculator.computeStatus(entity.getOnHand(), entity.getMinLevel()));</span>
+<span class="fc" id="L131">        entity.setCreatedAt(now);</span>
+<span class="fc" id="L132">        entity.setUpdatedAt(now);</span>
+<span class="fc" id="L133">        IngredientEntity saved = ingredientRepo.save(entity);</span>
+<span class="fc" id="L134">        return toIngredientDto(saved, null);</span>
+    }
+
+    @Transactional
+    public IngredientDto updateIngredient(Long id, UpdateIngredientRequest req) {
+<span class="fc" id="L139">        IngredientEntity entity = findIngredientOrThrow(id);</span>
+<span class="fc" id="L140">        String name = req.name().trim();</span>
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (ingredientRepo.existsByNameIgnoreCaseAndIdNot(name, id)) {</span>
+<span class="nc" id="L142">            throw new ApiException(ErrorCode.CONFLICT, &quot;Nguyên liệu '&quot; + name + &quot;' đã tồn tại&quot;);</span>
+        }
+<span class="fc" id="L144">        IngredientStatus prev = entity.getStatus();</span>
+<span class="fc" id="L145">        entity.setName(name);</span>
+<span class="fc" id="L146">        entity.setUnit(req.unit().trim());</span>
+<span class="fc" id="L147">        entity.setMinLevel(req.minLevel().setScale(3, RoundingMode.HALF_UP));</span>
+<span class="fc" id="L148">        alertAndAvailabilityService.syncStatusAlertsAndAvailability(entity, prev, MDC.get(&quot;traceId&quot;));</span>
+<span class="fc" id="L149">        LocalDate nearest = batchRepo.findNearestExpiryForIngredient(id);</span>
+<span class="fc" id="L150">        return toIngredientDto(entity, nearest);</span>
+    }
+
+    @Transactional
+    public void deleteIngredient(Long id) {
+<span class="fc" id="L155">        IngredientEntity entity = findIngredientOrThrow(id);</span>
+<span class="pc bpc" id="L156" title="1 of 4 branches missed.">        if (recipeLineRepo.existsByIngredientId(id) || optionAdjRepo.existsByIngredientId(id)) {</span>
+<span class="fc" id="L157">            throw new ApiException(ErrorCode.CONFLICT, &quot;Không thể xoá nguyên liệu đang được dùng trong công thức&quot;);</span>
+        }
+<span class="fc" id="L159">        ingredientRepo.delete(entity);</span>
+<span class="fc" id="L160">    }</span>
+
+    @Transactional(readOnly = true)
+    public List&lt;StockBatchDto&gt; listBatches(Long ingredientId) {
+<span class="nc" id="L164">        findIngredientOrThrow(ingredientId);</span>
+<span class="nc" id="L165">        return batchRepo.findAvailableByIngredientId(ingredientId).stream()</span>
+<span class="nc" id="L166">                .map(b -&gt; new StockBatchDto(</span>
+<span class="nc" id="L167">                        b.getId(),</span>
+<span class="nc" id="L168">                        b.getIngredientId(),</span>
+<span class="nc" id="L169">                        b.getReceiptId(),</span>
+<span class="nc" id="L170">                        b.getQuantityRemaining(),</span>
+<span class="nc" id="L171">                        b.getUnitCost(),</span>
+<span class="nc" id="L172">                        b.getExpiryDate()</span>
+                ))
+<span class="nc" id="L174">                .toList();</span>
+    }
+
+    // ==================== SUPPLIERS ====================
+
+    @Transactional(readOnly = true)
+    public List&lt;SupplierDto&gt; listSuppliers() {
+<span class="fc" id="L181">        return supplierRepo.findAllByOrderByNameAsc().stream()</span>
+<span class="fc" id="L182">                .map(this::toSupplierDto)</span>
+<span class="fc" id="L183">                .toList();</span>
+    }
+
+    @Transactional(readOnly = true)
+    public SupplierDto getSupplier(Long id) {
+<span class="nc" id="L188">        return toSupplierDto(findSupplierOrThrow(id));</span>
+    }
+
+    @Transactional
+    public SupplierDto createSupplier(SupplierRequest req) {
+<span class="fc" id="L193">        Instant now = clock.instant();</span>
+<span class="fc" id="L194">        SupplierEntity entity = new SupplierEntity();</span>
+<span class="fc" id="L195">        entity.setName(req.name().trim());</span>
+<span class="fc" id="L196">        entity.setPhone(trimToNull(req.phone()));</span>
+<span class="fc" id="L197">        entity.setEmail(trimToNull(req.email()));</span>
+<span class="fc" id="L198">        entity.setNote(trimToNull(req.note()));</span>
+<span class="fc" id="L199">        entity.setCreatedAt(now);</span>
+<span class="fc" id="L200">        entity.setUpdatedAt(now);</span>
+<span class="fc" id="L201">        return toSupplierDto(supplierRepo.save(entity));</span>
+    }
+
+    @Transactional
+    public SupplierDto updateSupplier(Long id, SupplierRequest req) {
+<span class="fc" id="L206">        SupplierEntity entity = findSupplierOrThrow(id);</span>
+<span class="fc" id="L207">        entity.setName(req.name().trim());</span>
+<span class="fc" id="L208">        entity.setPhone(trimToNull(req.phone()));</span>
+<span class="fc" id="L209">        entity.setEmail(trimToNull(req.email()));</span>
+<span class="fc" id="L210">        entity.setNote(trimToNull(req.note()));</span>
+<span class="fc" id="L211">        entity.setUpdatedAt(clock.instant());</span>
+<span class="fc" id="L212">        return toSupplierDto(supplierRepo.save(entity));</span>
+    }
+
+    // ==================== RECEIPTS ====================
+
+    @Transactional(readOnly = true)
+    public List&lt;StockReceiptDto&gt; listReceipts() {
+<span class="nc" id="L219">        List&lt;PurchaseReceiptEntity&gt; receipts = receiptRepo.findAllByOrderByReceivedAtDescIdDesc();</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">        if (receipts.isEmpty()) {</span>
+<span class="nc" id="L221">            return List.of();</span>
+        }
+<span class="nc" id="L223">        Set&lt;Long&gt; supplierIds = receipts.stream().map(PurchaseReceiptEntity::getSupplierId).collect(Collectors.toSet());</span>
+<span class="nc" id="L224">        Map&lt;Long, SupplierEntity&gt; supplierMap = supplierRepo.findAllById(supplierIds).stream()</span>
+<span class="nc" id="L225">                .collect(Collectors.toMap(SupplierEntity::getId, Function.identity()));</span>
+
+<span class="nc" id="L227">        List&lt;Long&gt; receiptIds = receipts.stream().map(PurchaseReceiptEntity::getId).toList();</span>
+<span class="nc" id="L228">        Map&lt;Long, List&lt;PurchaseReceiptLineEntity&gt;&gt; linesByReceipt = receiptLineRepo</span>
+<span class="nc" id="L229">                .findByReceiptIdInOrderByIdAsc(receiptIds).stream()</span>
+<span class="nc" id="L230">                .collect(Collectors.groupingBy(PurchaseReceiptLineEntity::getReceiptId));</span>
+
+<span class="nc" id="L232">        return receipts.stream()</span>
+<span class="nc" id="L233">                .map(r -&gt; toReceiptDto(r, supplierMap.get(r.getSupplierId()), linesByReceipt.getOrDefault(r.getId(), List.of())))</span>
+<span class="nc" id="L234">                .toList();</span>
+    }
+
+    @Transactional
+    public StockReceiptDto createReceipt(CreateReceiptRequest req, AuthContext auth) {
+<span class="fc" id="L239">        SupplierEntity supplier = findSupplierOrThrow(req.supplierId());</span>
+<span class="fc" id="L240">        Instant now = clock.instant();</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">        Instant receivedAt = req.receivedAt() != null ? req.receivedAt().toInstant() : now;</span>
+
+<span class="fc" id="L243">        PurchaseReceiptEntity receipt = new PurchaseReceiptEntity();</span>
+<span class="fc" id="L244">        receipt.setCode(generateCode(&quot;PN&quot;, now));</span>
+<span class="fc" id="L245">        receipt.setSupplierId(supplier.getId());</span>
+<span class="fc" id="L246">        receipt.setReceivedAt(receivedAt);</span>
+<span class="fc" id="L247">        receipt.setNote(trimToNull(req.note()));</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">        receipt.setCreatedBy(auth != null ? auth.userId() : null);</span>
+<span class="fc" id="L249">        receipt.setCreatedAt(now);</span>
+<span class="fc" id="L250">        receipt.setTotal(0L);</span>
+<span class="fc" id="L251">        receipt = receiptRepo.save(receipt);</span>
+
+<span class="fc" id="L253">        long total = 0L;</span>
+<span class="fc" id="L254">        List&lt;PurchaseReceiptLineEntity&gt; savedLines = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L255">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        for (ReceiptLineDto line : req.lines()) {</span>
+<span class="fc" id="L258">            IngredientEntity ingredient = findIngredientOrThrow(line.ingredientId());</span>
+<span class="fc" id="L259">            IngredientStatus previousStatus = ingredient.getStatus();</span>
+
+<span class="fc" id="L261">            BigDecimal qty = line.quantity().setScale(3, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L262">            BigDecimal unitCost = line.unitCost().setScale(2, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L263">            long lineCost = qty.multiply(unitCost).setScale(0, RoundingMode.HALF_UP).longValue();</span>
+<span class="fc" id="L264">            total += lineCost;</span>
+
+<span class="fc" id="L266">            PurchaseReceiptLineEntity lineEntity = new PurchaseReceiptLineEntity();</span>
+<span class="fc" id="L267">            lineEntity.setReceiptId(receipt.getId());</span>
+<span class="fc" id="L268">            lineEntity.setIngredientId(ingredient.getId());</span>
+<span class="fc" id="L269">            lineEntity.setQuantity(qty);</span>
+<span class="fc" id="L270">            lineEntity.setUnitCost(unitCost);</span>
+<span class="fc" id="L271">            lineEntity.setExpiryDate(line.expiryDate());</span>
+<span class="fc" id="L272">            savedLines.add(receiptLineRepo.save(lineEntity));</span>
+
+<span class="fc" id="L274">            IngredientBatchEntity batch = new IngredientBatchEntity();</span>
+<span class="fc" id="L275">            batch.setIngredientId(ingredient.getId());</span>
+<span class="fc" id="L276">            batch.setReceiptId(receipt.getId());</span>
+<span class="fc" id="L277">            batch.setQuantityRemaining(qty);</span>
+<span class="fc" id="L278">            batch.setUnitCost(unitCost);</span>
+<span class="fc" id="L279">            batch.setExpiryDate(line.expiryDate());</span>
+<span class="fc" id="L280">            batch.setCreatedAt(now);</span>
+<span class="fc" id="L281">            batchRepo.save(batch);</span>
+
+<span class="fc" id="L283">            BigDecimal newAvgCost = FefoCalculator.computeWeightedAvgCost(</span>
+<span class="fc" id="L284">                    ingredient.getOnHand(), ingredient.getAvgCost(), qty, unitCost</span>
+            );
+<span class="fc" id="L286">            ingredient.setOnHand(ingredient.getOnHand().add(qty));</span>
+<span class="fc" id="L287">            ingredient.setAvgCost(newAvgCost);</span>
+
+<span class="fc" id="L289">            StockMovementEntity movement = new StockMovementEntity();</span>
+<span class="fc" id="L290">            movement.setIngredientId(ingredient.getId());</span>
+<span class="fc" id="L291">            movement.setType(MovementType.RECEIPT);</span>
+<span class="fc" id="L292">            movement.setQuantity(qty);</span>
+<span class="fc" id="L293">            movement.setCost(lineCost);</span>
+<span class="fc" id="L294">            movement.setNote(&quot;Phiếu nhập &quot; + receipt.getCode());</span>
+<span class="fc" id="L295">            movement.setCreatedAt(now);</span>
+<span class="fc" id="L296">            movementRepo.save(movement);</span>
+
+<span class="fc" id="L298">            alertAndAvailabilityService.syncStatusAlertsAndAvailability(ingredient, previousStatus, traceId);</span>
+<span class="fc" id="L299">        }</span>
+
+<span class="fc" id="L301">        receipt.setTotal(total);</span>
+<span class="fc" id="L302">        receiptRepo.save(receipt);</span>
+<span class="fc" id="L303">        return toReceiptDto(receipt, supplier, savedLines);</span>
+    }
+
+    // ==================== STOCKTAKES ====================
+
+    @Transactional(readOnly = true)
+    public List&lt;StocktakeDto&gt; listStocktakes() {
+<span class="nc" id="L310">        List&lt;StocktakeEntity&gt; list = stocktakeRepo.findAllByOrderByCountedAtDescIdDesc();</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">        if (list.isEmpty()) {</span>
+<span class="nc" id="L312">            return List.of();</span>
+        }
+<span class="nc" id="L314">        List&lt;Long&gt; ids = list.stream().map(StocktakeEntity::getId).toList();</span>
+<span class="nc" id="L315">        List&lt;StocktakeLineEntity&gt; allLines = stocktakeLineRepo.findByStocktakeIdInOrderByIdAsc(ids);</span>
+<span class="nc" id="L316">        Set&lt;Long&gt; ingIds = allLines.stream().map(StocktakeLineEntity::getIngredientId).collect(Collectors.toSet());</span>
+<span class="nc" id="L317">        Map&lt;Long, IngredientEntity&gt; ingMap = ingredientRepo.findAllById(ingIds).stream()</span>
+<span class="nc" id="L318">                .collect(Collectors.toMap(IngredientEntity::getId, Function.identity()));</span>
+<span class="nc" id="L319">        Map&lt;Long, List&lt;StocktakeLineEntity&gt;&gt; linesBySt = allLines.stream()</span>
+<span class="nc" id="L320">                .collect(Collectors.groupingBy(StocktakeLineEntity::getStocktakeId));</span>
+
+<span class="nc" id="L322">        return list.stream()</span>
+<span class="nc" id="L323">                .map(st -&gt; toStocktakeDto(st, linesBySt.getOrDefault(st.getId(), List.of()), ingMap))</span>
+<span class="nc" id="L324">                .toList();</span>
+    }
+
+    @Transactional
+    public StocktakeDto createStocktake(CreateStocktakeRequest req, AuthContext auth) {
+<span class="fc" id="L329">        Instant now = clock.instant();</span>
+<span class="pc bpc" id="L330" title="1 of 2 branches missed.">        Instant countedAt = req.countedAt() != null ? req.countedAt().toInstant() : now;</span>
+
+<span class="fc" id="L332">        StocktakeEntity st = new StocktakeEntity();</span>
+<span class="fc" id="L333">        st.setCode(generateCode(&quot;KK&quot;, now));</span>
+<span class="fc" id="L334">        st.setCountedAt(countedAt);</span>
+<span class="fc" id="L335">        st.setStatus(StocktakeStatus.DRAFT);</span>
+<span class="fc" id="L336">        st.setNote(trimToNull(req.note()));</span>
+<span class="pc bpc" id="L337" title="1 of 2 branches missed.">        st.setCreatedBy(auth != null ? auth.userId() : null);</span>
+<span class="fc" id="L338">        st.setCreatedAt(now);</span>
+<span class="fc" id="L339">        st = stocktakeRepo.save(st);</span>
+
+<span class="fc" id="L341">        List&lt;StocktakeLineEntity&gt; savedLines = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L342">        Map&lt;Long, IngredientEntity&gt; ingMap = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">        for (StocktakeLineInput input : req.lines()) {</span>
+<span class="fc" id="L344">            IngredientEntity ing = findIngredientOrThrow(input.ingredientId());</span>
+<span class="fc" id="L345">            ingMap.put(ing.getId(), ing);</span>
+
+<span class="fc" id="L347">            BigDecimal sysQty = ing.getOnHand().setScale(3, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L348">            BigDecimal cntQty = input.countedQty().setScale(3, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L349">            BigDecimal variance = cntQty.subtract(sysQty).setScale(3, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L350">            long varianceValue = variance.multiply(ing.getAvgCost()).setScale(0, RoundingMode.HALF_UP).longValue();</span>
+
+<span class="fc" id="L352">            StocktakeLineEntity line = new StocktakeLineEntity();</span>
+<span class="fc" id="L353">            line.setStocktakeId(st.getId());</span>
+<span class="fc" id="L354">            line.setIngredientId(ing.getId());</span>
+<span class="fc" id="L355">            line.setSystemQty(sysQty);</span>
+<span class="fc" id="L356">            line.setCountedQty(cntQty);</span>
+<span class="fc" id="L357">            line.setVariance(variance);</span>
+<span class="fc" id="L358">            line.setVarianceValue(varianceValue);</span>
+<span class="fc" id="L359">            savedLines.add(stocktakeLineRepo.save(line));</span>
+<span class="fc" id="L360">        }</span>
+
+<span class="fc" id="L362">        return toStocktakeDto(st, savedLines, ingMap);</span>
+    }
+
+    @Transactional
+    public StocktakeDto confirmStocktake(Long id, AuthContext auth) {
+<span class="fc" id="L367">        StocktakeEntity st = stocktakeRepo.findById(id)</span>
+<span class="pc" id="L368">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy phiếu kiểm kho #&quot; + id));</span>
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        if (st.getStatus() != StocktakeStatus.DRAFT) {</span>
+<span class="fc" id="L370">            throw new ApiException(ErrorCode.CONFLICT, &quot;Phiếu kiểm kho đã được xác nhận&quot;);</span>
+        }
+
+<span class="fc" id="L373">        Instant now = clock.instant();</span>
+<span class="fc" id="L374">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="fc" id="L375">        List&lt;StocktakeLineEntity&gt; lines = stocktakeLineRepo.findByStocktakeIdOrderByIdAsc(st.getId());</span>
+<span class="fc" id="L376">        Map&lt;Long, IngredientEntity&gt; ingMap = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L377">        Map&lt;String, Object&gt; beforeState = Map.of(&quot;status&quot;, st.getStatus().name());</span>
+
+<span class="fc bfc" id="L379" title="All 2 branches covered.">        for (StocktakeLineEntity line : lines) {</span>
+<span class="fc" id="L380">            IngredientEntity ing = findIngredientOrThrow(line.getIngredientId());</span>
+<span class="fc" id="L381">            ingMap.put(ing.getId(), ing);</span>
+<span class="fc" id="L382">            IngredientStatus previousStatus = ing.getStatus();</span>
+
+<span class="fc" id="L384">            BigDecimal currentSys = ing.getOnHand().setScale(3, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L385">            BigDecimal counted = line.getCountedQty().setScale(3, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L386">            BigDecimal variance = counted.subtract(currentSys).setScale(3, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L387">            long varianceValue = variance.multiply(ing.getAvgCost()).setScale(0, RoundingMode.HALF_UP).longValue();</span>
+
+<span class="fc" id="L389">            line.setSystemQty(currentSys);</span>
+<span class="fc" id="L390">            line.setVariance(variance);</span>
+<span class="fc" id="L391">            line.setVarianceValue(varianceValue);</span>
+<span class="fc" id="L392">            stocktakeLineRepo.save(line);</span>
+
+<span class="fc" id="L394">            int cmp = variance.compareTo(BigDecimal.ZERO);</span>
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">            if (cmp &lt; 0) {</span>
+<span class="fc" id="L396">                BigDecimal shortage = variance.abs();</span>
+<span class="fc" id="L397">                List&lt;IngredientBatchEntity&gt; batches = batchRepo.findAvailableByIngredientIdForUpdate(ing.getId());</span>
+<span class="fc" id="L398">                Map&lt;Long, IngredientBatchEntity&gt; batchById = batches.stream()</span>
+<span class="fc" id="L399">                        .collect(Collectors.toMap(IngredientBatchEntity::getId, Function.identity()));</span>
+<span class="fc" id="L400">                List&lt;BatchSlice&gt; slices = batches.stream()</span>
+<span class="fc" id="L401">                        .map(b -&gt; new BatchSlice(b.getId(), b.getQuantityRemaining(), b.getUnitCost(), b.getExpiryDate()))</span>
+<span class="fc" id="L402">                        .toList();</span>
+<span class="fc" id="L403">                FefoResult fefo = FefoCalculator.deduct(slices, shortage, ing.getAvgCost());</span>
+<span class="fc bfc" id="L404" title="All 2 branches covered.">                for (BatchDeduction d : fefo.deductions()) {</span>
+<span class="fc" id="L405">                    IngredientBatchEntity b = batchById.get(d.batchId());</span>
+<span class="pc bpc" id="L406" title="1 of 2 branches missed.">                    if (b != null) {</span>
+<span class="fc" id="L407">                        b.setQuantityRemaining(d.remaining());</span>
+<span class="fc" id="L408">                        batchRepo.save(b);</span>
+                    }
+<span class="fc" id="L410">                }</span>
+<span class="pc bnc" id="L411" title="All 2 branches missed.">            } else if (cmp &gt; 0) {</span>
+<span class="nc" id="L412">                IngredientBatchEntity adjustBatch = new IngredientBatchEntity();</span>
+<span class="nc" id="L413">                adjustBatch.setIngredientId(ing.getId());</span>
+<span class="nc" id="L414">                adjustBatch.setReceiptId(null);</span>
+<span class="nc" id="L415">                adjustBatch.setQuantityRemaining(variance);</span>
+<span class="nc" id="L416">                adjustBatch.setUnitCost(ing.getAvgCost());</span>
+<span class="nc" id="L417">                adjustBatch.setExpiryDate(null);</span>
+<span class="nc" id="L418">                adjustBatch.setCreatedAt(now);</span>
+<span class="nc" id="L419">                batchRepo.save(adjustBatch);</span>
+            }
+
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">            if (cmp != 0) {</span>
+<span class="fc" id="L423">                ing.setOnHand(counted);</span>
+<span class="fc" id="L424">                StockMovementEntity movement = new StockMovementEntity();</span>
+<span class="fc" id="L425">                movement.setIngredientId(ing.getId());</span>
+<span class="fc" id="L426">                movement.setType(MovementType.ADJUST);</span>
+<span class="fc" id="L427">                movement.setQuantity(variance);</span>
+<span class="fc" id="L428">                movement.setCost(Math.abs(varianceValue));</span>
+<span class="fc" id="L429">                movement.setNote(&quot;Kiểm kho &quot; + st.getCode());</span>
+<span class="fc" id="L430">                movement.setCreatedAt(now);</span>
+<span class="fc" id="L431">                movementRepo.save(movement);</span>
+
+<span class="fc" id="L433">                alertAndAvailabilityService.syncStatusAlertsAndAvailability(ing, previousStatus, traceId);</span>
+            }
+<span class="fc" id="L435">        }</span>
+
+<span class="fc" id="L437">        st.setStatus(StocktakeStatus.CONFIRMED);</span>
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        st.setConfirmedBy(auth != null ? auth.userId() : null);</span>
+<span class="fc" id="L439">        st.setConfirmedAt(now);</span>
+<span class="fc" id="L440">        stocktakeRepo.save(st);</span>
+
+<span class="fc" id="L442">        EventPayloads.AuditEventPayload auditPayload = new EventPayloads.AuditEventPayload(</span>
+<span class="pc bpc" id="L443" title="2 of 4 branches missed.">                auth != null &amp;&amp; auth.userId() != null ? auth.userId() : 0L,</span>
+<span class="pc bpc" id="L444" title="2 of 4 branches missed.">                auth != null &amp;&amp; auth.userId() != null ? &quot;user#&quot; + auth.userId() : &quot;system&quot;,</span>
+<span class="pc bpc" id="L445" title="2 of 4 branches missed.">                auth != null &amp;&amp; auth.role() != null ? auth.role() : &quot;SYSTEM&quot;,</span>
+                &quot;STOCKTAKE_CONFIRM&quot;,
+                &quot;STOCKTAKE&quot;,
+<span class="fc" id="L448">                String.valueOf(st.getId()),</span>
+                beforeState,
+<span class="fc" id="L450">                Map.of(&quot;status&quot;, StocktakeStatus.CONFIRMED.name(), &quot;code&quot;, st.getCode(), &quot;lineCount&quot;, lines.size()),</span>
+<span class="fc" id="L451">                st.getNote(),</span>
+<span class="pc bpc" id="L452" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
+<span class="fc" id="L453">                OffsetDateTime.ofInstant(now, TimeUtil.VN_ZONE)</span>
+        );
+<span class="fc" id="L455">        outboxPublisher.enqueue(</span>
+                Topics.AUDIT_EVENTS,
+<span class="fc" id="L457">                String.valueOf(st.getId()),</span>
+                EventPayloads.AUDIT_RECORDED,
+                auditPayload,
+                traceId
+        );
+
+<span class="fc" id="L463">        return toStocktakeDto(st, lines, ingMap);</span>
+    }
+
+    // ==================== WASTE ====================
+
+    @Transactional
+    public StockMovementDto recordWaste(CreateWasteRequest req) {
+<span class="fc" id="L470">        IngredientEntity ing = findIngredientOrThrow(req.ingredientId());</span>
+<span class="fc" id="L471">        IngredientStatus previousStatus = ing.getStatus();</span>
+<span class="fc" id="L472">        BigDecimal qty = req.quantity().setScale(3, RoundingMode.HALF_UP);</span>
+
+<span class="fc" id="L474">        List&lt;IngredientBatchEntity&gt; batches = batchRepo.findAvailableByIngredientIdForUpdate(ing.getId());</span>
+<span class="fc" id="L475">        Map&lt;Long, IngredientBatchEntity&gt; batchById = batches.stream()</span>
+<span class="fc" id="L476">                .collect(Collectors.toMap(IngredientBatchEntity::getId, Function.identity()));</span>
+<span class="fc" id="L477">        List&lt;BatchSlice&gt; slices = batches.stream()</span>
+<span class="fc" id="L478">                .map(b -&gt; new BatchSlice(b.getId(), b.getQuantityRemaining(), b.getUnitCost(), b.getExpiryDate()))</span>
+<span class="fc" id="L479">                .toList();</span>
+
+        // Throws 409 INSUFFICIENT_STOCK if qty &gt; onHand
+<span class="fc" id="L482">        FefoResult fefo = FefoCalculator.deductStrict(slices, qty, ing.getOnHand(), ing.getAvgCost());</span>
+<span class="fc bfc" id="L483" title="All 2 branches covered.">        for (BatchDeduction d : fefo.deductions()) {</span>
+<span class="fc" id="L484">            IngredientBatchEntity b = batchById.get(d.batchId());</span>
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">            if (b != null) {</span>
+<span class="fc" id="L486">                b.setQuantityRemaining(d.remaining());</span>
+<span class="fc" id="L487">                batchRepo.save(b);</span>
+            }
+<span class="fc" id="L489">        }</span>
+
+<span class="fc" id="L491">        Instant now = clock.instant();</span>
+<span class="fc" id="L492">        ing.setOnHand(ing.getOnHand().subtract(qty));</span>
+
+<span class="pc bpc" id="L494" title="2 of 4 branches missed.">        String noteText = req.reason().name() + (req.note() != null &amp;&amp; !req.note().isBlank() ? &quot;: &quot; + req.note().trim() : &quot;&quot;);</span>
+<span class="fc" id="L495">        StockMovementEntity movement = new StockMovementEntity();</span>
+<span class="fc" id="L496">        movement.setIngredientId(ing.getId());</span>
+<span class="fc" id="L497">        movement.setType(MovementType.WASTE);</span>
+<span class="fc" id="L498">        movement.setQuantity(qty);</span>
+<span class="fc" id="L499">        movement.setCost(fefo.roundedTotalCost());</span>
+<span class="fc" id="L500">        movement.setNote(noteText);</span>
+<span class="fc" id="L501">        movement.setCreatedAt(now);</span>
+<span class="fc" id="L502">        StockMovementEntity saved = movementRepo.save(movement);</span>
+
+<span class="fc" id="L504">        alertAndAvailabilityService.syncStatusAlertsAndAvailability(ing, previousStatus, MDC.get(&quot;traceId&quot;));</span>
+<span class="fc" id="L505">        return toMovementDto(saved);</span>
+    }
+
+    // ==================== RECIPES ====================
+
+    @Transactional(readOnly = true)
+    public RecipeDto getRecipe(Long productId) {
+<span class="nc" id="L512">        Optional&lt;RecipeEntity&gt; recipeOpt = recipeRepo.findByProductId(productId);</span>
+<span class="nc bnc" id="L513" title="All 2 branches missed.">        if (recipeOpt.isEmpty()) {</span>
+<span class="nc" id="L514">            return new RecipeDto(productId, List.of(), List.of(), 0L);</span>
+        }
+<span class="nc" id="L516">        RecipeEntity recipe = recipeOpt.get();</span>
+<span class="nc" id="L517">        List&lt;RecipeLineEntity&gt; lines = recipeLineRepo.findByRecipeIdOrderByIdAsc(recipe.getId());</span>
+<span class="nc" id="L518">        List&lt;OptionAdjustmentEntity&gt; adjs = optionAdjRepo.findByRecipeIdOrderByIdAsc(recipe.getId());</span>
+<span class="nc" id="L519">        return buildRecipeDto(productId, lines, adjs);</span>
+    }
+
+    @Transactional
+    public RecipeDto upsertRecipe(Long productId, UpdateRecipeRequest req) {
+<span class="fc" id="L524">        Instant now = clock.instant();</span>
+<span class="fc" id="L525">        RecipeEntity recipe = recipeRepo.findByProductId(productId).orElseGet(() -&gt; {</span>
+<span class="fc" id="L526">            RecipeEntity r = new RecipeEntity();</span>
+<span class="fc" id="L527">            r.setProductId(productId);</span>
+<span class="fc" id="L528">            r.setUpdatedAt(now);</span>
+<span class="fc" id="L529">            return recipeRepo.save(r);</span>
+        });
+<span class="fc" id="L531">        recipe.setUpdatedAt(now);</span>
+<span class="fc" id="L532">        recipeRepo.save(recipe);</span>
+
+        // Validate all referenced ingredients exist
+<span class="fc" id="L535">        Set&lt;Long&gt; referencedIds = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L536" title="All 2 branches covered.">        for (RecipeLineDto l : req.lines()) {</span>
+<span class="fc" id="L537">            referencedIds.add(l.ingredientId());</span>
+<span class="fc" id="L538">        }</span>
+<span class="pc bpc" id="L539" title="1 of 2 branches missed.">        List&lt;RecipeAdjustmentDto&gt; adjInputs = req.optionAdjustments() == null ? List.of() : req.optionAdjustments();</span>
+<span class="fc bfc" id="L540" title="All 2 branches covered.">        for (RecipeAdjustmentDto a : adjInputs) {</span>
+<span class="fc" id="L541">            referencedIds.add(a.ingredientId());</span>
+<span class="fc" id="L542">        }</span>
+<span class="fc bfc" id="L543" title="All 2 branches covered.">        for (Long ingId : referencedIds) {</span>
+<span class="fc" id="L544">            findIngredientOrThrow(ingId);</span>
+<span class="fc" id="L545">        }</span>
+
+<span class="fc" id="L547">        recipeLineRepo.deleteByRecipeId(recipe.getId());</span>
+<span class="fc" id="L548">        optionAdjRepo.deleteByRecipeId(recipe.getId());</span>
+<span class="fc" id="L549">        recipeLineRepo.flush();</span>
+<span class="fc" id="L550">        optionAdjRepo.flush();</span>
+
+<span class="fc" id="L552">        List&lt;RecipeLineEntity&gt; savedLines = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L553" title="All 2 branches covered.">        for (RecipeLineDto l : req.lines()) {</span>
+<span class="fc" id="L554">            RecipeLineEntity entity = new RecipeLineEntity();</span>
+<span class="fc" id="L555">            entity.setRecipeId(recipe.getId());</span>
+<span class="fc" id="L556">            entity.setIngredientId(l.ingredientId());</span>
+<span class="fc" id="L557">            entity.setQuantity(l.quantity().setScale(3, RoundingMode.HALF_UP));</span>
+<span class="fc" id="L558">            savedLines.add(recipeLineRepo.save(entity));</span>
+<span class="fc" id="L559">        }</span>
+
+<span class="fc" id="L561">        List&lt;OptionAdjustmentEntity&gt; savedAdjs = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        for (RecipeAdjustmentDto a : adjInputs) {</span>
+<span class="fc" id="L563">            OptionAdjustmentEntity entity = new OptionAdjustmentEntity();</span>
+<span class="fc" id="L564">            entity.setRecipeId(recipe.getId());</span>
+<span class="fc" id="L565">            entity.setOptionId(a.optionId());</span>
+<span class="fc" id="L566">            entity.setIngredientId(a.ingredientId());</span>
+<span class="fc" id="L567">            entity.setDeltaQuantity(a.deltaQuantity().setScale(3, RoundingMode.HALF_UP));</span>
+<span class="fc" id="L568">            savedAdjs.add(optionAdjRepo.save(entity));</span>
+<span class="fc" id="L569">        }</span>
+
+<span class="fc" id="L571">        return buildRecipeDto(productId, savedLines, savedAdjs);</span>
+    }
+
+    // ==================== MOVEMENTS ====================
+
+    @Transactional(readOnly = true)
+    public PageResponse&lt;StockMovementDto&gt; listMovements(Long ingredientId,
+                                                        MovementType type,
+                                                        LocalDate from,
+                                                        LocalDate to,
+                                                        int page,
+                                                        int size) {
+<span class="fc" id="L583">        int safePage = Math.max(0, page);</span>
+<span class="fc" id="L584">        int safeSize = Math.min(200, Math.max(1, size));</span>
+<span class="pc bpc" id="L585" title="1 of 2 branches missed.">        Instant fromTime = from != null ? from.atStartOfDay(TimeUtil.VN_ZONE).toInstant() : null;</span>
+<span class="pc bpc" id="L586" title="1 of 2 branches missed.">        Instant toTime = to != null ? to.plusDays(1).atStartOfDay(TimeUtil.VN_ZONE).toInstant() : null;</span>
+
+<span class="fc" id="L588">        Page&lt;StockMovementEntity&gt; result = movementRepo.search(</span>
+<span class="fc" id="L589">                ingredientId, type, fromTime, toTime, PageRequest.of(safePage, safeSize)</span>
+        );
+<span class="fc" id="L591">        List&lt;StockMovementDto&gt; content = result.getContent().stream()</span>
+<span class="fc" id="L592">                .map(this::toMovementDto)</span>
+<span class="fc" id="L593">                .toList();</span>
+<span class="fc" id="L594">        return PageResponse.of(content, safePage, safeSize, result.getTotalElements());</span>
+    }
+
+    // ==================== ALERTS ====================
+
+    @Transactional(readOnly = true)
+    public List&lt;InventoryAlertDto&gt; listAlerts(Boolean acknowledged) {
+<span class="nc bnc" id="L601" title="All 2 branches missed.">        List&lt;StockAlertEntity&gt; alerts = acknowledged != null</span>
+<span class="nc" id="L602">                ? alertRepo.findByAcknowledgedOrderByCreatedAtDescIdDesc(acknowledged)</span>
+<span class="nc" id="L603">                : alertRepo.findAllByOrderByCreatedAtDescIdDesc();</span>
+<span class="nc bnc" id="L604" title="All 2 branches missed.">        if (alerts.isEmpty()) {</span>
+<span class="nc" id="L605">            return List.of();</span>
+        }
+<span class="nc" id="L607">        Set&lt;Long&gt; ingIds = alerts.stream().map(StockAlertEntity::getIngredientId).collect(Collectors.toSet());</span>
+<span class="nc" id="L608">        Map&lt;Long, IngredientEntity&gt; ingMap = ingredientRepo.findAllById(ingIds).stream()</span>
+<span class="nc" id="L609">                .collect(Collectors.toMap(IngredientEntity::getId, Function.identity()));</span>
+
+<span class="nc" id="L611">        return alerts.stream()</span>
+<span class="nc" id="L612">                .map(a -&gt; toAlertDto(a, ingMap.get(a.getIngredientId())))</span>
+<span class="nc" id="L613">                .toList();</span>
+    }
+
+    @Transactional
+    public InventoryAlertDto acknowledgeAlert(Long id, AuthContext auth) {
+<span class="nc" id="L618">        StockAlertEntity alert = alertRepo.findById(id)</span>
+<span class="nc" id="L619">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy cảnh báo kho #&quot; + id));</span>
+<span class="nc bnc" id="L620" title="All 2 branches missed.">        if (!alert.isAcknowledged()) {</span>
+<span class="nc" id="L621">            alert.setAcknowledged(true);</span>
+<span class="nc" id="L622">            alert.setAcknowledgedAt(clock.instant());</span>
+<span class="nc bnc" id="L623" title="All 2 branches missed.">            alert.setAcknowledgedBy(auth != null ? auth.userId() : null);</span>
+<span class="nc" id="L624">            alertRepo.save(alert);</span>
+        }
+<span class="nc" id="L626">        IngredientEntity ing = ingredientRepo.findById(alert.getIngredientId()).orElse(null);</span>
+<span class="nc" id="L627">        return toAlertDto(alert, ing);</span>
+    }
+
+    // ==================== VARIANCE REPORT (H8.2) ====================
+
+    @Transactional(readOnly = true)
+    public List&lt;VarianceRowDto&gt; getVarianceReport(LocalDate from, LocalDate to) {
+<span class="pc bpc" id="L634" title="1 of 2 branches missed.">        Instant fromTime = from != null ? from.atStartOfDay(TimeUtil.VN_ZONE).toInstant() : null;</span>
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">        Instant toTime = to != null ? to.plusDays(1).atStartOfDay(TimeUtil.VN_ZONE).toInstant() : null;</span>
+
+<span class="fc" id="L637">        List&lt;StockMovementEntity&gt; movements = movementRepo.findByPeriod(fromTime, toTime);</span>
+<span class="fc" id="L638">        Map&lt;Long, BigDecimal&gt; consumedByIng = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L639">        Map&lt;Long, BigDecimal&gt; wastedByIng = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L640">        Map&lt;Long, BigDecimal&gt; negAdjustByIng = new HashMap&lt;&gt;();</span>
+
+<span class="fc bfc" id="L642" title="All 2 branches covered.">        for (StockMovementEntity m : movements) {</span>
+<span class="fc bfc" id="L643" title="All 2 branches covered.">            if (m.getType() == MovementType.CONSUME) {</span>
+<span class="fc" id="L644">                consumedByIng.merge(m.getIngredientId(), m.getQuantity().abs(), BigDecimal::add);</span>
+<span class="fc bfc" id="L645" title="All 2 branches covered.">            } else if (m.getType() == MovementType.WASTE) {</span>
+<span class="fc" id="L646">                wastedByIng.merge(m.getIngredientId(), m.getQuantity().abs(), BigDecimal::add);</span>
+<span class="pc bpc" id="L647" title="1 of 4 branches missed.">            } else if (m.getType() == MovementType.ADJUST &amp;&amp; m.getQuantity().compareTo(BigDecimal.ZERO) &lt; 0) {</span>
+<span class="fc" id="L648">                negAdjustByIng.merge(m.getIngredientId(), m.getQuantity().abs(), BigDecimal::add);</span>
+            }
+<span class="fc" id="L650">        }</span>
+
+<span class="fc" id="L652">        List&lt;IngredientEntity&gt; ingredients = ingredientRepo.findAllByOrderByNameAsc();</span>
+<span class="fc" id="L653">        List&lt;VarianceRowDto&gt; rows = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L654" title="All 2 branches covered.">        for (IngredientEntity ing : ingredients) {</span>
+<span class="fc" id="L655">            BigDecimal consumed = consumedByIng.getOrDefault(ing.getId(), BigDecimal.ZERO);</span>
+<span class="fc" id="L656">            BigDecimal wasted = wastedByIng.getOrDefault(ing.getId(), BigDecimal.ZERO);</span>
+<span class="fc" id="L657">            BigDecimal negAdj = negAdjustByIng.getOrDefault(ing.getId(), BigDecimal.ZERO);</span>
+<span class="pc bpc" id="L658" title="1 of 2 branches missed.">            if (consumed.compareTo(BigDecimal.ZERO) == 0</span>
+<span class="nc bnc" id="L659" title="All 2 branches missed.">                    &amp;&amp; wasted.compareTo(BigDecimal.ZERO) == 0</span>
+<span class="nc bnc" id="L660" title="All 2 branches missed.">                    &amp;&amp; negAdj.compareTo(BigDecimal.ZERO) == 0) {</span>
+<span class="nc" id="L661">                continue;</span>
+            }
+<span class="fc" id="L663">            VarianceResult v = FefoCalculator.computeVariance(consumed, wasted, negAdj, ing.getAvgCost());</span>
+<span class="fc" id="L664">            rows.add(new VarianceRowDto(</span>
+<span class="fc" id="L665">                    ing.getId(),</span>
+<span class="fc" id="L666">                    ing.getName(),</span>
+<span class="fc" id="L667">                    v.theoretical(),</span>
+<span class="fc" id="L668">                    v.actual(),</span>
+<span class="fc" id="L669">                    v.variance(),</span>
+<span class="fc" id="L670">                    v.varianceValue()</span>
+            ));
+<span class="fc" id="L672">        }</span>
+<span class="fc" id="L673">        return rows;</span>
+    }
+
+    // ==================== HELPERS ====================
+
+    private IngredientEntity findIngredientOrThrow(Long id) {
+<span class="fc" id="L679">        return ingredientRepo.findById(id)</span>
+<span class="pc" id="L680">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy nguyên liệu #&quot; + id));</span>
+    }
+
+    private SupplierEntity findSupplierOrThrow(Long id) {
+<span class="fc" id="L684">        return supplierRepo.findById(id)</span>
+<span class="pc" id="L685">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy nhà cung cấp #&quot; + id));</span>
+    }
+
+    private IngredientDto toIngredientDto(IngredientEntity e, LocalDate nearestExpiry) {
+<span class="fc" id="L689">        return new IngredientDto(</span>
+<span class="fc" id="L690">                e.getId(),</span>
+<span class="fc" id="L691">                e.getName(),</span>
+<span class="fc" id="L692">                e.getUnit(),</span>
+<span class="fc" id="L693">                e.getOnHand(),</span>
+<span class="fc" id="L694">                e.getMinLevel(),</span>
+<span class="fc" id="L695">                e.getAvgCost(),</span>
+<span class="fc" id="L696">                e.getStatus(),</span>
+                nearestExpiry
+        );
+    }
+
+    private SupplierDto toSupplierDto(SupplierEntity e) {
+<span class="fc" id="L702">        return new SupplierDto(e.getId(), e.getName(), e.getPhone(), e.getEmail(), e.getNote());</span>
+    }
+
+    private StockReceiptDto toReceiptDto(PurchaseReceiptEntity r,
+                                         SupplierEntity supplier,
+                                         List&lt;PurchaseReceiptLineEntity&gt; lines) {
+<span class="fc" id="L708">        List&lt;ReceiptLineDto&gt; lineDtos = lines.stream()</span>
+<span class="fc" id="L709">                .map(l -&gt; new ReceiptLineDto(l.getIngredientId(), l.getQuantity(), l.getUnitCost(), l.getExpiryDate()))</span>
+<span class="fc" id="L710">                .toList();</span>
+<span class="fc" id="L711">        return new StockReceiptDto(</span>
+<span class="fc" id="L712">                r.getId(),</span>
+<span class="fc" id="L713">                r.getCode(),</span>
+<span class="fc" id="L714">                r.getSupplierId(),</span>
+<span class="pc bpc" id="L715" title="1 of 2 branches missed.">                supplier != null ? supplier.getName() : &quot;&quot;,</span>
+<span class="fc" id="L716">                OffsetDateTime.ofInstant(r.getReceivedAt(), TimeUtil.VN_ZONE),</span>
+                lineDtos,
+<span class="fc" id="L718">                r.getTotal(),</span>
+<span class="fc" id="L719">                r.getNote()</span>
+        );
+    }
+
+    private StocktakeDto toStocktakeDto(StocktakeEntity st,
+                                        List&lt;StocktakeLineEntity&gt; lines,
+                                        Map&lt;Long, IngredientEntity&gt; ingMap) {
+<span class="fc" id="L726">        List&lt;StocktakeLineDto&gt; lineDtos = lines.stream()</span>
+<span class="fc" id="L727">                .map(l -&gt; {</span>
+<span class="fc" id="L728">                    IngredientEntity ing = ingMap.get(l.getIngredientId());</span>
+<span class="fc" id="L729">                    return new StocktakeLineDto(</span>
+<span class="fc" id="L730">                            l.getIngredientId(),</span>
+<span class="pc bpc" id="L731" title="1 of 2 branches missed.">                            ing != null ? ing.getName() : &quot;&quot;,</span>
+<span class="fc" id="L732">                            l.getSystemQty(),</span>
+<span class="fc" id="L733">                            l.getCountedQty(),</span>
+<span class="fc" id="L734">                            l.getVariance(),</span>
+<span class="fc" id="L735">                            l.getVarianceValue()</span>
+                    );
+                })
+<span class="fc" id="L738">                .toList();</span>
+<span class="fc" id="L739">        return new StocktakeDto(</span>
+<span class="fc" id="L740">                st.getId(),</span>
+<span class="fc" id="L741">                st.getCode(),</span>
+<span class="fc" id="L742">                OffsetDateTime.ofInstant(st.getCountedAt(), TimeUtil.VN_ZONE),</span>
+<span class="fc" id="L743">                st.getStatus(),</span>
+                lineDtos,
+<span class="fc" id="L745">                st.getNote()</span>
+        );
+    }
+
+    private RecipeDto buildRecipeDto(Long productId,
+                                     List&lt;RecipeLineEntity&gt; lines,
+                                     List&lt;OptionAdjustmentEntity&gt; adjs) {
+<span class="fc" id="L752">        Set&lt;Long&gt; ingIds = lines.stream().map(RecipeLineEntity::getIngredientId).collect(Collectors.toSet());</span>
+<span class="fc" id="L753">        Map&lt;Long, IngredientEntity&gt; ingMap = ingredientRepo.findAllById(ingIds).stream()</span>
+<span class="fc" id="L754">                .collect(Collectors.toMap(IngredientEntity::getId, Function.identity()));</span>
+
+<span class="fc" id="L756">        BigDecimal cost = BigDecimal.ZERO;</span>
+<span class="fc" id="L757">        List&lt;RecipeLineDto&gt; lineDtos = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L758" title="All 2 branches covered.">        for (RecipeLineEntity l : lines) {</span>
+<span class="fc" id="L759">            lineDtos.add(new RecipeLineDto(l.getIngredientId(), l.getQuantity()));</span>
+<span class="fc" id="L760">            IngredientEntity ing = ingMap.get(l.getIngredientId());</span>
+<span class="pc bpc" id="L761" title="1 of 2 branches missed.">            if (ing != null) {</span>
+<span class="fc" id="L762">                cost = cost.add(l.getQuantity().multiply(ing.getAvgCost()));</span>
+            }
+<span class="fc" id="L764">        }</span>
+<span class="fc" id="L765">        List&lt;RecipeAdjustmentDto&gt; adjDtos = adjs.stream()</span>
+<span class="fc" id="L766">                .map(a -&gt; new RecipeAdjustmentDto(a.getOptionId(), a.getIngredientId(), a.getDeltaQuantity()))</span>
+<span class="fc" id="L767">                .toList();</span>
+<span class="fc" id="L768">        return new RecipeDto(productId, lineDtos, adjDtos, cost.setScale(0, RoundingMode.HALF_UP).longValue());</span>
+    }
+
+    private StockMovementDto toMovementDto(StockMovementEntity m) {
+<span class="fc" id="L772">        return new StockMovementDto(</span>
+<span class="fc" id="L773">                m.getId(),</span>
+<span class="fc" id="L774">                m.getIngredientId(),</span>
+<span class="fc" id="L775">                m.getType(),</span>
+<span class="fc" id="L776">                m.getQuantity(),</span>
+<span class="fc" id="L777">                m.getCost(),</span>
+<span class="fc" id="L778">                m.getOrderId(),</span>
+<span class="fc" id="L779">                OffsetDateTime.ofInstant(m.getCreatedAt(), TimeUtil.VN_ZONE),</span>
+<span class="fc" id="L780">                m.getNote()</span>
+        );
+    }
+
+    private InventoryAlertDto toAlertDto(StockAlertEntity a, IngredientEntity ing) {
+<span class="nc" id="L785">        return new InventoryAlertDto(</span>
+<span class="nc" id="L786">                a.getId(),</span>
+<span class="nc" id="L787">                a.getType(),</span>
+<span class="nc" id="L788">                a.getIngredientId(),</span>
+<span class="nc bnc" id="L789" title="All 2 branches missed.">                ing != null ? ing.getName() : &quot;&quot;,</span>
+<span class="nc" id="L790">                a.getMessage(),</span>
+<span class="nc" id="L791">                a.isAcknowledged(),</span>
+<span class="nc" id="L792">                OffsetDateTime.ofInstant(a.getCreatedAt(), TimeUtil.VN_ZONE)</span>
+        );
+    }
+
+    private String generateCode(String prefix, Instant now) {
+<span class="fc" id="L797">        String datePart = LocalDate.ofInstant(now, TimeUtil.VN_ZONE).format(CODE_DATE_FMT);</span>
+<span class="fc" id="L798">        String suffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);</span>
+<span class="fc" id="L799">        return prefix + &quot;-&quot; + datePart + &quot;-&quot; + suffix;</span>
+    }
+
+    private String trimToNull(String value) {
+<span class="fc bfc" id="L803" title="All 2 branches covered.">        if (value == null) return null;</span>
+<span class="fc" id="L804">        String trimmed = value.trim();</span>
+<span class="pc bpc" id="L805" title="1 of 2 branches missed.">        return trimmed.isEmpty() ? null : trimmed;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

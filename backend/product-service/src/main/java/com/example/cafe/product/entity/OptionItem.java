@@ -19,8 +19,11 @@ public class OptionItem {
     @Column(name = "extra_price", nullable = false)
     private long extraPrice = 0;
 
-    @Column(nullable = false)
-    private boolean available = true;
+    @Column(name = "available", nullable = false)
+    private boolean manualAvailable = true;
+
+    @Column(name = "stock_unavailable", nullable = false)
+    private boolean stockUnavailable = false;
 
     @Column(name = "is_default", nullable = false)
     private boolean isDefault = false;
@@ -36,8 +39,12 @@ public class OptionItem {
     public void setName(String name) { this.name = name; }
     public long getExtraPrice() { return extraPrice; }
     public void setExtraPrice(long extraPrice) { this.extraPrice = extraPrice; }
-    public boolean isAvailable() { return available; }
-    public void setAvailable(boolean available) { this.available = available; }
+    public boolean isAvailable() { return manualAvailable && !stockUnavailable; }
+    public void setAvailable(boolean available) { this.manualAvailable = available; }
+    public boolean isManualAvailable() { return manualAvailable; }
+    public void setManualAvailable(boolean manualAvailable) { this.manualAvailable = manualAvailable; }
+    public boolean isStockUnavailable() { return stockUnavailable; }
+    public void setStockUnavailable(boolean stockUnavailable) { this.stockUnavailable = stockUnavailable; }
     public boolean isDefault() { return isDefault; }
     public void setDefault(boolean aDefault) { isDefault = aDefault; }
     public int getSortOrder() { return sortOrder; }

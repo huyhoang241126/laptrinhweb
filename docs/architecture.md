@@ -128,12 +128,13 @@ flowchart LR
 | `api-gateway` | 8900 | — | — | — | — (route `lb://`) | — (chặn `/internal/**`) |
 | `user-service` | 8811 | `user_db` (`user_user`) | `user.events`, `audit.events` | — | `store-service`: `POST /internal/tables/session` | `/internal/approvals/consume`, `/internal/users/{id}`, `/by-phone`, `/by-permission`, `/staff` |
 | `store-service` | 8815 | `store_db` (`store_user`) | `table.events`, `audit.events` | — | `order-service`: `reassign`, `table-summaries`, `pickup-load` | `/internal/tables/session`, `/by-token/{qr}`, `/{id}`, `/branches/{id}/order-context`, `/payment-config`, `/delivery/quote` |
-| `product-service` (x2) | 8810 | `product_db` (`product_user`) | `menu.events`, `audit.events` | — | — | `/internal/products/resolve`, `/summaries`, `/query`, `/price-check` |
+| `product-service` (x2) | 8810 | `product_db` (`product_user`) | `menu.events`, `audit.events` | — | — | `/internal/products/resolve`, `/summaries`, `/query` |
 | `order-service` | 8813 | `order_db` (`order_user`) | `order.events` (Outbox) | `payment.events` | `product-service` (`resolve`, `summaries`), `store-service` (`order-context`, `tables`), `user-service` (`approvals/consume`) | `/internal/orders/{id}`, `/kds-ticket`, `/by-session/{id}`, `/tables/reassign`, `/table-summaries`, `/pickup-load`, `/{id}/payment-status` |
 | `payment-service` | 8816 | `payment_db` (`payment_user`) | `payment.events`, `audit.events` (Outbox) | — | `order-service` (`GET /{id}`, `POST /{id}/payment-status`), `store-service` (`payment-config`) | — |
 | `notification-service` | 8814 | `notification_db` (`notification_user`) | — | `order.events`, `table.events`, `menu.events`, `payment.events` | `order-service` (`kds-ticket`), `user-service` (`by-permission`) | `/internal/admin/consumers/{id}/pause\|resume`, `/internal/admin/dlt` (khi `DEMO_ENDPOINTS=true`) |
 | `recommendation-service` | 8812 | — (Redis) | — | `order.events` | `product-service` (`summaries`, fallback `[]`) | — |
 | `report-service` | 8819 | `report_db` (`report_migrator` + `report_app`) | — | `order.events`, `payment.events`, `inventory.events`, `audit.events` | — (chỉ đọc từ bảng fact) | `/internal/reports/rebuild` |
-
-*Các service tầng 2 (`inventory-service` 8817, `marketing-service` 8818) và tầng 3 (`hr-service` 8820) đã khai báo sẵn schema trong `deploy/mysql/init.sql`, route trong `api-gateway` và profile trong `docker-compose.yml`, chưa triển khai mã nguồn.*
+| `inventory-service` (Tầng 2) | 8817 | `inventory_db` (`inventory_user`) | `inventory.events`, `audit.events` (Outbox) | `order.events` | `order-service`: `GET /internal/orders/{id}` | — |
+| `marketing-service` (Tầng 2 & 3) | 8818 | `marketing_db` (`marketing_user`) | `review.events`, `campaign.events` (Outbox) | `order.events`, `payment.events` | `order-service`: `GET /internal/orders/{id}` | `/internal/promotions/preview`, `/reserve`, `/{id}/commit`, `/{id}/release` |
+| `hr-service` (Tầng 3) | 8820 | `hr_db` (`hr_user`) | `hr.events` (Outbox) | `user.events` | `user-service`: `GET /internal/users/staff` | — |
 

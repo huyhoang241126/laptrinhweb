@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RefundController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.controller</a> &gt; <span class="el_source">RefundController.java</span></div><h1>RefundController.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.controller;
+
+import com.cafe.common.redis.IdempotencyHelper;
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.security.RequireRole;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.Headers;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.payment.dto.PaymentDtos.*;
+import com.example.cafe.payment.service.RefundService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/refunds&quot;)
+public class RefundController {
+    private final RefundService refundService;
+    private final IdempotencyHelper idempotencyHelper;
+    private final ObjectMapper objectMapper;
+
+    public RefundController(RefundService refundService,
+                            IdempotencyHelper idempotencyHelper,
+<span class="nc" id="L29">                            ObjectMapper objectMapper) {</span>
+<span class="nc" id="L30">        this.refundService = refundService;</span>
+<span class="nc" id="L31">        this.idempotencyHelper = idempotencyHelper;</span>
+<span class="nc" id="L32">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L33">    }</span>
+
+    @PostMapping(&quot;/request&quot;)
+    @RequireRole(&quot;CUSTOMER&quot;)
+    public RefundDto requestRefund(AuthContext user, @Valid @RequestBody RefundCustomerRequest req) {
+<span class="nc" id="L38">        return refundService.requestRefund(user, req);</span>
+    }
+
+    @GetMapping(&quot;/mine&quot;)
+    @RequireRole(&quot;CUSTOMER&quot;)
+    public List&lt;RefundDto&gt; listMyRefunds(AuthContext user) {
+<span class="nc" id="L44">        return refundService.listMyRefunds(user);</span>
+    }
+
+    @GetMapping
+    @RequirePerm(&quot;REFUND_EXECUTE&quot;)
+    public PageResponse&lt;RefundDto&gt; listRefunds(
+            AuthContext user,
+            @RequestParam(required = false) RefundStatus status,
+            @RequestParam(defaultValue = &quot;0&quot;) int page,
+            @RequestParam(defaultValue = &quot;20&quot;) int size
+    ) {
+<span class="nc" id="L55">        return refundService.listRefunds(user, status, page, size);</span>
+    }
+
+    @PostMapping
+    @RequirePerm(&quot;PAYMENT_TAKE&quot;)
+    public ResponseEntity&lt;RefundDto&gt; executeDirectRefund(
+            AuthContext user,
+            @RequestHeader(value = Headers.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @Valid @RequestBody RefundDirectRequest req
+    ) throws Exception {
+<span class="nc" id="L65">        Map&lt;String, Object&gt; bodyToHash = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc" id="L66">        bodyToHash.put(&quot;orderId&quot;, req.orderId());</span>
+<span class="nc" id="L67">        bodyToHash.put(&quot;amount&quot;, req.amount());</span>
+<span class="nc" id="L68">        bodyToHash.put(&quot;reason&quot;, req.reason());</span>
+
+<span class="nc" id="L70">        IdempotencyHelper.AcquireResult acq = idempotencyHelper.acquire(user.ownerKey(), idempotencyKey, bodyToHash);</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">        if (acq.replay()) {</span>
+<span class="nc" id="L72">            RefundDto body = objectMapper.readValue(acq.bodyJson(), RefundDto.class);</span>
+<span class="nc" id="L73">            return ResponseEntity.status(acq.httpStatus())</span>
+<span class="nc" id="L74">                    .header(Headers.IDEMPOTENT_REPLAY, &quot;true&quot;)</span>
+<span class="nc" id="L75">                    .body(body);</span>
+        }
+
+        try {
+<span class="nc" id="L79">            RefundDto result = refundService.executeDirectRefund(user, req);</span>
+<span class="nc" id="L80">            idempotencyHelper.complete(acq.redisKey(), acq.bodyHash(), 200, result);</span>
+<span class="nc" id="L81">            return ResponseEntity.ok(result);</span>
+<span class="nc" id="L82">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L83">            idempotencyHelper.release(acq.redisKey());</span>
+<span class="nc" id="L84">            throw e;</span>
+        }
+    }
+
+    @PostMapping(&quot;/{id}/approve&quot;)
+    @RequirePerm(&quot;REFUND_EXECUTE&quot;)
+    public RefundDto approveRefund(
+            AuthContext user,
+            @PathVariable Long id,
+            @RequestBody(required = false) RefundDecisionRequest req
+    ) {
+<span class="nc" id="L95">        return refundService.approveRefund(user, id, req);</span>
+    }
+
+    @PostMapping(&quot;/{id}/reject&quot;)
+    @RequirePerm(&quot;REFUND_EXECUTE&quot;)
+    public RefundDto rejectRefund(
+            AuthContext user,
+            @PathVariable Long id,
+            @RequestBody(required = false) RefundDecisionRequest req
+    ) {
+<span class="nc" id="L105">        return refundService.rejectRefund(user, id, req);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

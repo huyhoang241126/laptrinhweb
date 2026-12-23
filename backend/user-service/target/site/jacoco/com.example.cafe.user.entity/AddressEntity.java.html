@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AddressEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.entity</a> &gt; <span class="el_source">AddressEntity.java</span></div><h1>AddressEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.user.entity;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = &quot;addresses&quot;)
+<span class="nc" id="L7">public class AddressEntity {</span>
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(name = &quot;user_id&quot;, nullable = false) private Long userId;
+    @Column(nullable = false) private String label;
+    @Column(nullable = false) private String recipient;
+    @Column(nullable = false) private String phone;
+    @Column(nullable = false) private String line1;
+    @Column(nullable = false) private String ward;
+    @Column(nullable = false) private String district;
+    @Column(nullable = false) private String city;
+    @Column(nullable = false) private double lat;
+    @Column(nullable = false) private double lng;
+    @Column(name = &quot;is_default&quot;, nullable = false) private boolean isDefault;
+
+<span class="nc" id="L22">    public Long getId() { return id; }</span>
+<span class="nc" id="L23">    public Long getUserId() { return userId; }</span>
+<span class="nc" id="L24">    public void setUserId(Long v) { userId = v; }</span>
+<span class="nc" id="L25">    public String getLabel() { return label; }</span>
+<span class="nc" id="L26">    public void setLabel(String v) { label = v; }</span>
+<span class="nc" id="L27">    public String getRecipient() { return recipient; }</span>
+<span class="nc" id="L28">    public void setRecipient(String v) { recipient = v; }</span>
+<span class="nc" id="L29">    public String getPhone() { return phone; }</span>
+<span class="nc" id="L30">    public void setPhone(String v) { phone = v; }</span>
+<span class="nc" id="L31">    public String getLine1() { return line1; }</span>
+<span class="nc" id="L32">    public void setLine1(String v) { line1 = v; }</span>
+<span class="nc" id="L33">    public String getWard() { return ward; }</span>
+<span class="nc" id="L34">    public void setWard(String v) { ward = v; }</span>
+<span class="nc" id="L35">    public String getDistrict() { return district; }</span>
+<span class="nc" id="L36">    public void setDistrict(String v) { district = v; }</span>
+<span class="nc" id="L37">    public String getCity() { return city; }</span>
+<span class="nc" id="L38">    public void setCity(String v) { city = v; }</span>
+<span class="nc" id="L39">    public double getLat() { return lat; }</span>
+<span class="nc" id="L40">    public void setLat(double v) { lat = v; }</span>
+<span class="nc" id="L41">    public double getLng() { return lng; }</span>
+<span class="nc" id="L42">    public void setLng(double v) { lng = v; }</span>
+<span class="nc" id="L43">    public boolean isDefault() { return isDefault; }</span>
+<span class="nc" id="L44">    public void setDefault(boolean v) { isDefault = v; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

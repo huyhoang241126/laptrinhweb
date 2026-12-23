@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.controller</a> &gt; <span class="el_source">PaymentController.java</span></div><h1>PaymentController.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.controller;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.redis.IdempotencyHelper;
+import com.cafe.common.security.Authenticated;
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.Headers;
+import com.example.cafe.payment.dto.PaymentDtos.*;
+import com.example.cafe.payment.service.BillService;
+import com.example.cafe.payment.service.PaymentService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/payments&quot;)
+public class PaymentController {
+    private final PaymentService paymentService;
+    private final BillService billService;
+    private final IdempotencyHelper idempotencyHelper;
+    private final ObjectMapper objectMapper;
+    private final boolean mockEnabled;
+
+    public PaymentController(PaymentService paymentService,
+                             BillService billService,
+                             IdempotencyHelper idempotencyHelper,
+                             ObjectMapper objectMapper,
+<span class="nc" id="L35">                             @Value(&quot;${payment.mock.enabled:false}&quot;) boolean mockEnabled) {</span>
+<span class="nc" id="L36">        this.paymentService = paymentService;</span>
+<span class="nc" id="L37">        this.billService = billService;</span>
+<span class="nc" id="L38">        this.idempotencyHelper = idempotencyHelper;</span>
+<span class="nc" id="L39">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L40">        this.mockEnabled = mockEnabled;</span>
+<span class="nc" id="L41">    }</span>
+
+    @PostMapping(&quot;/orders/{orderId}/pay&quot;)
+    @RequirePerm(&quot;PAYMENT_TAKE&quot;)
+    public ResponseEntity&lt;PaymentDto&gt; pay(
+            AuthContext user,
+            @PathVariable Long orderId,
+            @RequestHeader(value = Headers.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @Valid @RequestBody PayRequest req
+    ) throws Exception {
+<span class="nc" id="L51">        Map&lt;String, Object&gt; bodyToHash = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc" id="L52">        bodyToHash.put(&quot;orderId&quot;, orderId);</span>
+<span class="nc" id="L53">        bodyToHash.put(&quot;req&quot;, req);</span>
+
+<span class="nc" id="L55">        IdempotencyHelper.AcquireResult acq = idempotencyHelper.acquire(user.ownerKey(), idempotencyKey, bodyToHash);</span>
+<span class="nc bnc" id="L56" title="All 2 branches missed.">        if (acq.replay()) {</span>
+<span class="nc" id="L57">            PaymentDto body = objectMapper.readValue(acq.bodyJson(), PaymentDto.class);</span>
+<span class="nc" id="L58">            return ResponseEntity.status(acq.httpStatus())</span>
+<span class="nc" id="L59">                    .header(Headers.IDEMPOTENT_REPLAY, &quot;true&quot;)</span>
+<span class="nc" id="L60">                    .body(body);</span>
+        }
+
+        try {
+<span class="nc" id="L64">            PaymentDto result = paymentService.pay(user, orderId, req);</span>
+<span class="nc" id="L65">            idempotencyHelper.complete(acq.redisKey(), acq.bodyHash(), 200, result);</span>
+<span class="nc" id="L66">            return ResponseEntity.ok(result);</span>
+<span class="nc" id="L67">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L68">            idempotencyHelper.release(acq.redisKey());</span>
+<span class="nc" id="L69">            throw e;</span>
+        }
+    }
+
+    @GetMapping(&quot;/orders/{orderId}&quot;)
+    @Authenticated
+    public List&lt;PaymentDto&gt; getPayments(AuthContext user, @PathVariable Long orderId) {
+<span class="nc" id="L76">        return paymentService.getOrderPayments(user, orderId);</span>
+    }
+
+    @GetMapping(&quot;/orders/{orderId}/vietqr&quot;)
+    @Authenticated
+    public VietQrPayload getVietQr(AuthContext user, @PathVariable Long orderId) {
+<span class="nc" id="L82">        return paymentService.getVietQr(user, orderId);</span>
+    }
+
+    @PostMapping(&quot;/orders/{orderId}/vietqr/confirm&quot;)
+    @RequirePerm(&quot;PAYMENT_TAKE&quot;)
+    public ResponseEntity&lt;PaymentDto&gt; confirmVietQr(
+            AuthContext user,
+            @PathVariable Long orderId,
+            @RequestHeader(value = Headers.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @RequestBody(required = false) VietQrConfirmRequest req
+    ) throws Exception {
+<span class="nc bnc" id="L93" title="All 2 branches missed.">        String reference = req != null ? req.reference() : null;</span>
+<span class="nc bnc" id="L94" title="All 4 branches missed.">        if (idempotencyKey != null &amp;&amp; !idempotencyKey.isBlank()) {</span>
+<span class="nc" id="L95">            Map&lt;String, Object&gt; bodyToHash = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc" id="L96">            bodyToHash.put(&quot;orderId&quot;, orderId);</span>
+<span class="nc" id="L97">            bodyToHash.put(&quot;reference&quot;, reference);</span>
+<span class="nc" id="L98">            IdempotencyHelper.AcquireResult acq = idempotencyHelper.acquire(user.ownerKey(), idempotencyKey, bodyToHash);</span>
+<span class="nc bnc" id="L99" title="All 2 branches missed.">            if (acq.replay()) {</span>
+<span class="nc" id="L100">                PaymentDto body = objectMapper.readValue(acq.bodyJson(), PaymentDto.class);</span>
+<span class="nc" id="L101">                return ResponseEntity.status(acq.httpStatus())</span>
+<span class="nc" id="L102">                        .header(Headers.IDEMPOTENT_REPLAY, &quot;true&quot;)</span>
+<span class="nc" id="L103">                        .body(body);</span>
+            }
+            try {
+<span class="nc" id="L106">                PaymentDto result = paymentService.confirmVietQr(user, orderId, reference);</span>
+<span class="nc" id="L107">                idempotencyHelper.complete(acq.redisKey(), acq.bodyHash(), 200, result);</span>
+<span class="nc" id="L108">                return ResponseEntity.ok(result);</span>
+<span class="nc" id="L109">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L110">                idempotencyHelper.release(acq.redisKey());</span>
+<span class="nc" id="L111">                throw e;</span>
+            }
+        }
+<span class="nc" id="L114">        return ResponseEntity.ok(paymentService.confirmVietQr(user, orderId, reference));</span>
+    }
+
+    @PostMapping(&quot;/orders/{orderId}/ewallet&quot;)
+    @Authenticated
+    public EwalletSessionDto initEwallet(
+            AuthContext user,
+            @PathVariable Long orderId,
+            @Valid @RequestBody EwalletInitRequest req
+    ) {
+<span class="nc" id="L124">        return paymentService.initEwallet(user, orderId, req);</span>
+    }
+
+    @PostMapping(&quot;/ewallet/callback&quot;)
+    public ResponseEntity&lt;Void&gt; ewalletCallback(
+            @RequestBody String rawBody,
+            @RequestHeader(value = &quot;X-Signature&quot;, required = false) String signature
+    ) {
+<span class="nc" id="L132">        paymentService.handleEwalletCallback(rawBody, signature);</span>
+<span class="nc" id="L133">        return ResponseEntity.noContent().build();</span>
+    }
+
+    @PostMapping(&quot;/mock/vietqr/{orderId}/simulate&quot;)
+    public PaymentDto simulateVietQr(@PathVariable Long orderId) {
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        if (!mockEnabled) {</span>
+<span class="nc" id="L139">            throw ApiException.notFound(&quot;Endpoint giả lập đã tắt&quot;);</span>
+        }
+<span class="nc" id="L141">        return paymentService.simulateVietQr(orderId);</span>
+    }
+
+    @PostMapping(&quot;/mock/ewallet/{paymentId}/complete&quot;)
+    public ResponseEntity&lt;Void&gt; simulateEwalletComplete(
+            @PathVariable Long paymentId,
+            @RequestBody(required = false) EwalletMockCompleteRequest req
+    ) {
+<span class="nc bnc" id="L149" title="All 2 branches missed.">        if (!mockEnabled) {</span>
+<span class="nc" id="L150">            throw ApiException.notFound(&quot;Endpoint giả lập đã tắt&quot;);</span>
+        }
+<span class="nc bnc" id="L152" title="All 2 branches missed.">        paymentService.simulateEwalletComplete(paymentId, req != null ? req.result() : &quot;SUCCEEDED&quot;);</span>
+<span class="nc" id="L153">        return ResponseEntity.noContent().build();</span>
+    }
+
+    @GetMapping(&quot;/orders/{orderId}/invoice&quot;)
+    @Authenticated
+    public InvoiceDto getInvoice(AuthContext user, @PathVariable Long orderId) {
+<span class="nc" id="L159">        return paymentService.getInvoice(user, orderId);</span>
+    }
+
+    @GetMapping(&quot;/orders/{orderId}/bills&quot;)
+    @RequirePerm(&quot;PAYMENT_TAKE&quot;)
+    public List&lt;BillDto&gt; getBills(AuthContext user, @PathVariable Long orderId) {
+<span class="nc" id="L165">        return billService.getBills(user, orderId);</span>
+    }
+
+    @PostMapping(&quot;/orders/{orderId}/split&quot;)
+    @RequirePerm(&quot;PAYMENT_TAKE&quot;)
+    public List&lt;BillDto&gt; splitOrder(AuthContext user,
+                                    @PathVariable Long orderId,
+                                    @Valid @RequestBody SplitBillRequest req) {
+<span class="nc" id="L173">        return billService.splitOrder(user, orderId, req);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

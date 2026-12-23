@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AttendanceEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.entity</a> &gt; <span class="el_source">AttendanceEntity.java</span></div><h1>AttendanceEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = &quot;attendance&quot;)
+<span class="fc" id="L15">public class AttendanceEntity {</span>
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = &quot;user_id&quot;, nullable = false)
+    private Long userId;
+
+    @Column(name = &quot;work_date&quot;, nullable = false)
+    private LocalDate workDate;
+
+    @Column(name = &quot;check_in&quot;, nullable = false)
+    private Instant checkIn;
+
+    @Column(name = &quot;check_out&quot;)
+    private Instant checkOut;
+
+    @Column(name = &quot;worked_minutes&quot;, nullable = false)
+    private int workedMinutes;
+
+    @Column(nullable = false)
+    private boolean late;
+
+<span class="fc" id="L39">    public Long getId() { return id; }</span>
+<span class="nc" id="L40">    public void setId(Long id) { this.id = id; }</span>
+
+<span class="fc" id="L42">    public Long getUserId() { return userId; }</span>
+<span class="fc" id="L43">    public void setUserId(Long userId) { this.userId = userId; }</span>
+
+<span class="fc" id="L45">    public LocalDate getWorkDate() { return workDate; }</span>
+<span class="fc" id="L46">    public void setWorkDate(LocalDate workDate) { this.workDate = workDate; }</span>
+
+<span class="fc" id="L48">    public Instant getCheckIn() { return checkIn; }</span>
+<span class="fc" id="L49">    public void setCheckIn(Instant checkIn) { this.checkIn = checkIn; }</span>
+
+<span class="fc" id="L51">    public Instant getCheckOut() { return checkOut; }</span>
+<span class="fc" id="L52">    public void setCheckOut(Instant checkOut) { this.checkOut = checkOut; }</span>
+
+<span class="fc" id="L54">    public int getWorkedMinutes() { return workedMinutes; }</span>
+<span class="fc" id="L55">    public void setWorkedMinutes(int workedMinutes) { this.workedMinutes = workedMinutes; }</span>
+
+<span class="fc" id="L57">    public boolean isLate() { return late; }</span>
+<span class="fc" id="L58">    public void setLate(boolean late) { this.late = late; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

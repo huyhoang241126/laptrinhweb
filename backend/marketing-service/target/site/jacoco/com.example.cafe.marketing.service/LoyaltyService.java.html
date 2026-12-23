@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoyaltyService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">LoyaltyService.java</span></div><h1>LoyaltyService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.marketing.client.OrderClient;
+import com.example.cafe.marketing.dto.MarketingDtos.*;
+import com.example.cafe.marketing.entity.*;
+import com.example.cafe.marketing.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+public class LoyaltyService {
+<span class="fc" id="L30">    private static final Logger log = LoggerFactory.getLogger(LoyaltyService.class);</span>
+    private static final String TIER_LOCK_KEY = &quot;lock:marketing:tiers&quot;;
+
+    private final LoyaltyAccountRepository accountRepo;
+    private final PointsLedgerRepository ledgerRepo;
+    private final LoyaltyOrderRepository loyaltyOrderRepo;
+    private final RewardRepository rewardRepo;
+    private final VoucherRepository voucherRepo;
+    private final VoucherService voucherService;
+    private final SettingsService settingsService;
+    private final LoyaltyCalculator calculator;
+    private final StringRedisTemplate redisTemplate;
+    private final Clock clock;
+
+    public LoyaltyService(LoyaltyAccountRepository accountRepo,
+                          PointsLedgerRepository ledgerRepo,
+                          LoyaltyOrderRepository loyaltyOrderRepo,
+                          RewardRepository rewardRepo,
+                          VoucherRepository voucherRepo,
+                          VoucherService voucherService,
+                          SettingsService settingsService,
+                          LoyaltyCalculator calculator,
+                          StringRedisTemplate redisTemplate,
+<span class="nc" id="L53">                          Clock clock) {</span>
+<span class="nc" id="L54">        this.accountRepo = accountRepo;</span>
+<span class="nc" id="L55">        this.ledgerRepo = ledgerRepo;</span>
+<span class="nc" id="L56">        this.loyaltyOrderRepo = loyaltyOrderRepo;</span>
+<span class="nc" id="L57">        this.rewardRepo = rewardRepo;</span>
+<span class="nc" id="L58">        this.voucherRepo = voucherRepo;</span>
+<span class="nc" id="L59">        this.voucherService = voucherService;</span>
+<span class="nc" id="L60">        this.settingsService = settingsService;</span>
+<span class="nc" id="L61">        this.calculator = calculator;</span>
+<span class="nc" id="L62">        this.redisTemplate = redisTemplate;</span>
+<span class="nc" id="L63">        this.clock = clock;</span>
+<span class="nc" id="L64">    }</span>
+
+    @Transactional
+    public LoyaltyAccountEntity getOrCreateAccount(Long userId) {
+<span class="nc" id="L68">        return accountRepo.findById(userId).orElseGet(() -&gt; {</span>
+<span class="nc" id="L69">            LoyaltyAccountEntity entity = new LoyaltyAccountEntity();</span>
+<span class="nc" id="L70">            entity.setUserId(userId);</span>
+<span class="nc" id="L71">            entity.setPoints(0);</span>
+<span class="nc" id="L72">            entity.setTier(MemberTier.MEMBER);</span>
+<span class="nc" id="L73">            entity.setSpend12m(0L);</span>
+<span class="nc" id="L74">            entity.setOrderCount(0);</span>
+<span class="nc" id="L75">            entity.setTotalSpend(0L);</span>
+<span class="nc" id="L76">            entity.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L77">            return accountRepo.save(entity);</span>
+        });
+    }
+
+    @Transactional
+    public LoyaltyAccountEntity getOrCreateAccountForUpdate(Long userId) {
+<span class="nc" id="L83">        return accountRepo.findByIdForUpdate(userId).orElseGet(() -&gt; {</span>
+<span class="nc" id="L84">            LoyaltyAccountEntity entity = new LoyaltyAccountEntity();</span>
+<span class="nc" id="L85">            entity.setUserId(userId);</span>
+<span class="nc" id="L86">            entity.setPoints(0);</span>
+<span class="nc" id="L87">            entity.setTier(MemberTier.MEMBER);</span>
+<span class="nc" id="L88">            entity.setSpend12m(0L);</span>
+<span class="nc" id="L89">            entity.setOrderCount(0);</span>
+<span class="nc" id="L90">            entity.setTotalSpend(0L);</span>
+<span class="nc" id="L91">            entity.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L92">            return accountRepo.saveAndFlush(entity);</span>
+        });
+    }
+
+    @Transactional
+    public LoyaltyAccountDto getMyAccount(Long userId) {
+<span class="nc" id="L98">        LoyaltyAccountEntity acc = getOrCreateAccount(userId);</span>
+<span class="nc" id="L99">        MarketingSettingsDto settings = settingsService.getSettings();</span>
+<span class="nc" id="L100">        MemberTier tier = acc.getTier();</span>
+<span class="nc" id="L101">        return new LoyaltyAccountDto(</span>
+<span class="nc" id="L102">                acc.getPoints(),</span>
+                tier,
+<span class="nc" id="L104">                acc.getSpend12m(),</span>
+<span class="nc" id="L105">                calculator.nextTier(tier),</span>
+<span class="nc" id="L106">                calculator.amountToNextTier(acc.getSpend12m(), tier, settings),</span>
+<span class="nc" id="L107">                calculator.multiplierFor(tier, settings)</span>
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse&lt;PointsEntryDto&gt; getHistory(Long userId, int page, int size) {
+<span class="nc" id="L113">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L114">        Page&lt;PointsLedgerEntity&gt; p = ledgerRepo.findByUserIdOrderByCreatedAtDescIdDesc(</span>
+<span class="nc" id="L115">                userId, PageRequest.of(Math.max(page, 0), safeSize));</span>
+<span class="nc" id="L116">        List&lt;PointsEntryDto&gt; items = p.getContent().stream()</span>
+<span class="nc" id="L117">                .map(e -&gt; new PointsEntryDto(</span>
+<span class="nc" id="L118">                        e.getId(),</span>
+<span class="nc" id="L119">                        e.getDelta(),</span>
+<span class="nc" id="L120">                        e.getReason(),</span>
+<span class="nc" id="L121">                        e.getOrderId(),</span>
+<span class="nc" id="L122">                        e.getBalanceAfter(),</span>
+<span class="nc" id="L123">                        TimeUtil.toVn(e.getCreatedAt())</span>
+                ))
+<span class="nc" id="L125">                .toList();</span>
+<span class="nc" id="L126">        return PageResponse.of(items, p.getNumber(), p.getSize(), p.getTotalElements());</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;RewardDto&gt; listActiveRewards() {
+<span class="nc" id="L131">        return rewardRepo.findByActiveTrueOrderByPointsCostAscIdAsc().stream()</span>
+<span class="nc" id="L132">                .map(this::toRewardDto)</span>
+<span class="nc" id="L133">                .toList();</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;RewardDto&gt; listAllRewards() {
+<span class="nc" id="L138">        return rewardRepo.findAllByOrderByIdAsc().stream()</span>
+<span class="nc" id="L139">                .map(this::toRewardDto)</span>
+<span class="nc" id="L140">                .toList();</span>
+    }
+
+    @Transactional
+    public RewardDto createReward(RewardInput input) {
+<span class="nc" id="L145">        validateRewardInput(input);</span>
+<span class="nc" id="L146">        Instant now = clock.instant();</span>
+<span class="nc" id="L147">        RewardEntity e = new RewardEntity();</span>
+<span class="nc" id="L148">        applyRewardInput(e, input);</span>
+<span class="nc" id="L149">        e.setCreatedAt(now);</span>
+<span class="nc" id="L150">        e.setUpdatedAt(now);</span>
+<span class="nc" id="L151">        return toRewardDto(rewardRepo.save(e));</span>
+    }
+
+    @Transactional
+    public RewardDto updateReward(Long id, RewardInput input) {
+<span class="nc" id="L156">        validateRewardInput(input);</span>
+<span class="nc" id="L157">        RewardEntity e = rewardRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L158">        applyRewardInput(e, input);</span>
+<span class="nc" id="L159">        e.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L160">        return toRewardDto(rewardRepo.save(e));</span>
+    }
+
+    @Transactional
+    public VoucherDto redeemReward(Long userId, Long rewardId) {
+<span class="nc" id="L165">        RewardEntity reward = rewardRepo.findById(rewardId).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L166" title="All 2 branches missed.">        if (!reward.isActive()) {</span>
+<span class="nc" id="L167">            throw ApiException.notFound(&quot;Phần thưởng không còn khả dụng&quot;);</span>
+        }
+<span class="nc" id="L169">        LoyaltyAccountEntity acc = getOrCreateAccountForUpdate(userId);</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">        if (acc.getPoints() &lt; reward.getPointsCost()) {</span>
+<span class="nc" id="L171">            throw new ApiException(ErrorCode.POINTS_INSUFFICIENT, &quot;Số điểm không đủ để đổi phần thưởng này&quot;);</span>
+        }
+
+<span class="nc" id="L174">        Instant now = clock.instant();</span>
+<span class="nc" id="L175">        int newBalance = calculator.applyDelta(acc.getPoints(), -reward.getPointsCost());</span>
+<span class="nc" id="L176">        acc.setPoints(newBalance);</span>
+<span class="nc" id="L177">        acc.setUpdatedAt(now);</span>
+<span class="nc" id="L178">        accountRepo.save(acc);</span>
+
+<span class="nc" id="L180">        String code = &quot;RW-&quot; + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);</span>
+<span class="nc" id="L181">        VoucherEntity voucher = new VoucherEntity();</span>
+<span class="nc" id="L182">        voucher.setCode(code);</span>
+<span class="nc" id="L183">        voucher.setName(reward.getName());</span>
+<span class="nc" id="L184">        voucher.setType(reward.getVoucherType());</span>
+<span class="nc" id="L185">        voucher.setVoucherValue(reward.getVoucherValue());</span>
+<span class="nc" id="L186">        voucher.setMaxDiscount(reward.getMaxDiscount());</span>
+<span class="nc" id="L187">        voucher.setMinOrder(reward.getMinOrder());</span>
+<span class="nc" id="L188">        voucher.setStartAt(now);</span>
+<span class="nc" id="L189">        voucher.setEndAt(now.plus(reward.getValidDays(), ChronoUnit.DAYS));</span>
+<span class="nc" id="L190">        voucher.setUsageLimit(1);</span>
+<span class="nc" id="L191">        voucher.setPerUserLimit(1);</span>
+<span class="nc" id="L192">        voucher.setUsedCount(0);</span>
+<span class="nc" id="L193">        voucher.setOwnerUserId(userId);</span>
+<span class="nc" id="L194">        voucher.setActive(true);</span>
+<span class="nc" id="L195">        voucher.setCreatedAt(now);</span>
+<span class="nc" id="L196">        voucher.setUpdatedAt(now);</span>
+<span class="nc" id="L197">        VoucherEntity savedVoucher = voucherRepo.save(voucher);</span>
+
+<span class="nc" id="L199">        PointsLedgerEntity entry = new PointsLedgerEntity();</span>
+<span class="nc" id="L200">        entry.setUserId(userId);</span>
+<span class="nc" id="L201">        entry.setDelta(-reward.getPointsCost());</span>
+<span class="nc" id="L202">        entry.setReason(&quot;REDEEM&quot;);</span>
+<span class="nc" id="L203">        entry.setRefId(&quot;reward:&quot; + savedVoucher.getId());</span>
+<span class="nc" id="L204">        entry.setOrderId(null);</span>
+<span class="nc" id="L205">        entry.setBalanceAfter(newBalance);</span>
+<span class="nc" id="L206">        entry.setCreatedAt(now);</span>
+<span class="nc" id="L207">        ledgerRepo.save(entry);</span>
+
+<span class="nc" id="L209">        return voucherService.toDto(savedVoucher);</span>
+    }
+
+    /**
+     * Cộng điểm 1 lần khi đơn COMPLETED &amp; PAID (H8.3).
+     */
+    @Transactional
+    public void earnForCompletedOrder(OrderClient.OrderInfo order) {
+<span class="nc bnc" id="L217" title="All 4 branches missed.">        if (order == null || order.customerId() == null) {</span>
+<span class="nc" id="L218">            return;</span>
+        }
+<span class="nc" id="L220">        String earnRef = &quot;order:&quot; + order.id();</span>
+<span class="nc bnc" id="L221" title="All 4 branches missed.">        if (ledgerRepo.existsByReasonAndRefId(&quot;EARN&quot;, earnRef) || loyaltyOrderRepo.existsById(order.id())) {</span>
+<span class="nc" id="L222">            return;</span>
+        }
+<span class="nc" id="L224">        Instant now = clock.instant();</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">        Instant completedAt = order.completedAt() != null ? order.completedAt().toInstant() : now;</span>
+<span class="nc" id="L226">        MarketingSettingsDto settings = settingsService.getSettings();</span>
+<span class="nc" id="L227">        LoyaltyAccountEntity acc = getOrCreateAccountForUpdate(order.customerId());</span>
+
+<span class="nc bnc" id="L229" title="All 4 branches missed.">        if (order.customerName() != null &amp;&amp; !order.customerName().isBlank()) {</span>
+<span class="nc" id="L230">            acc.setCustomerName(order.customerName());</span>
+        }
+<span class="nc bnc" id="L232" title="All 4 branches missed.">        if (order.customerPhone() != null &amp;&amp; !order.customerPhone().isBlank()) {</span>
+<span class="nc" id="L233">            acc.setCustomerPhone(order.customerPhone());</span>
+        }
+
+<span class="nc" id="L236">        long netAmount = Math.max(0L, order.subtotal() - order.voucherDiscount() - order.pointsDiscount());</span>
+<span class="nc" id="L237">        int earned = calculator.calculatePointsToEarn(netAmount, acc.getTier(), settings);</span>
+
+<span class="nc" id="L239">        LoyaltyOrderEntity lo = new LoyaltyOrderEntity();</span>
+<span class="nc" id="L240">        lo.setOrderId(order.id());</span>
+<span class="nc" id="L241">        lo.setUserId(order.customerId());</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">        lo.setOrderCode(order.code() != null ? order.code() : (&quot;ORD-&quot; + order.id()));</span>
+<span class="nc" id="L243">        lo.setNetAmount(netAmount);</span>
+<span class="nc" id="L244">        lo.setTotalAmount(Math.max(0L, order.total()));</span>
+<span class="nc" id="L245">        lo.setPointsEarned(earned);</span>
+<span class="nc" id="L246">        lo.setPointsUsed(Math.max(0, order.pointsUsed()));</span>
+<span class="nc" id="L247">        lo.setVoucherCode(order.voucherCode());</span>
+<span class="nc" id="L248">        lo.setStatus(&quot;COMPLETED&quot;);</span>
+<span class="nc" id="L249">        lo.setCompletedAt(completedAt);</span>
+<span class="nc" id="L250">        loyaltyOrderRepo.saveAndFlush(lo);</span>
+
+<span class="nc bnc" id="L252" title="All 2 branches missed.">        if (earned &gt; 0) {</span>
+<span class="nc" id="L253">            int newBalance = calculator.applyDelta(acc.getPoints(), earned);</span>
+<span class="nc" id="L254">            acc.setPoints(newBalance);</span>
+
+<span class="nc" id="L256">            PointsLedgerEntity entry = new PointsLedgerEntity();</span>
+<span class="nc" id="L257">            entry.setUserId(order.customerId());</span>
+<span class="nc" id="L258">            entry.setDelta(earned);</span>
+<span class="nc" id="L259">            entry.setReason(&quot;EARN&quot;);</span>
+<span class="nc" id="L260">            entry.setRefId(earnRef);</span>
+<span class="nc" id="L261">            entry.setOrderId(order.id());</span>
+<span class="nc" id="L262">            entry.setBalanceAfter(newBalance);</span>
+<span class="nc" id="L263">            entry.setCreatedAt(now);</span>
+<span class="nc" id="L264">            ledgerRepo.save(entry);</span>
+        }
+
+<span class="nc" id="L267">        refreshAccountStatsAndTier(acc, settings, now);</span>
+<span class="nc" id="L268">    }</span>
+
+    /**
+     * Hoàn tiền toàn phần (REFUND_PROCESSED full=true): trả điểm đã dùng &amp; thu hồi điểm đã thưởng (REVERSE),
+     * số dư điểm không bao giờ âm.
+     */
+    @Transactional
+    public void handleFullRefund(Long orderId, Long customerIdFromEvent) {
+<span class="nc" id="L276">        LoyaltyOrderEntity lo = loyaltyOrderRepo.findById(orderId).orElse(null);</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">        Long userId = lo != null ? lo.getUserId() : customerIdFromEvent;</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">        if (userId == null) {</span>
+<span class="nc" id="L279">            return;</span>
+        }
+<span class="nc" id="L281">        Instant now = clock.instant();</span>
+<span class="nc" id="L282">        MarketingSettingsDto settings = settingsService.getSettings();</span>
+<span class="nc" id="L283">        LoyaltyAccountEntity acc = getOrCreateAccountForUpdate(userId);</span>
+
+<span class="nc bnc" id="L285" title="All 2 branches missed.">        if (lo != null) {</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">            if (lo.getPointsUsed() &gt; 0) {</span>
+<span class="nc" id="L287">                String refundRef = &quot;refund-return:&quot; + orderId;</span>
+<span class="nc bnc" id="L288" title="All 2 branches missed.">                if (!ledgerRepo.existsByReasonAndRefId(&quot;REFUND&quot;, refundRef)) {</span>
+<span class="nc" id="L289">                    int newBal = calculator.applyDelta(acc.getPoints(), lo.getPointsUsed());</span>
+<span class="nc" id="L290">                    acc.setPoints(newBal);</span>
+<span class="nc" id="L291">                    PointsLedgerEntity entry = new PointsLedgerEntity();</span>
+<span class="nc" id="L292">                    entry.setUserId(userId);</span>
+<span class="nc" id="L293">                    entry.setDelta(lo.getPointsUsed());</span>
+<span class="nc" id="L294">                    entry.setReason(&quot;REFUND&quot;);</span>
+<span class="nc" id="L295">                    entry.setRefId(refundRef);</span>
+<span class="nc" id="L296">                    entry.setOrderId(orderId);</span>
+<span class="nc" id="L297">                    entry.setBalanceAfter(newBal);</span>
+<span class="nc" id="L298">                    entry.setCreatedAt(now);</span>
+<span class="nc" id="L299">                    ledgerRepo.save(entry);</span>
+                }
+            }
+<span class="nc bnc" id="L302" title="All 2 branches missed.">            if (lo.getPointsEarned() &gt; 0) {</span>
+<span class="nc" id="L303">                String reverseRef = &quot;refund-reverse:&quot; + orderId;</span>
+<span class="nc bnc" id="L304" title="All 2 branches missed.">                if (!ledgerRepo.existsByReasonAndRefId(&quot;REVERSE&quot;, reverseRef)) {</span>
+<span class="nc" id="L305">                    int newBal = calculator.applyDelta(acc.getPoints(), -lo.getPointsEarned());</span>
+<span class="nc" id="L306">                    int actualDelta = newBal - acc.getPoints();</span>
+<span class="nc" id="L307">                    acc.setPoints(newBal);</span>
+<span class="nc" id="L308">                    PointsLedgerEntity entry = new PointsLedgerEntity();</span>
+<span class="nc" id="L309">                    entry.setUserId(userId);</span>
+<span class="nc" id="L310">                    entry.setDelta(actualDelta);</span>
+<span class="nc" id="L311">                    entry.setReason(&quot;REVERSE&quot;);</span>
+<span class="nc" id="L312">                    entry.setRefId(reverseRef);</span>
+<span class="nc" id="L313">                    entry.setOrderId(orderId);</span>
+<span class="nc" id="L314">                    entry.setBalanceAfter(newBal);</span>
+<span class="nc" id="L315">                    entry.setCreatedAt(now);</span>
+<span class="nc" id="L316">                    ledgerRepo.save(entry);</span>
+                }
+            }
+<span class="nc" id="L319">            lo.setStatus(&quot;REVERSED&quot;);</span>
+<span class="nc" id="L320">            loyaltyOrderRepo.saveAndFlush(lo);</span>
+        }
+
+<span class="nc" id="L323">        refreshAccountStatsAndTier(acc, settings, now);</span>
+<span class="nc" id="L324">    }</span>
+
+    @Scheduled(cron = &quot;0 0 2 * * *&quot;, zone = &quot;Asia/Ho_Chi_Minh&quot;)
+    public void scheduledRecalculateTiers() {
+<span class="nc" id="L328">        Boolean acquired = Boolean.FALSE;</span>
+        try {
+<span class="nc" id="L330">            acquired = redisTemplate.opsForValue().setIfAbsent(TIER_LOCK_KEY, &quot;1&quot;, Duration.ofMinutes(10));</span>
+<span class="nc" id="L331">        } catch (Exception e) {</span>
+<span class="nc" id="L332">            log.warn(&quot;Redis lock {} failed, skipping tier recalculation: {}&quot;, TIER_LOCK_KEY, e.getMessage());</span>
+<span class="nc" id="L333">            return;</span>
+<span class="nc" id="L334">        }</span>
+<span class="nc bnc" id="L335" title="All 2 branches missed.">        if (!Boolean.TRUE.equals(acquired)) {</span>
+<span class="nc" id="L336">            return;</span>
+        }
+        try {
+<span class="nc" id="L339">            recalculateAllTiers();</span>
+        } finally {
+            try {
+<span class="nc" id="L342">                redisTemplate.delete(TIER_LOCK_KEY);</span>
+<span class="nc" id="L343">            } catch (Exception ignored) {</span>
+<span class="nc" id="L344">            }</span>
+        }
+<span class="nc" id="L346">    }</span>
+
+    @Transactional
+    public void recalculateAllTiers() {
+<span class="nc" id="L350">        Instant now = clock.instant();</span>
+<span class="nc" id="L351">        MarketingSettingsDto settings = settingsService.getSettings();</span>
+<span class="nc" id="L352">        List&lt;LoyaltyAccountEntity&gt; accounts = accountRepo.findAll();</span>
+<span class="nc bnc" id="L353" title="All 2 branches missed.">        for (LoyaltyAccountEntity acc : accounts) {</span>
+<span class="nc" id="L354">            refreshAccountStatsAndTier(acc, settings, now);</span>
+<span class="nc" id="L355">        }</span>
+<span class="nc" id="L356">    }</span>
+
+    private void refreshAccountStatsAndTier(LoyaltyAccountEntity acc, MarketingSettingsDto settings, Instant now) {
+<span class="nc" id="L359">        Instant since12m = now.minus(365, ChronoUnit.DAYS);</span>
+<span class="nc" id="L360">        long spend12m = loyaltyOrderRepo.sumCompletedSpendSince(acc.getUserId(), since12m);</span>
+<span class="nc" id="L361">        long totalSpend = loyaltyOrderRepo.sumAllCompletedSpend(acc.getUserId());</span>
+<span class="nc" id="L362">        int orderCount = loyaltyOrderRepo.countCompletedOrders(acc.getUserId());</span>
+<span class="nc" id="L363">        Instant lastOrderAt = loyaltyOrderRepo.findLastCompletedAt(acc.getUserId()).orElse(null);</span>
+
+<span class="nc" id="L365">        acc.setSpend12m(spend12m);</span>
+<span class="nc" id="L366">        acc.setTotalSpend(totalSpend);</span>
+<span class="nc" id="L367">        acc.setOrderCount(orderCount);</span>
+<span class="nc" id="L368">        acc.setLastOrderAt(lastOrderAt);</span>
+<span class="nc" id="L369">        acc.setTier(calculator.calculateTier(spend12m, settings));</span>
+<span class="nc" id="L370">        acc.setUpdatedAt(now);</span>
+<span class="nc" id="L371">        accountRepo.save(acc);</span>
+<span class="nc" id="L372">    }</span>
+
+    private void validateRewardInput(RewardInput input) {
+<span class="nc" id="L375">        String type = input.voucherType().trim().toUpperCase(Locale.ROOT);</span>
+<span class="nc bnc" id="L376" title="All 4 branches missed.">        if (!&quot;PERCENT&quot;.equals(type) &amp;&amp; !&quot;FIXED&quot;.equals(type)) {</span>
+<span class="nc" id="L377">            throw ApiException.validation(&quot;Loại voucher phần thưởng phải là PERCENT hoặc FIXED&quot;);</span>
+        }
+<span class="nc" id="L379">    }</span>
+
+    private void applyRewardInput(RewardEntity e, RewardInput input) {
+<span class="nc" id="L382">        e.setName(input.name().trim());</span>
+<span class="nc" id="L383">        e.setPointsCost(input.pointsCost());</span>
+<span class="nc" id="L384">        e.setVoucherType(input.voucherType().trim().toUpperCase(Locale.ROOT));</span>
+<span class="nc" id="L385">        e.setVoucherValue(input.voucherValue());</span>
+<span class="nc" id="L386">        e.setMaxDiscount(input.maxDiscount());</span>
+<span class="nc" id="L387">        e.setMinOrder(input.minOrder());</span>
+<span class="nc" id="L388">        e.setValidDays(input.validDays());</span>
+<span class="nc bnc" id="L389" title="All 4 branches missed.">        e.setActive(input.active() == null || input.active());</span>
+<span class="nc" id="L390">    }</span>
+
+    private RewardDto toRewardDto(RewardEntity e) {
+<span class="nc" id="L393">        return new RewardDto(</span>
+<span class="nc" id="L394">                e.getId(),</span>
+<span class="nc" id="L395">                e.getName(),</span>
+<span class="nc" id="L396">                e.getPointsCost(),</span>
+<span class="nc" id="L397">                e.getVoucherType(),</span>
+<span class="nc" id="L398">                e.getVoucherValue(),</span>
+<span class="nc" id="L399">                e.getMaxDiscount(),</span>
+<span class="nc" id="L400">                e.getMinOrder(),</span>
+<span class="nc" id="L401">                e.getValidDays(),</span>
+<span class="nc" id="L402">                e.isActive()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

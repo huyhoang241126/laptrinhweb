@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.example.cafe.hr.HrServiceTest
+-------------------------------------------------------------------------------
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.57 s -- in com.example.cafe.hr.HrServiceTest

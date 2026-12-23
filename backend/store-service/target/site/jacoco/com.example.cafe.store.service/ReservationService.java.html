@@ -1,0 +1,453 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReservationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.service</a> &gt; <span class="el_source">ReservationService.java</span></div><h1>ReservationService.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.store.dto.StoreDtos.*;
+import com.example.cafe.store.entity.DiningTable;
+import com.example.cafe.store.entity.Reservation;
+import com.example.cafe.store.event.StoreEventPublisher;
+import com.example.cafe.store.repository.BranchRepository;
+import com.example.cafe.store.repository.DiningTableRepository;
+import com.example.cafe.store.repository.ReservationRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.*;
+
+@Service
+public class ReservationService {
+<span class="fc" id="L29">    private static final Logger log = LoggerFactory.getLogger(ReservationService.class);</span>
+
+    public static final int DEFAULT_DURATION_MINUTES = 90;
+    public static final int SLOT_STEP_MINUTES = 30;
+    public static final int RESERVE_BEFORE_MINUTES = 30;
+    public static final int NO_SHOW_GRACE_MINUTES = 15;
+
+<span class="fc" id="L36">    private static final Set&lt;String&gt; ACTIVE_STATUSES = Set.of(&quot;PENDING&quot;, &quot;CONFIRMED&quot;, &quot;SEATED&quot;);</span>
+<span class="fc" id="L37">    private static final Set&lt;String&gt; SCHEDULE_RESERVE_STATUSES = Set.of(&quot;PENDING&quot;, &quot;CONFIRMED&quot;);</span>
+<span class="fc" id="L38">    private static final DateTimeFormatter CODE_DATE_FMT = DateTimeFormatter.ofPattern(&quot;yyMMdd&quot;);</span>
+<span class="fc" id="L39">    private static final SecureRandom RANDOM = new SecureRandom();</span>
+
+    private final ReservationRepository reservationRepository;
+    private final DiningTableRepository tableRepository;
+    private final BranchRepository branchRepository;
+    private final BranchConfigCache branchConfigCache;
+    private final StoreEventPublisher eventPublisher;
+    private final Clock clock;
+    private final int appTier;
+
+    public ReservationService(ReservationRepository reservationRepository,
+                              DiningTableRepository tableRepository,
+                              BranchRepository branchRepository,
+                              BranchConfigCache branchConfigCache,
+                              StoreEventPublisher eventPublisher,
+                              Clock clock,
+<span class="fc" id="L55">                              @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+<span class="fc" id="L56">        this.reservationRepository = reservationRepository;</span>
+<span class="fc" id="L57">        this.tableRepository = tableRepository;</span>
+<span class="fc" id="L58">        this.branchRepository = branchRepository;</span>
+<span class="fc" id="L59">        this.branchConfigCache = branchConfigCache;</span>
+<span class="fc" id="L60">        this.eventPublisher = eventPublisher;</span>
+<span class="fc" id="L61">        this.clock = clock;</span>
+<span class="fc" id="L62">        this.appTier = appTier;</span>
+<span class="fc" id="L63">    }</span>
+
+    /**
+     * Hai cửa sổ thời gian [startA, endA) và [startB, endB) chồng nhau khi và chỉ khi
+     * startA &lt; endB &amp;&amp; startB &lt; endA. Cửa sổ liền kề (endA == startB) KHÔNG chồng nhau.
+     */
+    public static boolean windowsOverlap(Instant startA, Instant endA, Instant startB, Instant endB) {
+<span class="fc bfc" id="L70" title="All 4 branches covered.">        return startA.isBefore(endB) &amp;&amp; startB.isBefore(endA);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;ReservationSlot&gt; getAvailability(long branchId, String dateStr, int partySize) {
+<span class="nc" id="L75">        requireTier3();</span>
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        if (partySize &lt; 1) {</span>
+<span class="nc" id="L77">            throw ApiException.validation(&quot;Số khách phải lớn hơn 0&quot;);</span>
+        }
+<span class="nc" id="L79">        CachedBranchConfig cfg = branchConfigCache.getBranchConfig(branchId);</span>
+<span class="nc" id="L80">        ZonedDateTime nowVn = ZonedDateTime.now(clock.withZone(TimeUtil.VN_ZONE));</span>
+        LocalDate requestedDate;
+<span class="nc bnc" id="L82" title="All 4 branches missed.">        if (dateStr == null || dateStr.isBlank()) {</span>
+<span class="nc" id="L83">            requestedDate = nowVn.toLocalDate();</span>
+        } else {
+            try {
+<span class="nc" id="L86">                requestedDate = LocalDate.parse(dateStr.trim());</span>
+<span class="nc" id="L87">            } catch (DateTimeParseException e) {</span>
+<span class="nc" id="L88">                throw ApiException.validation(&quot;Định dạng ngày phải là YYYY-MM-DD&quot;);</span>
+<span class="nc" id="L89">            }</span>
+        }
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        if (requestedDate.isBefore(nowVn.toLocalDate())) {</span>
+<span class="nc" id="L92">            return List.of();</span>
+        }
+
+<span class="nc" id="L95">        int weekday = requestedDate.getDayOfWeek().getValue();</span>
+<span class="nc" id="L96">        OpeningHours oh = cfg.openingHours().stream()</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">                .filter(h -&gt; h.weekday() == weekday)</span>
+<span class="nc" id="L98">                .findFirst()</span>
+<span class="nc" id="L99">                .orElse(null);</span>
+<span class="nc bnc" id="L100" title="All 4 branches missed.">        if (oh == null || oh.closed()) {</span>
+<span class="nc" id="L101">            return List.of();</span>
+        }
+
+<span class="nc" id="L104">        List&lt;DiningTable&gt; tables = activeTables(branchId);</span>
+<span class="nc" id="L105">        int totalSeats = tables.stream().mapToInt(DiningTable::getSeats).sum();</span>
+<span class="nc" id="L106">        List&lt;Reservation&gt; activeReservations = reservationRepository.findByBranchIdAndStatusIn(branchId, ACTIVE_STATUSES);</span>
+
+<span class="nc" id="L108">        LocalTime openTime = LocalTime.parse(oh.open());</span>
+<span class="nc" id="L109">        LocalTime closeTime = LocalTime.parse(oh.close());</span>
+<span class="nc" id="L110">        OffsetDateTime openDt = requestedDate.atTime(openTime).atZone(TimeUtil.VN_ZONE).toOffsetDateTime();</span>
+<span class="nc" id="L111">        OffsetDateTime closeDt = requestedDate.atTime(closeTime).atZone(TimeUtil.VN_ZONE).toOffsetDateTime();</span>
+<span class="nc" id="L112">        Instant now = clock.instant();</span>
+
+<span class="nc" id="L114">        List&lt;ReservationSlot&gt; slots = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L115">        OffsetDateTime cursor = openDt;</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">        while (!cursor.plusMinutes(DEFAULT_DURATION_MINUTES).isAfter(closeDt)) {</span>
+<span class="nc" id="L117">            Instant slotStart = cursor.toInstant();</span>
+<span class="nc" id="L118">            Instant slotEnd = cursor.plusMinutes(DEFAULT_DURATION_MINUTES).toInstant();</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">            if (!slotStart.isBefore(now)) {</span>
+<span class="nc" id="L120">                List&lt;Reservation&gt; overlapping = overlappingReservations(activeReservations, slotStart, slotEnd);</span>
+<span class="nc" id="L121">                int usedSeats = overlapping.stream().mapToInt(Reservation::getPartySize).sum();</span>
+<span class="nc bnc" id="L122" title="All 4 branches missed.">                boolean available = totalSeats &gt; 0 &amp;&amp; (usedSeats + partySize &lt;= totalSeats);</span>
+<span class="nc" id="L123">                int tablesLeft = 0;</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">                if (available) {</span>
+<span class="nc" id="L125">                    Set&lt;Long&gt; busyTableIds = new HashSet&lt;&gt;();</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">                    for (Reservation r : overlapping) {</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">                        if (r.getTableId() != null) {</span>
+<span class="nc" id="L128">                            busyTableIds.add(r.getTableId());</span>
+                        }
+<span class="nc" id="L130">                    }</span>
+<span class="nc" id="L131">                    int freeTables = (int) tables.stream()</span>
+<span class="nc bnc" id="L132" title="All 2 branches missed.">                            .filter(t -&gt; !busyTableIds.contains(t.getId()))</span>
+<span class="nc" id="L133">                            .count();</span>
+<span class="nc" id="L134">                    tablesLeft = Math.max(1, freeTables);</span>
+                }
+<span class="nc" id="L136">                slots.add(new ReservationSlot(cursor, available, tablesLeft));</span>
+            }
+<span class="nc" id="L138">            cursor = cursor.plusMinutes(SLOT_STEP_MINUTES);</span>
+<span class="nc" id="L139">        }</span>
+<span class="nc" id="L140">        return slots;</span>
+    }
+
+    @Transactional
+    public ReservationDto create(ReservationCreateRequest req, AuthContext user) {
+<span class="fc" id="L145">        requireTier3();</span>
+<span class="fc" id="L146">        user.requireAnyRole(&quot;CUSTOMER&quot;);</span>
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        long branchId = req.branchId() != null ? req.branchId() : user.branchId();</span>
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">        if (!branchRepository.existsById(branchId)) {</span>
+<span class="nc" id="L149">            throw ApiException.notFound(&quot;Không tìm thấy chi nhánh&quot;);</span>
+        }
+
+<span class="pc bpc" id="L152" title="2 of 4 branches missed.">        int durationMinutes = (req.durationMinutes() == null || req.durationMinutes() &lt;= 0)</span>
+<span class="nc" id="L153">                ? DEFAULT_DURATION_MINUTES</span>
+<span class="fc" id="L154">                : req.durationMinutes();</span>
+<span class="fc" id="L155">        Instant startAt = req.startAt().toInstant();</span>
+<span class="fc" id="L156">        Instant endAt = startAt.plus(Duration.ofMinutes(durationMinutes));</span>
+
+<span class="fc" id="L158">        List&lt;DiningTable&gt; tables = activeTables(branchId);</span>
+<span class="fc" id="L159">        int totalSeats = tables.stream().mapToInt(DiningTable::getSeats).sum();</span>
+<span class="fc" id="L160">        List&lt;Reservation&gt; activeReservations = reservationRepository.findByBranchIdAndStatusIn(branchId, ACTIVE_STATUSES);</span>
+<span class="fc" id="L161">        List&lt;Reservation&gt; overlapping = overlappingReservations(activeReservations, startAt, endAt);</span>
+<span class="fc" id="L162">        int usedSeats = overlapping.stream().mapToInt(Reservation::getPartySize).sum();</span>
+
+<span class="pc bpc" id="L164" title="1 of 4 branches missed.">        if (totalSeats &lt;= 0 || usedSeats + req.partySize() &gt; totalSeats) {</span>
+<span class="fc" id="L165">            throw new ApiException(ErrorCode.RESERVATION_UNAVAILABLE, &quot;Không còn đủ chỗ trống cho khung giờ này&quot;);</span>
+        }
+
+<span class="fc" id="L168">        Set&lt;Long&gt; busyTableIds = new HashSet&lt;&gt;();</span>
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">        for (Reservation r : overlapping) {</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">            if (r.getTableId() != null) {</span>
+<span class="nc" id="L171">                busyTableIds.add(r.getTableId());</span>
+            }
+<span class="nc" id="L173">        }</span>
+<span class="fc" id="L174">        Long assignedTableId = tables.stream()</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">                .filter(t -&gt; !busyTableIds.contains(t.getId()))</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                .filter(t -&gt; t.getSeats() &gt;= req.partySize())</span>
+<span class="fc" id="L177">                .min(Comparator.comparingInt(DiningTable::getSeats).thenComparingLong(DiningTable::getId))</span>
+<span class="fc" id="L178">                .map(DiningTable::getId)</span>
+<span class="fc" id="L179">                .orElse(null);</span>
+
+<span class="fc" id="L181">        Reservation r = new Reservation();</span>
+<span class="fc" id="L182">        r.setCode(generateCode());</span>
+<span class="fc" id="L183">        r.setBranchId(branchId);</span>
+<span class="fc" id="L184">        r.setTableId(assignedTableId);</span>
+<span class="fc" id="L185">        r.setCustomerId(user.userId());</span>
+<span class="fc" id="L186">        r.setCustomerName(req.customerName().trim());</span>
+<span class="fc" id="L187">        r.setPhone(req.phone().trim());</span>
+<span class="fc" id="L188">        r.setPartySize(req.partySize());</span>
+<span class="fc" id="L189">        r.setStartAt(startAt);</span>
+<span class="fc" id="L190">        r.setDurationMinutes(durationMinutes);</span>
+<span class="fc" id="L191">        r.setStatus(&quot;PENDING&quot;);</span>
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">        r.setNote(req.note() == null ? null : req.note().trim());</span>
+<span class="fc" id="L193">        r.setCreatedAt(clock.instant());</span>
+
+<span class="fc" id="L195">        return toDto(reservationRepository.save(r));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;ReservationDto&gt; listMine(AuthContext user) {
+<span class="nc" id="L200">        requireTier3();</span>
+<span class="nc" id="L201">        user.requireAnyRole(&quot;CUSTOMER&quot;);</span>
+<span class="nc" id="L202">        return reservationRepository.findByCustomerIdOrderByStartAtDesc(user.userId()).stream()</span>
+<span class="nc" id="L203">                .map(this::toDto)</span>
+<span class="nc" id="L204">                .toList();</span>
+    }
+
+    @Transactional
+    public void cancelByCustomer(Long id, AuthContext user) {
+<span class="nc" id="L209">        requireTier3();</span>
+<span class="nc" id="L210">        user.requireAuthenticated();</span>
+<span class="nc" id="L211">        Reservation r = reservationRepository.findById(id)</span>
+<span class="nc" id="L212">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy lịch đặt bàn&quot;));</span>
+<span class="nc bnc" id="L213" title="All 2 branches missed.">        if (!Objects.equals(r.getCustomerId(), user.userId())) {</span>
+<span class="nc" id="L214">            throw ApiException.forbidden(&quot;Bạn không có quyền huỷ lịch hẹn của người khác&quot;);</span>
+        }
+<span class="nc bnc" id="L216" title="All 2 branches missed.">        if (&quot;CANCELLED&quot;.equals(r.getStatus())) {</span>
+<span class="nc" id="L217">            return;</span>
+        }
+<span class="nc bnc" id="L219" title="All 4 branches missed.">        if (!&quot;PENDING&quot;.equals(r.getStatus()) &amp;&amp; !&quot;CONFIRMED&quot;.equals(r.getStatus())) {</span>
+<span class="nc" id="L220">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+<span class="nc" id="L221">                    &quot;Không thể huỷ lịch hẹn ở trạng thái &quot; + r.getStatus());</span>
+        }
+<span class="nc" id="L223">        r.setStatus(&quot;CANCELLED&quot;);</span>
+<span class="nc" id="L224">        reservationRepository.save(r);</span>
+<span class="nc" id="L225">        releaseReservedTableIfNeeded(r);</span>
+<span class="nc" id="L226">    }</span>
+
+    @Transactional(readOnly = true)
+    public List&lt;ReservationDto&gt; listForStaff(long branchId, String dateStr, String status) {
+<span class="nc" id="L230">        requireTier3();</span>
+        List&lt;Reservation&gt; list;
+<span class="nc bnc" id="L232" title="All 4 branches missed.">        if (dateStr != null &amp;&amp; !dateStr.isBlank()) {</span>
+            LocalDate date;
+            try {
+<span class="nc" id="L235">                date = LocalDate.parse(dateStr.trim());</span>
+<span class="nc" id="L236">            } catch (DateTimeParseException e) {</span>
+<span class="nc" id="L237">                throw ApiException.validation(&quot;Định dạng ngày phải là YYYY-MM-DD&quot;);</span>
+<span class="nc" id="L238">            }</span>
+<span class="nc" id="L239">            Instant from = date.atStartOfDay(TimeUtil.VN_ZONE).toInstant();</span>
+<span class="nc" id="L240">            Instant to = date.plusDays(1).atStartOfDay(TimeUtil.VN_ZONE).toInstant().minusMillis(1);</span>
+<span class="nc" id="L241">            list = reservationRepository.findByBranchIdAndStartAtBetweenOrderByStartAtAsc(branchId, from, to);</span>
+<span class="nc" id="L242">        } else {</span>
+<span class="nc" id="L243">            list = reservationRepository.findByBranchIdOrderByStartAtDesc(branchId);</span>
+        }
+<span class="nc bnc" id="L245" title="All 4 branches missed.">        String statusFilter = (status == null || status.isBlank()) ? null : status.trim().toUpperCase(Locale.ROOT);</span>
+<span class="nc" id="L246">        return list.stream()</span>
+<span class="nc bnc" id="L247" title="All 4 branches missed.">                .filter(r -&gt; statusFilter == null || statusFilter.equals(r.getStatus()))</span>
+<span class="nc" id="L248">                .map(this::toDto)</span>
+<span class="nc" id="L249">                .toList();</span>
+    }
+
+    @Transactional
+    public ReservationDto confirm(Long id, Long tableId) {
+<span class="nc" id="L254">        requireTier3();</span>
+<span class="nc" id="L255">        Reservation r = reservationRepository.findById(id)</span>
+<span class="nc" id="L256">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy lịch đặt bàn&quot;));</span>
+<span class="nc bnc" id="L257" title="All 2 branches missed.">        if (!&quot;PENDING&quot;.equals(r.getStatus())) {</span>
+<span class="nc" id="L258">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+                    &quot;Chỉ có thể xác nhận lịch hẹn ở trạng thái PENDING&quot;);
+        }
+<span class="nc bnc" id="L261" title="All 2 branches missed.">        if (tableId != null) {</span>
+<span class="nc" id="L262">            DiningTable table = tableRepository.findById(tableId)</span>
+<span class="nc" id="L263">                    .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy bàn&quot;));</span>
+<span class="nc" id="L264">            r.setTableId(table.getId());</span>
+        }
+<span class="nc" id="L266">        r.setStatus(&quot;CONFIRMED&quot;);</span>
+<span class="nc" id="L267">        return toDto(reservationRepository.save(r));</span>
+    }
+
+    @Transactional
+    public ReservationDto seat(Long id, Long tableId) {
+<span class="nc" id="L272">        requireTier3();</span>
+<span class="nc" id="L273">        Reservation r = reservationRepository.findById(id)</span>
+<span class="nc" id="L274">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy lịch đặt bàn&quot;));</span>
+<span class="nc bnc" id="L275" title="All 4 branches missed.">        if (!&quot;PENDING&quot;.equals(r.getStatus()) &amp;&amp; !&quot;CONFIRMED&quot;.equals(r.getStatus())) {</span>
+<span class="nc" id="L276">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+<span class="nc" id="L277">                    &quot;Không thể nhận bàn cho lịch hẹn ở trạng thái &quot; + r.getStatus());</span>
+        }
+<span class="nc bnc" id="L279" title="All 2 branches missed.">        if (tableId != null) {</span>
+<span class="nc" id="L280">            r.setTableId(tableId);</span>
+        }
+<span class="nc" id="L282">        r.setStatus(&quot;SEATED&quot;);</span>
+<span class="nc" id="L283">        Reservation saved = reservationRepository.save(r);</span>
+
+<span class="nc bnc" id="L285" title="All 2 branches missed.">        if (saved.getTableId() != null) {</span>
+<span class="nc" id="L286">            tableRepository.findById(saved.getTableId()).ifPresent(table -&gt; {</span>
+<span class="nc bnc" id="L287" title="All 2 branches missed.">                if (!&quot;OCCUPIED&quot;.equals(table.getStatus())) {</span>
+<span class="nc" id="L288">                    table.setStatus(&quot;OCCUPIED&quot;);</span>
+<span class="nc bnc" id="L289" title="All 2 branches missed.">                    if (table.getOpenedAt() == null) {</span>
+<span class="nc" id="L290">                        table.setOpenedAt(clock.instant());</span>
+                    }
+<span class="nc" id="L292">                    DiningTable updated = tableRepository.save(table);</span>
+<span class="nc" id="L293">                    eventPublisher.publishTableStatusChanged(toSimpleTableDto(updated));</span>
+                }
+<span class="nc" id="L295">            });</span>
+        }
+<span class="nc" id="L297">        return toDto(saved);</span>
+    }
+
+    @Transactional
+    public ReservationDto cancelByStaff(Long id) {
+<span class="nc" id="L302">        requireTier3();</span>
+<span class="nc" id="L303">        Reservation r = reservationRepository.findById(id)</span>
+<span class="nc" id="L304">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy lịch đặt bàn&quot;));</span>
+<span class="nc bnc" id="L305" title="All 4 branches missed.">        if (!&quot;PENDING&quot;.equals(r.getStatus()) &amp;&amp; !&quot;CONFIRMED&quot;.equals(r.getStatus())) {</span>
+<span class="nc" id="L306">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+<span class="nc" id="L307">                    &quot;Không thể huỷ lịch hẹn ở trạng thái &quot; + r.getStatus());</span>
+        }
+<span class="nc" id="L309">        r.setStatus(&quot;CANCELLED&quot;);</span>
+<span class="nc" id="L310">        Reservation saved = reservationRepository.save(r);</span>
+<span class="nc" id="L311">        releaseReservedTableIfNeeded(saved);</span>
+<span class="nc" id="L312">        return toDto(saved);</span>
+    }
+
+    @Transactional
+    public ReservationDto markNoShow(Long id) {
+<span class="nc" id="L317">        requireTier3();</span>
+<span class="nc" id="L318">        Reservation r = reservationRepository.findById(id)</span>
+<span class="nc" id="L319">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy lịch đặt bàn&quot;));</span>
+<span class="nc bnc" id="L320" title="All 4 branches missed.">        if (!&quot;PENDING&quot;.equals(r.getStatus()) &amp;&amp; !&quot;CONFIRMED&quot;.equals(r.getStatus())) {</span>
+<span class="nc" id="L321">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+<span class="nc" id="L322">                    &quot;Không thể đánh dấu vắng mặt cho lịch hẹn ở trạng thái &quot; + r.getStatus());</span>
+        }
+<span class="nc" id="L324">        r.setStatus(&quot;NO_SHOW&quot;);</span>
+<span class="nc" id="L325">        Reservation saved = reservationRepository.save(r);</span>
+<span class="nc" id="L326">        releaseReservedTableIfNeeded(saved);</span>
+<span class="nc" id="L327">        return toDto(saved);</span>
+    }
+
+    /**
+     * Tác vụ định kỳ mỗi phút (chỉ chạy khi app.tier &gt;= 3):
+     * 1) Chuyển bàn sang RESERVED từ 30 phút trước giờ hẹn và phát table.events.
+     * 2) Chuyển lịch quá giờ no-show sang NO_SHOW, trả bàn RESERVED về EMPTY và phát table.events.
+     */
+    @Scheduled(fixedDelay = 60000)
+    @Transactional
+    public void processScheduledTransitions() {
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        if (appTier &lt; 3) {</span>
+<span class="fc" id="L339">            return;</span>
+        }
+<span class="fc" id="L341">        Instant now = clock.instant();</span>
+
+        // 1. Quá giờ no-show -&gt; NO_SHOW &amp; trả bàn RESERVED về EMPTY
+<span class="fc" id="L344">        Instant noShowCutoff = now.minus(Duration.ofMinutes(NO_SHOW_GRACE_MINUTES));</span>
+<span class="fc" id="L345">        List&lt;Reservation&gt; overdue = reservationRepository.findByStatusInAndStartAtLessThanEqual(</span>
+                SCHEDULE_RESERVE_STATUSES, noShowCutoff);
+<span class="fc bfc" id="L347" title="All 2 branches covered.">        for (Reservation r : overdue) {</span>
+<span class="fc" id="L348">            r.setStatus(&quot;NO_SHOW&quot;);</span>
+<span class="fc" id="L349">            reservationRepository.save(r);</span>
+<span class="fc" id="L350">            releaseReservedTableIfNeeded(r);</span>
+<span class="fc" id="L351">            log.info(&quot;Reservation {} marked NO_SHOW at {}&quot;, r.getCode(), now);</span>
+<span class="fc" id="L352">        }</span>
+
+        // 2. Trong vòng 30 phút trước giờ hẹn -&gt; đặt bàn RESERVED
+<span class="fc" id="L355">        Instant reserveHorizon = now.plus(Duration.ofMinutes(RESERVE_BEFORE_MINUTES));</span>
+<span class="fc" id="L356">        List&lt;Reservation&gt; upcoming = reservationRepository.findByStatusInAndStartAtBetween(</span>
+<span class="fc" id="L357">                SCHEDULE_RESERVE_STATUSES, noShowCutoff.plusMillis(1), reserveHorizon);</span>
+<span class="fc bfc" id="L358" title="All 2 branches covered.">        for (Reservation r : upcoming) {</span>
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">            if (r.getTableId() == null) {</span>
+<span class="nc" id="L360">                continue;</span>
+            }
+<span class="fc" id="L362">            tableRepository.findById(r.getTableId()).ifPresent(table -&gt; {</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">                if (&quot;EMPTY&quot;.equals(table.getStatus())) {</span>
+<span class="fc" id="L364">                    table.setStatus(&quot;RESERVED&quot;);</span>
+<span class="fc" id="L365">                    DiningTable updated = tableRepository.save(table);</span>
+<span class="fc" id="L366">                    eventPublisher.publishTableStatusChanged(toSimpleTableDto(updated));</span>
+<span class="fc" id="L367">                    log.info(&quot;Table {} marked RESERVED for reservation {}&quot;, updated.getId(), r.getCode());</span>
+                }
+<span class="fc" id="L369">            });</span>
+<span class="fc" id="L370">        }</span>
+<span class="fc" id="L371">    }</span>
+
+    private void releaseReservedTableIfNeeded(Reservation r) {
+<span class="pc bpc" id="L374" title="1 of 2 branches missed.">        if (r.getTableId() == null) {</span>
+<span class="nc" id="L375">            return;</span>
+        }
+<span class="fc" id="L377">        tableRepository.findById(r.getTableId()).ifPresent(table -&gt; {</span>
+<span class="pc bpc" id="L378" title="1 of 2 branches missed.">            if (&quot;RESERVED&quot;.equals(table.getStatus())) {</span>
+<span class="fc" id="L379">                table.setStatus(&quot;EMPTY&quot;);</span>
+<span class="fc" id="L380">                DiningTable updated = tableRepository.save(table);</span>
+<span class="fc" id="L381">                eventPublisher.publishTableStatusChanged(toSimpleTableDto(updated));</span>
+            }
+<span class="fc" id="L383">        });</span>
+<span class="fc" id="L384">    }</span>
+
+    private List&lt;DiningTable&gt; activeTables(long branchId) {
+<span class="fc" id="L387">        return tableRepository.findByBranchIdOrderByIdAsc(branchId).stream()</span>
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">                .filter(t -&gt; t.getMergedIntoId() == null)</span>
+<span class="fc" id="L389">                .toList();</span>
+    }
+
+    private List&lt;Reservation&gt; overlappingReservations(List&lt;Reservation&gt; activeReservations,
+                                                      Instant startAt,
+                                                      Instant endAt) {
+<span class="fc" id="L395">        List&lt;Reservation&gt; result = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L396" title="All 2 branches covered.">        for (Reservation r : activeReservations) {</span>
+<span class="fc" id="L397">            Instant rStart = r.getStartAt();</span>
+<span class="fc" id="L398">            Instant rEnd = rStart.plus(Duration.ofMinutes(Math.max(1, r.getDurationMinutes())));</span>
+<span class="fc bfc" id="L399" title="All 2 branches covered.">            if (windowsOverlap(startAt, endAt, rStart, rEnd)) {</span>
+<span class="fc" id="L400">                result.add(r);</span>
+            }
+<span class="fc" id="L402">        }</span>
+<span class="fc" id="L403">        return result;</span>
+    }
+
+    private String generateCode() {
+<span class="fc" id="L407">        String datePart = ZonedDateTime.now(clock.withZone(TimeUtil.VN_ZONE)).format(CODE_DATE_FMT);</span>
+<span class="fc" id="L408">        int rand = 1000 + RANDOM.nextInt(9000);</span>
+<span class="fc" id="L409">        return &quot;RS-&quot; + datePart + &quot;-&quot; + rand;</span>
+    }
+
+    private void requireTier3() {
+<span class="fc bfc" id="L413" title="All 2 branches covered.">        if (appTier &lt; 3) {</span>
+<span class="fc" id="L414">            throw ApiException.featureUnavailable(&quot;Tính năng đặt bàn chỉ khả dụng ở Tầng 3&quot;);</span>
+        }
+<span class="fc" id="L416">    }</span>
+
+    private ReservationDto toDto(Reservation r) {
+<span class="fc" id="L419">        return new ReservationDto(</span>
+<span class="fc" id="L420">                r.getId(),</span>
+<span class="fc" id="L421">                r.getCode(),</span>
+<span class="fc" id="L422">                r.getBranchId(),</span>
+<span class="fc" id="L423">                r.getTableId(),</span>
+<span class="fc" id="L424">                r.getCustomerName(),</span>
+<span class="fc" id="L425">                r.getPhone(),</span>
+<span class="fc" id="L426">                r.getPartySize(),</span>
+<span class="fc" id="L427">                TimeUtil.toVn(r.getStartAt()),</span>
+<span class="fc" id="L428">                r.getDurationMinutes(),</span>
+<span class="fc" id="L429">                r.getStatus(),</span>
+<span class="fc" id="L430">                r.getNote(),</span>
+<span class="fc" id="L431">                TimeUtil.toVn(r.getCreatedAt())</span>
+        );
+    }
+
+    private DiningTableDto toSimpleTableDto(DiningTable t) {
+<span class="fc" id="L436">        return new DiningTableDto(</span>
+<span class="fc" id="L437">                t.getId(),</span>
+<span class="fc" id="L438">                t.getName(),</span>
+<span class="fc" id="L439">                t.getZone(),</span>
+<span class="fc" id="L440">                t.getSeats(),</span>
+<span class="fc" id="L441">                t.getStatus(),</span>
+<span class="fc" id="L442">                t.getX(),</span>
+<span class="fc" id="L443">                t.getY(),</span>
+<span class="fc" id="L444">                t.getMergedIntoId(),</span>
+<span class="fc" id="L445">                List.of(),</span>
+<span class="fc" id="L446">                t.getSessionId(),</span>
+<span class="fc" id="L447">                List.of(),</span>
+<span class="fc" id="L448">                t.getAmountDue(),</span>
+<span class="fc" id="L449">                TimeUtil.toVn(t.getOpenedAt())</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

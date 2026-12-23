@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BillSplitter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">BillSplitter.java</span></div><h1>BillSplitter.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Lớp thuần tách bill theo phương pháp Largest Remainder (phần dư lớn nhất) — B6.5, U5.
+ * Đảm bảo sum(bill.amount) == order.total với mọi số người và số tiền (dùng BigInteger tránh sai số dấu phẩy động).
+ */
+public final class BillSplitter {
+    private BillSplitter() {}
+
+    /**
+     * Tách tổng tiền đơn hàng (sau khi trừ giảm giá voucher + điểm và cộng phí giao)
+     * theo tỷ lệ subtotal từng nhóm bill bằng phương pháp phần dư lớn nhất.
+     *
+     * @param groupSubtotals subtotal từng nhóm (&gt;= 0, không rỗng)
+     * @param voucherDiscount giảm giá voucher
+     * @param pointsDiscount  giảm giá điểm
+     * @param deliveryFee     phí giao hàng
+     * @param orderTotal      tổng tiền cuối cùng của đơn (&gt;= 0)
+     * @return danh sách số tiền từng bill có tổng bằng chính xác orderTotal
+     */
+    public static List&lt;Long&gt; split(List&lt;Long&gt; groupSubtotals,
+                                   long voucherDiscount,
+                                   long pointsDiscount,
+                                   long deliveryFee,
+                                   long orderTotal) {
+<span class="fc" id="L31">        validateSubtotals(groupSubtotals);</span>
+<span class="fc bfc" id="L32" title="All 2 branches covered.">        if (orderTotal &lt; 0) {</span>
+<span class="fc" id="L33">            throw new IllegalArgumentException(&quot;Tổng tiền đơn hàng không được âm&quot;);</span>
+        }
+<span class="fc" id="L35">        return allocateLargestRemainder(orderTotal, groupSubtotals);</span>
+    }
+
+    /**
+     * Tách bill tự tính orderTotal = max(0, sum(groupSubtotals) - totalDiscount + deliveryFee).
+     */
+    public static List&lt;Long&gt; split(List&lt;Long&gt; groupSubtotals, long totalDiscount, long deliveryFee) {
+<span class="fc" id="L42">        validateSubtotals(groupSubtotals);</span>
+<span class="fc" id="L43">        long subtotal = 0L;</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        for (Long s : groupSubtotals) {</span>
+<span class="fc" id="L45">            subtotal += s;</span>
+<span class="fc" id="L46">        }</span>
+<span class="fc" id="L47">        long orderTotal = Math.max(0L, subtotal - totalDiscount + deliveryFee);</span>
+<span class="fc" id="L48">        return allocateLargestRemainder(orderTotal, groupSubtotals);</span>
+    }
+
+    /**
+     * Phân bổ chính xác totalAmount theo trọng số weights bằng phương pháp Largest Remainder.
+     * Nếu tổng trọng số bằng 0, chia đều theo số nhóm.
+     */
+    public static List&lt;Long&gt; allocateLargestRemainder(long totalAmount, List&lt;Long&gt; weights) {
+<span class="fc" id="L56">        validateSubtotals(weights);</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        if (totalAmount &lt; 0) {</span>
+<span class="fc" id="L58">            throw new IllegalArgumentException(&quot;Số tiền cần phân bổ không được âm&quot;);</span>
+        }
+<span class="fc" id="L60">        int n = weights.size();</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (totalAmount == 0L) {</span>
+<span class="fc" id="L62">            List&lt;Long&gt; zeros = new ArrayList&lt;&gt;(n);</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L64">                zeros.add(0L);</span>
+            }
+<span class="fc" id="L66">            return zeros;</span>
+        }
+
+<span class="fc" id="L69">        long weightSum = 0L;</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        for (Long w : weights) {</span>
+<span class="fc" id="L71">            weightSum += w;</span>
+<span class="fc" id="L72">        }</span>
+
+<span class="fc" id="L74">        BigInteger totalBi = BigInteger.valueOf(totalAmount);</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        BigInteger denomBi = weightSum &gt; 0L ? BigInteger.valueOf(weightSum) : BigInteger.valueOf(n);</span>
+
+<span class="fc" id="L77">        long[] floors = new long[n];</span>
+<span class="fc" id="L78">        BigInteger[] remainders = new BigInteger[n];</span>
+<span class="fc" id="L79">        long floorSum = 0L;</span>
+
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            long effectiveWeight = weightSum &gt; 0L ? weights.get(i) : 1L;</span>
+<span class="fc" id="L83">            BigInteger[] qr = totalBi.multiply(BigInteger.valueOf(effectiveWeight)).divideAndRemainder(denomBi);</span>
+<span class="fc" id="L84">            floors[i] = qr[0].longValueExact();</span>
+<span class="fc" id="L85">            remainders[i] = qr[1];</span>
+<span class="fc" id="L86">            floorSum += floors[i];</span>
+        }
+
+<span class="fc" id="L89">        long leftover = totalAmount - floorSum;</span>
+<span class="fc" id="L90">        List&lt;Integer&gt; order = new ArrayList&lt;&gt;(n);</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L92">            order.add(i);</span>
+        }
+<span class="fc" id="L94">        order.sort(Comparator</span>
+<span class="fc" id="L95">                .&lt;Integer, BigInteger&gt;comparing(i -&gt; remainders[i], Comparator.reverseOrder())</span>
+<span class="fc" id="L96">                .thenComparingInt(Integer::intValue));</span>
+
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        for (int k = 0; k &lt; leftover; k++) {</span>
+<span class="fc" id="L99">            floors[order.get(k)] += 1L;</span>
+        }
+
+<span class="fc" id="L102">        List&lt;Long&gt; result = new ArrayList&lt;&gt;(n);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        for (long f : floors) {</span>
+<span class="fc" id="L104">            result.add(f);</span>
+        }
+<span class="fc" id="L106">        return result;</span>
+    }
+
+    private static void validateSubtotals(List&lt;Long&gt; subtotals) {
+<span class="fc bfc" id="L110" title="All 4 branches covered.">        if (subtotals == null || subtotals.isEmpty()) {</span>
+<span class="fc" id="L111">            throw new IllegalArgumentException(&quot;Danh sách nhóm bill không được rỗng&quot;);</span>
+        }
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        for (Long s : subtotals) {</span>
+<span class="pc bpc" id="L114" title="1 of 4 branches missed.">            if (s == null || s &lt; 0) {</span>
+<span class="fc" id="L115">                throw new IllegalArgumentException(&quot;Subtotal từng nhóm không được âm hoặc null&quot;);</span>
+            }
+<span class="fc" id="L117">        }</span>
+<span class="fc" id="L118">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

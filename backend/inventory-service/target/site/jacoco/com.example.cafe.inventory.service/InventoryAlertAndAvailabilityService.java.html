@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryAlertAndAvailabilityService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.service</a> &gt; <span class="el_source">InventoryAlertAndAvailabilityService.java</span></div><h1>InventoryAlertAndAvailabilityService.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.service;
+
+import com.cafe.common.util.TimeUtil;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.inventory.domain.FefoCalculator;
+import com.example.cafe.inventory.dto.InventoryDtos.AlertType;
+import com.example.cafe.inventory.dto.InventoryDtos.IngredientStatus;
+import com.example.cafe.inventory.entity.IngredientEntity;
+import com.example.cafe.inventory.entity.OptionAdjustmentEntity;
+import com.example.cafe.inventory.entity.RecipeEntity;
+import com.example.cafe.inventory.entity.RecipeLineEntity;
+import com.example.cafe.inventory.entity.StockAlertEntity;
+import com.example.cafe.inventory.repository.IngredientRepository;
+import com.example.cafe.inventory.repository.OptionAdjustmentRepository;
+import com.example.cafe.inventory.repository.RecipeLineRepository;
+import com.example.cafe.inventory.repository.RecipeRepository;
+import com.example.cafe.inventory.repository.StockAlertRepository;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class InventoryAlertAndAvailabilityService {
+
+    private final IngredientRepository ingredientRepo;
+    private final RecipeRepository recipeRepo;
+    private final RecipeLineRepository recipeLineRepo;
+    private final OptionAdjustmentRepository optionAdjRepo;
+    private final StockAlertRepository alertRepo;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
+
+    public InventoryAlertAndAvailabilityService(IngredientRepository ingredientRepo,
+                                                RecipeRepository recipeRepo,
+                                                RecipeLineRepository recipeLineRepo,
+                                                OptionAdjustmentRepository optionAdjRepo,
+                                                StockAlertRepository alertRepo,
+                                                OutboxPublisher outboxPublisher,
+<span class="fc" id="L50">                                                Clock clock) {</span>
+<span class="fc" id="L51">        this.ingredientRepo = ingredientRepo;</span>
+<span class="fc" id="L52">        this.recipeRepo = recipeRepo;</span>
+<span class="fc" id="L53">        this.recipeLineRepo = recipeLineRepo;</span>
+<span class="fc" id="L54">        this.optionAdjRepo = optionAdjRepo;</span>
+<span class="fc" id="L55">        this.alertRepo = alertRepo;</span>
+<span class="fc" id="L56">        this.outboxPublisher = outboxPublisher;</span>
+<span class="fc" id="L57">        this.clock = clock;</span>
+<span class="fc" id="L58">    }</span>
+
+    /**
+     * Cập nhật status của nguyên liệu; nếu chuyển vào/ra khỏi OUT thì phát AVAILABILITY_CHANGE;
+     * nếu ở trạng thái OUT hoặc LOW thì tạo cảnh báo STOCK_ALERT (chống trùng theo (ingredientId, type)).
+     */
+    public void syncStatusAlertsAndAvailability(IngredientEntity ingredient, IngredientStatus previousStatus, String traceId) {
+<span class="fc" id="L65">        IngredientStatus newStatus = FefoCalculator.computeStatus(ingredient.getOnHand(), ingredient.getMinLevel());</span>
+<span class="fc" id="L66">        ingredient.setStatus(newStatus);</span>
+<span class="fc" id="L67">        ingredient.setUpdatedAt(clock.instant());</span>
+<span class="fc" id="L68">        ingredientRepo.save(ingredient);</span>
+
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        if (newStatus == IngredientStatus.OUT) {</span>
+<span class="fc" id="L71">            createAlertIfAbsent(</span>
+                    ingredient,
+                    AlertType.OUT_OF_STOCK,
+<span class="fc" id="L74">                    &quot;Nguyên liệu '&quot; + ingredient.getName() + &quot;' đã hết tồn kho (tồn: &quot;</span>
+<span class="fc" id="L75">                            + ingredient.getOnHand().stripTrailingZeros().toPlainString() + &quot; &quot; + ingredient.getUnit() + &quot;)&quot;,</span>
+                    traceId
+            );
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        } else if (newStatus == IngredientStatus.LOW) {</span>
+<span class="fc" id="L79">            createAlertIfAbsent(</span>
+                    ingredient,
+                    AlertType.LOW_STOCK,
+<span class="fc" id="L82">                    &quot;Nguyên liệu '&quot; + ingredient.getName() + &quot;' dưới ngưỡng tối thiểu (tồn: &quot;</span>
+<span class="fc" id="L83">                            + ingredient.getOnHand().stripTrailingZeros().toPlainString() + &quot;/&quot;</span>
+<span class="fc" id="L84">                            + ingredient.getMinLevel().stripTrailingZeros().toPlainString() + &quot; &quot; + ingredient.getUnit() + &quot;)&quot;,</span>
+                    traceId
+            );
+        }
+
+<span class="fc bfc" id="L89" title="All 4 branches covered.">        if (previousStatus != IngredientStatus.OUT &amp;&amp; newStatus == IngredientStatus.OUT) {</span>
+<span class="fc" id="L90">            emitUnavailableForIngredient(ingredient.getId(), traceId);</span>
+<span class="fc bfc" id="L91" title="All 4 branches covered.">        } else if (previousStatus == IngredientStatus.OUT &amp;&amp; newStatus != IngredientStatus.OUT) {</span>
+<span class="fc" id="L92">            emitReopenedForIngredient(ingredient.getId(), traceId);</span>
+        }
+<span class="fc" id="L94">    }</span>
+
+    public StockAlertEntity createAlertIfAbsent(IngredientEntity ingredient,
+                                                AlertType type,
+                                                String message,
+                                                String traceId) {
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">        if (alertRepo.existsByIngredientIdAndTypeAndAcknowledgedFalse(ingredient.getId(), type)) {</span>
+<span class="nc" id="L101">            return null;</span>
+        }
+<span class="fc" id="L103">        Instant now = clock.instant();</span>
+<span class="fc" id="L104">        StockAlertEntity alert = new StockAlertEntity();</span>
+<span class="fc" id="L105">        alert.setIngredientId(ingredient.getId());</span>
+<span class="fc" id="L106">        alert.setType(type);</span>
+<span class="fc" id="L107">        alert.setMessage(message);</span>
+<span class="fc" id="L108">        alert.setAcknowledged(false);</span>
+<span class="fc" id="L109">        alert.setCreatedAt(now);</span>
+<span class="fc" id="L110">        StockAlertEntity saved = alertRepo.save(alert);</span>
+
+<span class="fc" id="L112">        EventPayloads.StockAlertPayload payload = new EventPayloads.StockAlertPayload(</span>
+<span class="fc" id="L113">                saved.getId(),</span>
+<span class="fc" id="L114">                saved.getType().name(),</span>
+<span class="fc" id="L115">                ingredient.getId(),</span>
+<span class="fc" id="L116">                ingredient.getName(),</span>
+<span class="fc" id="L117">                saved.getMessage(),</span>
+<span class="fc" id="L118">                OffsetDateTime.ofInstant(now, TimeUtil.VN_ZONE)</span>
+        );
+<span class="fc" id="L120">        outboxPublisher.enqueue(</span>
+                Topics.INVENTORY_EVENTS,
+<span class="fc" id="L122">                String.valueOf(ingredient.getId()),</span>
+                EventPayloads.STOCK_ALERT,
+                payload,
+                traceId
+        );
+<span class="fc" id="L127">        return saved;</span>
+    }
+
+    private void emitUnavailableForIngredient(Long ingredientId, String traceId) {
+<span class="fc" id="L131">        List&lt;Long&gt; productIds = findAffectedProductIds(ingredientId);</span>
+<span class="fc" id="L132">        List&lt;Long&gt; optionIds = findAffectedOptionIds(ingredientId);</span>
+<span class="pc bpc" id="L133" title="3 of 4 branches missed.">        if (productIds.isEmpty() &amp;&amp; optionIds.isEmpty()) {</span>
+<span class="nc" id="L134">            return;</span>
+        }
+<span class="fc" id="L136">        outboxPublisher.enqueue(</span>
+                Topics.INVENTORY_EVENTS,
+<span class="fc" id="L138">                String.valueOf(ingredientId),</span>
+                EventPayloads.AVAILABILITY_CHANGE,
+                new EventPayloads.AvailabilityChangePayload(productIds, optionIds, false),
+                traceId
+        );
+<span class="fc" id="L143">    }</span>
+
+    private void emitReopenedForIngredient(Long ingredientId, String traceId) {
+<span class="fc" id="L146">        List&lt;RecipeLineEntity&gt; linesUsing = recipeLineRepo.findByIngredientId(ingredientId).stream()</span>
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">                .filter(l -&gt; l.getQuantity().compareTo(BigDecimal.ZERO) &gt; 0)</span>
+<span class="fc" id="L148">                .toList();</span>
+<span class="fc" id="L149">        List&lt;Long&gt; reopenedProductIds = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">        if (!linesUsing.isEmpty()) {</span>
+<span class="fc" id="L151">            Set&lt;Long&gt; recipeIds = linesUsing.stream().map(RecipeLineEntity::getRecipeId).collect(Collectors.toSet());</span>
+<span class="fc" id="L152">            List&lt;RecipeLineEntity&gt; allLinesForRecipes = recipeLineRepo.findByRecipeIdIn(recipeIds);</span>
+<span class="fc" id="L153">            Set&lt;Long&gt; allIngredientIds = allLinesForRecipes.stream()</span>
+<span class="fc" id="L154">                    .map(RecipeLineEntity::getIngredientId)</span>
+<span class="fc" id="L155">                    .collect(Collectors.toSet());</span>
+<span class="fc" id="L156">            Map&lt;Long, IngredientEntity&gt; ingMap = ingredientRepo.findAllById(allIngredientIds).stream()</span>
+<span class="fc" id="L157">                    .collect(Collectors.toMap(IngredientEntity::getId, Function.identity()));</span>
+<span class="fc" id="L158">            Map&lt;Long, List&lt;RecipeLineEntity&gt;&gt; linesByRecipe = allLinesForRecipes.stream()</span>
+<span class="fc" id="L159">                    .collect(Collectors.groupingBy(RecipeLineEntity::getRecipeId));</span>
+<span class="fc" id="L160">            Map&lt;Long, RecipeEntity&gt; recipeMap = recipeRepo.findByIdIn(recipeIds).stream()</span>
+<span class="fc" id="L161">                    .collect(Collectors.toMap(RecipeEntity::getId, Function.identity()));</span>
+
+<span class="fc bfc" id="L163" title="All 2 branches covered.">            for (Long recipeId : recipeIds) {</span>
+<span class="fc" id="L164">                List&lt;RecipeLineEntity&gt; rLines = linesByRecipe.getOrDefault(recipeId, List.of());</span>
+<span class="fc" id="L165">                boolean allAvailable = rLines.stream()</span>
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">                        .filter(l -&gt; l.getQuantity().compareTo(BigDecimal.ZERO) &gt; 0)</span>
+<span class="fc" id="L167">                        .allMatch(l -&gt; {</span>
+<span class="fc" id="L168">                            IngredientEntity ing = ingMap.get(l.getIngredientId());</span>
+<span class="pc bpc" id="L169" title="2 of 4 branches missed.">                            return ing != null &amp;&amp; ing.getOnHand().compareTo(BigDecimal.ZERO) &gt; 0;</span>
+                        });
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">                if (allAvailable) {</span>
+<span class="fc" id="L172">                    RecipeEntity recipe = recipeMap.get(recipeId);</span>
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">                    if (recipe != null) {</span>
+<span class="fc" id="L174">                        reopenedProductIds.add(recipe.getProductId());</span>
+                    }
+                }
+<span class="fc" id="L177">            }</span>
+        }
+
+<span class="fc" id="L180">        List&lt;Long&gt; candidateOptionIds = findAffectedOptionIds(ingredientId);</span>
+<span class="fc" id="L181">        List&lt;Long&gt; reopenedOptionIds = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        if (!candidateOptionIds.isEmpty()) {</span>
+<span class="fc" id="L183">            List&lt;OptionAdjustmentEntity&gt; allAdjs = optionAdjRepo.findByOptionIdIn(candidateOptionIds);</span>
+<span class="fc" id="L184">            Set&lt;Long&gt; optIngIds = allAdjs.stream()</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">                    .filter(a -&gt; a.getDeltaQuantity().compareTo(BigDecimal.ZERO) &gt; 0)</span>
+<span class="fc" id="L186">                    .map(OptionAdjustmentEntity::getIngredientId)</span>
+<span class="fc" id="L187">                    .collect(Collectors.toSet());</span>
+<span class="fc" id="L188">            Map&lt;Long, IngredientEntity&gt; ingMap = ingredientRepo.findAllById(optIngIds).stream()</span>
+<span class="fc" id="L189">                    .collect(Collectors.toMap(IngredientEntity::getId, Function.identity()));</span>
+<span class="fc" id="L190">            Map&lt;Long, List&lt;OptionAdjustmentEntity&gt;&gt; adjsByOption = allAdjs.stream()</span>
+<span class="fc" id="L191">                    .collect(Collectors.groupingBy(OptionAdjustmentEntity::getOptionId));</span>
+
+<span class="fc bfc" id="L193" title="All 2 branches covered.">            for (Long optionId : candidateOptionIds) {</span>
+<span class="fc" id="L194">                boolean allAvailable = adjsByOption.getOrDefault(optionId, List.of()).stream()</span>
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">                        .filter(a -&gt; a.getDeltaQuantity().compareTo(BigDecimal.ZERO) &gt; 0)</span>
+<span class="fc" id="L196">                        .allMatch(a -&gt; {</span>
+<span class="fc" id="L197">                            IngredientEntity ing = ingMap.get(a.getIngredientId());</span>
+<span class="pc bpc" id="L198" title="2 of 4 branches missed.">                            return ing != null &amp;&amp; ing.getOnHand().compareTo(BigDecimal.ZERO) &gt; 0;</span>
+                        });
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">                if (allAvailable) {</span>
+<span class="fc" id="L201">                    reopenedOptionIds.add(optionId);</span>
+                }
+<span class="fc" id="L203">            }</span>
+        }
+
+<span class="pc bpc" id="L206" title="1 of 4 branches missed.">        if (!reopenedProductIds.isEmpty() || !reopenedOptionIds.isEmpty()) {</span>
+<span class="fc" id="L207">            outboxPublisher.enqueue(</span>
+                    Topics.INVENTORY_EVENTS,
+<span class="fc" id="L209">                    String.valueOf(ingredientId),</span>
+                    EventPayloads.AVAILABILITY_CHANGE,
+                    new EventPayloads.AvailabilityChangePayload(reopenedProductIds, reopenedOptionIds, true),
+                    traceId
+            );
+        }
+<span class="fc" id="L215">    }</span>
+
+    private List&lt;Long&gt; findAffectedProductIds(Long ingredientId) {
+<span class="fc" id="L218">        List&lt;RecipeLineEntity&gt; lines = recipeLineRepo.findByIngredientId(ingredientId).stream()</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">                .filter(l -&gt; l.getQuantity().compareTo(BigDecimal.ZERO) &gt; 0)</span>
+<span class="fc" id="L220">                .toList();</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (lines.isEmpty()) {</span>
+<span class="nc" id="L222">            return List.of();</span>
+        }
+<span class="fc" id="L224">        Set&lt;Long&gt; recipeIds = lines.stream().map(RecipeLineEntity::getRecipeId).collect(Collectors.toSet());</span>
+<span class="fc" id="L225">        return recipeRepo.findByIdIn(recipeIds).stream()</span>
+<span class="fc" id="L226">                .map(RecipeEntity::getProductId)</span>
+<span class="fc" id="L227">                .distinct()</span>
+<span class="fc" id="L228">                .sorted()</span>
+<span class="fc" id="L229">                .toList();</span>
+    }
+
+    private List&lt;Long&gt; findAffectedOptionIds(Long ingredientId) {
+<span class="fc" id="L233">        Set&lt;Long&gt; optionIds = optionAdjRepo.findByIngredientId(ingredientId).stream()</span>
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">                .filter(a -&gt; a.getDeltaQuantity().compareTo(BigDecimal.ZERO) &gt; 0)</span>
+<span class="fc" id="L235">                .map(OptionAdjustmentEntity::getOptionId)</span>
+<span class="fc" id="L236">                .collect(Collectors.toCollection(LinkedHashSet::new));</span>
+<span class="fc" id="L237">        return optionIds.stream().sorted().toList();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

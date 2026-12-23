@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MarketingEventConsumer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.consumer</a> &gt; <span class="el_source">MarketingEventConsumer.java</span></div><h1>MarketingEventConsumer.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.consumer;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.marketing.client.OrderClient;
+import com.example.cafe.marketing.entity.ProcessedEventEntity;
+import com.example.cafe.marketing.entity.ProcessedEventId;
+import com.example.cafe.marketing.repository.ProcessedEventRepository;
+import com.example.cafe.marketing.service.LoyaltyService;
+import com.example.cafe.marketing.service.PromotionService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+
+@Component
+public class MarketingEventConsumer {
+<span class="nc" id="L25">    private static final Logger log = LoggerFactory.getLogger(MarketingEventConsumer.class);</span>
+    private static final String CONSUMER = &quot;marketing-service&quot;;
+
+    private final ObjectMapper objectMapper;
+    private final ProcessedEventRepository processedRepo;
+    private final OrderClient orderClient;
+    private final LoyaltyService loyaltyService;
+    private final PromotionService promotionService;
+    private final Clock clock;
+
+    public MarketingEventConsumer(ObjectMapper objectMapper,
+                                  ProcessedEventRepository processedRepo,
+                                  OrderClient orderClient,
+                                  LoyaltyService loyaltyService,
+                                  PromotionService promotionService,
+<span class="nc" id="L40">                                  Clock clock) {</span>
+<span class="nc" id="L41">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L42">        this.processedRepo = processedRepo;</span>
+<span class="nc" id="L43">        this.orderClient = orderClient;</span>
+<span class="nc" id="L44">        this.loyaltyService = loyaltyService;</span>
+<span class="nc" id="L45">        this.promotionService = promotionService;</span>
+<span class="nc" id="L46">        this.clock = clock;</span>
+<span class="nc" id="L47">    }</span>
+
+    @KafkaListener(topics = Topics.ORDER_EVENTS, groupId = &quot;${spring.kafka.consumer.group-id:marketing-service}&quot;)
+    @Transactional
+    public void onOrderEvent(String message) throws Exception {
+<span class="nc" id="L52">        EventEnvelope&lt;JsonNode&gt; env = objectMapper.readValue(message, new TypeReference&lt;&gt;() {});</span>
+<span class="nc bnc" id="L53" title="All 4 branches missed.">        if (env.eventId() == null || alreadyProcessed(env.eventId())) {</span>
+<span class="nc" id="L54">            return;</span>
+        }
+
+<span class="nc bnc" id="L57" title="All 2 branches missed.">        if (EventPayloads.ORDER_STATUS_CHANGED.equals(env.eventType())) {</span>
+<span class="nc" id="L58">            EventPayloads.OrderStatusChangedPayload payload =</span>
+<span class="nc" id="L59">                    objectMapper.treeToValue(env.payload(), EventPayloads.OrderStatusChangedPayload.class);</span>
+<span class="nc bnc" id="L60" title="All 4 branches missed.">            if (&quot;COMPLETED&quot;.equals(payload.to()) &amp;&amp; &quot;PAID&quot;.equals(payload.paymentStatus())</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">                    &amp;&amp; payload.customerId() != null) {</span>
+<span class="nc" id="L62">                OrderClient.OrderInfo order = orderClient.getOrder(payload.orderId());</span>
+<span class="nc" id="L63">                loyaltyService.earnForCompletedOrder(order);</span>
+<span class="nc bnc" id="L64" title="All 4 branches missed.">            } else if (&quot;REJECTED&quot;.equals(payload.to()) || &quot;CANCELLED&quot;.equals(payload.to())) {</span>
+<span class="nc" id="L65">                promotionService.releaseByOrderId(payload.orderId());</span>
+            }
+        }
+
+<span class="nc" id="L69">        markProcessed(env.eventId());</span>
+<span class="nc" id="L70">    }</span>
+
+    @KafkaListener(topics = Topics.PAYMENT_EVENTS, groupId = &quot;${spring.kafka.consumer.group-id:marketing-service}&quot;)
+    @Transactional
+    public void onPaymentEvent(String message) throws Exception {
+<span class="nc" id="L75">        EventEnvelope&lt;JsonNode&gt; env = objectMapper.readValue(message, new TypeReference&lt;&gt;() {});</span>
+<span class="nc bnc" id="L76" title="All 4 branches missed.">        if (env.eventId() == null || alreadyProcessed(env.eventId())) {</span>
+<span class="nc" id="L77">            return;</span>
+        }
+
+<span class="nc bnc" id="L80" title="All 2 branches missed.">        if (EventPayloads.REFUND_PROCESSED.equals(env.eventType())) {</span>
+<span class="nc" id="L81">            EventPayloads.RefundEventPayload payload =</span>
+<span class="nc" id="L82">                    objectMapper.treeToValue(env.payload(), EventPayloads.RefundEventPayload.class);</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">            if (payload.full()) {</span>
+<span class="nc" id="L84">                promotionService.releaseByOrderId(payload.orderId());</span>
+<span class="nc" id="L85">                loyaltyService.handleFullRefund(payload.orderId(), payload.customerId());</span>
+            }
+        }
+
+<span class="nc" id="L89">        markProcessed(env.eventId());</span>
+<span class="nc" id="L90">    }</span>
+
+    private boolean alreadyProcessed(String eventId) {
+<span class="nc" id="L93">        boolean exists = processedRepo.existsById(new ProcessedEventId(eventId, CONSUMER));</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">        if (exists) {</span>
+<span class="nc" id="L95">            log.debug(&quot;Skipping already processed eventId={}&quot;, eventId);</span>
+        }
+<span class="nc" id="L97">        return exists;</span>
+    }
+
+    private void markProcessed(String eventId) {
+<span class="nc" id="L101">        processedRepo.save(new ProcessedEventEntity(eventId, CONSUMER, clock.instant()));</span>
+<span class="nc" id="L102">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

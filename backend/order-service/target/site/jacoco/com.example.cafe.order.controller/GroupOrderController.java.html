@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GroupOrderController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.controller</a> &gt; <span class="el_source">GroupOrderController.java</span></div><h1>GroupOrderController.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.controller;
+
+import com.cafe.common.redis.IdempotencyHelper;
+import com.cafe.common.security.RequireRole;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.Headers;
+import com.example.cafe.order.dto.CartDtos.CartLineInput;
+import com.example.cafe.order.dto.GroupOrderDtos.*;
+import com.example.cafe.order.dto.OrderDtos.OrderDto;
+import com.example.cafe.order.service.GroupOrderService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/group-orders&quot;)
+public class GroupOrderController {
+    public static final String PARTICIPANT_TOKEN_HEADER = &quot;X-Participant-Token&quot;;
+
+    private final GroupOrderService groupOrderService;
+    private final IdempotencyHelper idempotencyHelper;
+    private final ObjectMapper objectMapper;
+
+    public GroupOrderController(GroupOrderService groupOrderService,
+                                IdempotencyHelper idempotencyHelper,
+<span class="nc" id="L33">                                ObjectMapper objectMapper) {</span>
+<span class="nc" id="L34">        this.groupOrderService = groupOrderService;</span>
+<span class="nc" id="L35">        this.idempotencyHelper = idempotencyHelper;</span>
+<span class="nc" id="L36">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L37">    }</span>
+
+    @PostMapping
+    @RequireRole({&quot;CUSTOMER&quot;, &quot;GUEST&quot;})
+    public ResponseEntity&lt;GroupOrder&gt; create(AuthContext user,
+                                             @Valid @RequestBody CreateGroupOrderRequest req) {
+<span class="nc" id="L43">        return ResponseEntity.status(HttpStatus.CREATED).body(groupOrderService.create(user, req));</span>
+    }
+
+    @GetMapping(&quot;/{code}&quot;)
+    public GroupOrder get(@PathVariable String code) {
+<span class="nc" id="L48">        return groupOrderService.get(code);</span>
+    }
+
+    @PostMapping(&quot;/{code}/join&quot;)
+    public JoinGroupOrderResponse join(@PathVariable String code,
+                                       @Valid @RequestBody JoinGroupOrderRequest req) {
+<span class="nc" id="L54">        return groupOrderService.join(code, req);</span>
+    }
+
+    @PutMapping(&quot;/{code}/items&quot;)
+    public GroupOrder putItem(
+            @PathVariable String code,
+            @RequestHeader(value = PARTICIPANT_TOKEN_HEADER, required = false) String participantToken,
+            AuthContext user,
+            @Valid @RequestBody CartLineInput req
+    ) {
+<span class="nc" id="L64">        return groupOrderService.putItem(code, participantToken, user, req);</span>
+    }
+
+    @DeleteMapping(&quot;/{code}/items/{itemKey}&quot;)
+    public GroupOrder deleteItem(
+            @PathVariable String code,
+            @PathVariable String itemKey,
+            @RequestHeader(value = PARTICIPANT_TOKEN_HEADER, required = false) String participantToken,
+            AuthContext user
+    ) {
+<span class="nc" id="L74">        return groupOrderService.deleteItem(code, itemKey, participantToken, user);</span>
+    }
+
+    @PostMapping(&quot;/{code}/lock&quot;)
+    @RequireRole({&quot;CUSTOMER&quot;, &quot;GUEST&quot;})
+    public GroupOrder lock(AuthContext user, @PathVariable String code) {
+<span class="nc" id="L80">        return groupOrderService.lock(user, code);</span>
+    }
+
+    @PostMapping(&quot;/{code}/checkout&quot;)
+    @RequireRole({&quot;CUSTOMER&quot;, &quot;GUEST&quot;})
+    public ResponseEntity&lt;OrderDto&gt; checkout(
+            AuthContext user,
+            @PathVariable String code,
+            @RequestHeader(value = Headers.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @RequestBody(required = false) CheckoutGroupOrderRequest req
+    ) throws Exception {
+<span class="nc" id="L91">        Map&lt;String, Object&gt; bodyToHash = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc" id="L92">        bodyToHash.put(&quot;code&quot;, code);</span>
+<span class="nc" id="L93">        bodyToHash.put(&quot;req&quot;, req);</span>
+
+<span class="nc bnc" id="L95" title="All 4 branches missed.">        if (idempotencyKey != null &amp;&amp; !idempotencyKey.isBlank()) {</span>
+<span class="nc" id="L96">            IdempotencyHelper.AcquireResult acq = idempotencyHelper.acquire(user.ownerKey(), idempotencyKey, bodyToHash);</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">            if (acq.replay()) {</span>
+<span class="nc" id="L98">                OrderDto body = objectMapper.readValue(acq.bodyJson(), OrderDto.class);</span>
+<span class="nc" id="L99">                return ResponseEntity.status(acq.httpStatus())</span>
+<span class="nc" id="L100">                        .header(Headers.IDEMPOTENT_REPLAY, &quot;true&quot;)</span>
+<span class="nc" id="L101">                        .body(body);</span>
+            }
+            try {
+<span class="nc" id="L104">                OrderDto created = groupOrderService.checkout(user, code, req);</span>
+<span class="nc" id="L105">                idempotencyHelper.complete(acq.redisKey(), acq.bodyHash(), HttpStatus.CREATED.value(), created);</span>
+<span class="nc" id="L106">                return ResponseEntity.status(HttpStatus.CREATED).body(created);</span>
+<span class="nc" id="L107">            } catch (RuntimeException ex) {</span>
+<span class="nc" id="L108">                idempotencyHelper.release(acq.redisKey());</span>
+<span class="nc" id="L109">                throw ex;</span>
+            }
+        }
+<span class="nc" id="L112">        OrderDto created = groupOrderService.checkout(user, code, req);</span>
+<span class="nc" id="L113">        return ResponseEntity.status(HttpStatus.CREATED).body(created);</span>
+    }
+
+    @GetMapping(value = &quot;/{code}/stream&quot;, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream(@PathVariable String code) {
+<span class="nc" id="L118">        return groupOrderService.stream(code);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

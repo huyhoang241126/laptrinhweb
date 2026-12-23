@@ -225,4 +225,13 @@ class PricingCalculatorTest {
                 CartService.computeItemKey(99L, selB, "ít đá")
         );
     }
+
+    @Test
+    void haversineKmRoundsUpToOneDecimal() {
+        // Same point = 0.0 km
+        assertEquals(0.0, PricingCalculator.haversineKm(10.7769, 106.7009, 10.7769, 106.7009));
+        // Approx ~1.1 km in HCMC
+        double km = PricingCalculator.haversineKm(10.7769, 106.7009, 10.7869, 106.7009);
+        assertTrue(km >= 1.1 && km <= 1.2, "Expected ~1.2 km, got " + km);
+    }
 }

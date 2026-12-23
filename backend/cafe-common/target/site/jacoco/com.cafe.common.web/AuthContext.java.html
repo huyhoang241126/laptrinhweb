@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthContext.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.web</a> &gt; <span class="el_source">AuthContext.java</span></div><h1>AuthContext.java</h1><pre class="source lang-java linenums">package com.cafe.common.web;
+
+import com.cafe.common.error.ApiException;
+
+import java.util.Set;
+
+<span class="fc" id="L7">public record AuthContext(</span>
+        Long userId,
+        String role,
+        Set&lt;String&gt; perms,
+        long branchId,
+        Long tableId,
+        String sessionId
+) {
+    public static AuthContext anonymous(long branchId) {
+<span class="nc" id="L16">        return new AuthContext(null, null, Set.of(), branchId, null, null);</span>
+    }
+
+    public boolean isAuthenticated() {
+<span class="pc bpc" id="L20" title="3 of 6 branches missed.">        return userId != null &amp;&amp; role != null &amp;&amp; !role.isBlank();</span>
+    }
+
+    public boolean isGuest() {
+<span class="nc" id="L24">        return &quot;GUEST&quot;.equals(role);</span>
+    }
+
+    public boolean isCustomer() {
+<span class="nc" id="L28">        return &quot;CUSTOMER&quot;.equals(role);</span>
+    }
+
+    public boolean isOwner() {
+<span class="nc" id="L32">        return &quot;OWNER&quot;.equals(role);</span>
+    }
+
+    public boolean hasPerm(String perm) {
+<span class="pc bpc" id="L36" title="1 of 4 branches missed.">        return perms != null &amp;&amp; perms.contains(perm);</span>
+    }
+
+    public String ownerKey() {
+<span class="nc bnc" id="L40" title="All 4 branches missed.">        if (isGuest() &amp;&amp; sessionId != null) {</span>
+<span class="nc" id="L41">            return &quot;g:&quot; + sessionId;</span>
+        }
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        if (userId != null) {</span>
+<span class="nc" id="L44">            return &quot;u:&quot; + userId;</span>
+        }
+<span class="nc" id="L46">        throw ApiException.unauthorized(&quot;Thiếu thông tin đăng nhập&quot;);</span>
+    }
+
+    public void requireAuthenticated() {
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">        if (!isAuthenticated()) {</span>
+<span class="nc" id="L51">            throw ApiException.unauthorized(&quot;Yêu cầu đăng nhập&quot;);</span>
+        }
+<span class="fc" id="L53">    }</span>
+
+    public void requirePerm(String perm) {
+<span class="nc" id="L56">        requireAuthenticated();</span>
+<span class="nc bnc" id="L57" title="All 2 branches missed.">        if (!hasPerm(perm)) {</span>
+<span class="nc" id="L58">            throw ApiException.forbidden(&quot;Thiếu quyền &quot; + perm);</span>
+        }
+<span class="nc" id="L60">    }</span>
+
+    public void requireAnyRole(String... roles) {
+<span class="nc" id="L63">        requireAuthenticated();</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        for (String r : roles) {</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">            if (r.equals(role)) {</span>
+<span class="nc" id="L66">                return;</span>
+            }
+        }
+<span class="nc" id="L69">        throw ApiException.forbidden(&quot;Vai trò không được phép thực hiện thao tác này&quot;);</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -247,3 +247,343 @@ export type RealtimeEvent =
   | { type: 'inventory.alert'; data: InventoryAlert }
   | { type: 'menu.availability'; data: { productId: number; available: boolean; unavailableReason: UnavailableReason | null } }
   | { type: 'group-order.updated'; data: GroupOrder };
+
+export interface ReportOverview {
+  from: ISODate;
+  to: ISODate;
+  revenue: Money;
+  orderCount: number;
+  avgOrderValue: Money;
+  discountTotal: Money;
+  refundTotal: Money;
+  byChannel: Record<string, Money>;
+  byPaymentMethod: Record<string, Money>;
+  cogs: Money | null;
+  grossProfit: Money | null;
+  grossMarginPct: number | null;
+}
+
+export interface DailyPoint {
+  date: ISODate;
+  revenue: Money;
+  orderCount: number;
+}
+
+export interface HourlyPoint {
+  hour: number;
+  revenue: Money;
+  orderCount: number;
+}
+
+export interface ProductStat {
+  productId: number;
+  productName: string;
+  quantity: number;
+  revenue: Money;
+  cogs?: Money | null;
+  grossProfit?: Money | null;
+  grossMarginPct?: number | null;
+}
+
+export interface Retention {
+  from: ISODate;
+  to: ISODate;
+  newCustomers: number;
+  returningCustomers: number;
+  returningRate: number;
+}
+
+export type ReportProductSort = 'top' | 'slow';
+export type ReportExportType = 'daily' | 'hourly' | 'products';
+
+// ==================== Tầng 2 & Tầng 3 (H3) ====================
+
+// Kho (Inventory — Tầng 2)
+export interface Ingredient {
+  id: number;
+  name: string;
+  unit: 'g' | 'ml' | 'piece';
+  onHand: number;
+  minLevel: number;
+  avgCost: Money;
+  status: 'OK' | 'LOW' | 'OUT';
+  nearestExpiry: ISODate | null;
+}
+
+export interface StockBatch {
+  id: number;
+  ingredientId: number;
+  receiptId: number | null;
+  quantityRemaining: number;
+  unitCost: Money;
+  expiryDate: ISODate | null;
+}
+
+export interface Supplier {
+  id: number;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  note: string | null;
+}
+
+export interface ReceiptLine {
+  ingredientId: number;
+  quantity: number;
+  unitCost: Money;
+  expiryDate: ISODate | null;
+}
+
+export interface StockReceipt {
+  id: number;
+  code: string;
+  supplierId: number;
+  supplierName: string;
+  receivedAt: ISODateTime;
+  lines: ReceiptLine[];
+  total: Money;
+  note: string | null;
+}
+
+export interface StocktakeLine {
+  ingredientId: number;
+  ingredientName: string;
+  systemQty: number;
+  countedQty: number;
+  variance: number;
+  varianceValue: Money;
+}
+
+export interface Stocktake {
+  id: number;
+  code: string;
+  countedAt: ISODateTime;
+  status: 'DRAFT' | 'CONFIRMED';
+  lines: StocktakeLine[];
+  note: string | null;
+}
+
+export interface RecipeLine {
+  ingredientId: number;
+  quantity: number;
+}
+
+export interface RecipeAdjustment {
+  optionId: number;
+  ingredientId: number;
+  deltaQuantity: number;
+}
+
+export interface Recipe {
+  productId: number;
+  lines: RecipeLine[];
+  optionAdjustments: RecipeAdjustment[];
+  costPerUnit: Money;
+}
+
+export interface StockMovement {
+  id: number;
+  ingredientId: number;
+  type: 'RECEIPT' | 'CONSUME' | 'WASTE' | 'ADJUST' | 'RETURN';
+  quantity: number;
+  cost: Money;
+  orderId: number | null;
+  createdAt: ISODateTime;
+  note: string | null;
+}
+
+export interface VarianceRow {
+  ingredientId: number;
+  name: string;
+  theoretical: number;
+  actual: number;
+  variance: number;
+  varianceValue: Money;
+}
+
+// Marketing, Điểm, Voucher, Đánh giá, CRM
+export interface PointsEntry {
+  id: number;
+  delta: number;
+  reason: 'EARN' | 'REDEEM' | 'REFUND' | 'ADJUST' | 'RELEASE';
+  orderId: number | null;
+  balanceAfter: number;
+  createdAt: ISODateTime;
+}
+
+export interface Reward {
+  id: number;
+  name: string;
+  pointsCost: number;
+  voucherType: 'PERCENT' | 'FIXED';
+  voucherValue: number;
+  maxDiscount: Money | null;
+  minOrder: Money;
+  validDays: number;
+  active: boolean;
+}
+
+export type VoucherInput = Omit<Voucher, 'id' | 'usedCount' | 'ownerUserId'>;
+
+export interface Review {
+  id: number;
+  orderId: number;
+  productId: number | null;
+  userName: string;
+  rating: number;
+  comment: string;
+  photoUrls: string[];
+  ownerReply: string | null;
+  repliedAt: ISODateTime | null;
+  hidden: boolean;
+  createdAt: ISODateTime;
+}
+
+export interface ReviewCase {
+  id: number;
+  reviewId: number;
+  orderCode: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+  assigneeName: string | null;
+  resolutionNote: string | null;
+  createdAt: ISODateTime;
+}
+
+export interface CustomerStat {
+  userId: number;
+  name: string;
+  phone: string | null;
+  tier: MemberTier;
+  orderCount: number;
+  totalSpend: Money;
+  lastOrderAt: ISODateTime | null;
+  segment: 'NEW' | 'RETURNING' | 'INACTIVE';
+}
+
+export interface Campaign {
+  id: number;
+  name: string;
+  segment: 'NEW' | 'RETURNING' | 'INACTIVE' | 'ALL';
+  voucherId: number | null;
+  message: string;
+  status: 'DRAFT' | 'SENT';
+  sentCount: number;
+  sentAt: ISODateTime | null;
+}
+
+export interface MarketingSettings {
+  pointsPerAmount: number;
+  pointValue: number;
+  tierThresholds: { SILVER: Money; GOLD: Money; DIAMOND: Money };
+  tierMultipliers: { MEMBER: number; SILVER: number; GOLD: number; DIAMOND: number };
+  inactiveDays: number;
+}
+
+// Audit (Tầng 2)
+export type AuditAction =
+  | 'ORDER_CANCEL_PAID'
+  | 'ORDER_CANCEL_AFTER_BILL'
+  | 'ITEM_VOID'
+  | 'REFUND'
+  | 'SHIFT_VARIANCE'
+  | 'CASH_DRAWER_OPEN'
+  | 'PRICE_CHANGE'
+  | 'STOCK_ADJUST'
+  | 'STOCKTAKE_CONFIRM'
+  | 'ROLE_CHANGE'
+  | 'PERMISSION_CHANGE'
+  | 'CONFIG_CHANGE'
+  | 'PAYMENT_COMPLETED'
+  | 'STAFF_CHANGED';
+
+export interface AuditEntry {
+  id: number;
+  at: ISODateTime;
+  actorId: number;
+  actorName: string;
+  actorRole: Role | string;
+  action: AuditAction;
+  entityType: string;
+  entityId: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+  traceId: string;
+}
+
+// Đặt bàn (Tầng 3)
+export interface Reservation {
+  id: number;
+  code: string;
+  branchId: number;
+  tableId: number | null;
+  customerName: string;
+  phone: string;
+  partySize: number;
+  startAt: ISODateTime;
+  durationMinutes: number;
+  status: 'PENDING' | 'CONFIRMED' | 'SEATED' | 'CANCELLED' | 'NO_SHOW';
+  note: string | null;
+  createdAt: ISODateTime;
+}
+
+export interface ReservationSlot {
+  start: ISODateTime;
+  available: boolean;
+  tablesLeft: number;
+}
+
+// Nhân sự (Tầng 3)
+export interface StaffProfile {
+  userId: number;
+  fullName: string;
+  role: Role;
+  phone: string | null;
+  hourlyRate: Money;
+  active: boolean;
+}
+
+export interface ScheduleSlot {
+  id: number;
+  userId: number;
+  userName: string;
+  date: ISODate;
+  start: HHmm;
+  end: HHmm;
+  position: Role;
+  status: 'SCHEDULED' | 'CANCELLED';
+}
+
+export interface SwapRequest {
+  id: number;
+  slot: ScheduleSlot;
+  fromUserId: number;
+  toUserId: number | null;
+  reason: string;
+  status: 'PENDING' | 'ACCEPTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+}
+
+export interface Attendance {
+  id: number;
+  userId: number;
+  date: ISODate;
+  checkIn: ISODateTime;
+  checkOut: ISODateTime | null;
+  workedMinutes: number;
+  late: boolean;
+}
+
+export interface PayrollLine {
+  userId: number;
+  name: string;
+  month: string;
+  regularMinutes: number;
+  overtimeMinutes: number;
+  hourlyRate: Money;
+  gross: Money;
+  net: Money;
+  finalized: boolean;
+}

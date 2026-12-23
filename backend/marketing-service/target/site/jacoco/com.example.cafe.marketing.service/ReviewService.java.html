@@ -1,0 +1,379 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReviewService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.service</a> &gt; <span class="el_source">ReviewService.java</span></div><h1>ReviewService.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.PageResponse;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.marketing.client.OrderClient;
+import com.example.cafe.marketing.dto.MarketingDtos.*;
+import com.example.cafe.marketing.entity.ReviewCaseEntity;
+import com.example.cafe.marketing.entity.ReviewEntity;
+import com.example.cafe.marketing.entity.ReviewPhotoEntity;
+import com.example.cafe.marketing.repository.ReviewCaseRepository;
+import com.example.cafe.marketing.repository.ReviewPhotoRepository;
+import com.example.cafe.marketing.repository.ReviewRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+
+@Service
+public class ReviewService {
+    private static final int REVIEW_WINDOW_DAYS = 14;
+
+    private final ReviewRepository reviewRepo;
+    private final ReviewPhotoRepository photoRepo;
+    private final ReviewCaseRepository caseRepo;
+    private final OrderClient orderClient;
+    private final ReviewPhotoValidator photoValidator;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
+    private final Path photoDir;
+
+    public ReviewService(ReviewRepository reviewRepo,
+                         ReviewPhotoRepository photoRepo,
+                         ReviewCaseRepository caseRepo,
+                         OrderClient orderClient,
+                         ReviewPhotoValidator photoValidator,
+                         OutboxPublisher outboxPublisher,
+                         Clock clock,
+<span class="nc" id="L52">                         @Value(&quot;${app.review-photo-dir:/data/review-photos}&quot;) String photoDir) {</span>
+<span class="nc" id="L53">        this.reviewRepo = reviewRepo;</span>
+<span class="nc" id="L54">        this.photoRepo = photoRepo;</span>
+<span class="nc" id="L55">        this.caseRepo = caseRepo;</span>
+<span class="nc" id="L56">        this.orderClient = orderClient;</span>
+<span class="nc" id="L57">        this.photoValidator = photoValidator;</span>
+<span class="nc" id="L58">        this.outboxPublisher = outboxPublisher;</span>
+<span class="nc" id="L59">        this.clock = clock;</span>
+<span class="nc" id="L60">        this.photoDir = Path.of(photoDir);</span>
+<span class="nc" id="L61">    }</span>
+
+<span class="nc" id="L63">    public record LoadedPhoto(byte[] bytes, String contentType) {}</span>
+
+    @Transactional
+    public ReviewDto createReview(Long userId,
+                                  Long orderId,
+                                  Long productId,
+                                  int rating,
+                                  String comment,
+                                  List&lt;MultipartFile&gt; photos) {
+<span class="nc bnc" id="L72" title="All 2 branches missed.">        if (orderId == null) {</span>
+<span class="nc" id="L73">            throw ApiException.validation(&quot;Thiếu mã đơn hàng&quot;);</span>
+        }
+<span class="nc bnc" id="L75" title="All 4 branches missed.">        if (rating &lt; 1 || rating &gt; 5) {</span>
+<span class="nc" id="L76">            throw ApiException.validation(&quot;Đánh giá phải từ 1 đến 5 sao&quot;);</span>
+        }
+<span class="nc bnc" id="L78" title="All 2 branches missed.">        String safeComment = comment == null ? &quot;&quot; : comment.trim();</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        if (safeComment.length() &gt; 500) {</span>
+<span class="nc" id="L80">            throw ApiException.validation(&quot;Nội dung đánh giá tối đa 500 ký tự&quot;);</span>
+        }
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        if (reviewRepo.existsByOrderId(orderId)) {</span>
+<span class="nc" id="L83">            throw new ApiException(ErrorCode.REVIEW_ALREADY_EXISTS, &quot;Đơn hàng này đã được đánh giá&quot;);</span>
+        }
+
+        OrderClient.OrderInfo order;
+        try {
+<span class="nc" id="L88">            order = orderClient.getOrder(orderId);</span>
+<span class="nc" id="L89">        } catch (ApiException e) {</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">            if (e.getCode() == ErrorCode.NOT_FOUND) {</span>
+<span class="nc" id="L91">                throw new ApiException(ErrorCode.REVIEW_NOT_ALLOWED, &quot;Không tìm thấy đơn hàng để đánh giá&quot;);</span>
+            }
+<span class="nc" id="L93">            throw e;</span>
+<span class="nc" id="L94">        } catch (Exception e) {</span>
+<span class="nc" id="L95">            throw ApiException.serviceUnavailable(&quot;Không thể kiểm tra đơn hàng lúc này&quot;);</span>
+<span class="nc" id="L96">        }</span>
+
+<span class="nc" id="L98">        Instant now = clock.instant();</span>
+<span class="nc bnc" id="L99" title="All 2 branches missed.">        if (order == null</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">                || order.customerId() == null</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">                || !order.customerId().equals(userId)</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">                || !&quot;COMPLETED&quot;.equals(order.status())) {</span>
+<span class="nc" id="L103">            throw new ApiException(ErrorCode.REVIEW_NOT_ALLOWED,</span>
+                    &quot;Chỉ có thể đánh giá đơn hàng đã hoàn tất của chính bạn&quot;);
+        }
+<span class="nc bnc" id="L106" title="All 2 branches missed.">        Instant completedAt = order.completedAt() != null ? order.completedAt().toInstant() : null;</span>
+<span class="nc bnc" id="L107" title="All 4 branches missed.">        if (completedAt == null || completedAt.isBefore(now.minus(REVIEW_WINDOW_DAYS, ChronoUnit.DAYS))) {</span>
+<span class="nc" id="L108">            throw new ApiException(ErrorCode.REVIEW_NOT_ALLOWED,</span>
+                    &quot;Chỉ có thể đánh giá trong vòng 14 ngày kể từ khi đơn hoàn tất&quot;);
+        }
+
+<span class="nc bnc" id="L112" title="All 2 branches missed.">        List&lt;MultipartFile&gt; nonEmptyPhotos = photos == null ? List.of() : photos.stream()</span>
+<span class="nc bnc" id="L113" title="All 4 branches missed.">                .filter(f -&gt; f != null &amp;&amp; !f.isEmpty())</span>
+<span class="nc" id="L114">                .toList();</span>
+<span class="nc" id="L115">        photoValidator.validateCount(nonEmptyPhotos.size());</span>
+
+<span class="nc" id="L117">        List&lt;PreparedPhoto&gt; preparedPhotos = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L118" title="All 2 branches missed.">        for (MultipartFile file : nonEmptyPhotos) {</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">            if (file.getSize() &gt; ReviewPhotoValidator.MAX_FILE_SIZE_BYTES) {</span>
+<span class="nc" id="L120">                throw new ApiException(ErrorCode.FILE_TOO_LARGE, &quot;Kích thước ảnh vượt quá 2 MB&quot;);</span>
+            }
+            byte[] bytes;
+            try {
+<span class="nc" id="L124">                bytes = file.getBytes();</span>
+<span class="nc" id="L125">            } catch (IOException e) {</span>
+<span class="nc" id="L126">                throw ApiException.validation(&quot;Không thể đọc tệp ảnh tải lên&quot;);</span>
+<span class="nc" id="L127">            }</span>
+<span class="nc" id="L128">            ReviewPhotoValidator.ValidatedImage validated = photoValidator.validateBytes(bytes);</span>
+<span class="nc" id="L129">            String filename = UUID.randomUUID() + &quot;.&quot; + validated.extension();</span>
+<span class="nc" id="L130">            preparedPhotos.add(new PreparedPhoto(filename, bytes));</span>
+<span class="nc" id="L131">        }</span>
+
+        // Write validated photo files to disk
+<span class="nc" id="L134">        List&lt;Path&gt; writtenFiles = new ArrayList&lt;&gt;();</span>
+        try {
+<span class="nc bnc" id="L136" title="All 2 branches missed.">            if (!preparedPhotos.isEmpty()) {</span>
+<span class="nc" id="L137">                Files.createDirectories(photoDir);</span>
+            }
+<span class="nc bnc" id="L139" title="All 2 branches missed.">            for (PreparedPhoto p : preparedPhotos) {</span>
+<span class="nc" id="L140">                Path target = photoValidator.resolveSafePath(photoDir, p.filename());</span>
+<span class="nc" id="L141">                Files.write(target, p.bytes());</span>
+<span class="nc" id="L142">                writtenFiles.add(target);</span>
+<span class="nc" id="L143">            }</span>
+<span class="nc" id="L144">        } catch (IOException e) {</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">            for (Path p : writtenFiles) {</span>
+<span class="nc" id="L146">                try { Files.deleteIfExists(p); } catch (IOException ignored) {}</span>
+<span class="nc" id="L147">            }</span>
+<span class="nc" id="L148">            throw new ApiException(ErrorCode.INTERNAL_ERROR, &quot;Không thể lưu ảnh đánh giá&quot;);</span>
+<span class="nc" id="L149">        }</span>
+
+<span class="nc" id="L151">        Long resolvedProductId = productId;</span>
+<span class="nc bnc" id="L152" title="All 6 branches missed.">        if (resolvedProductId == null &amp;&amp; order.items() != null &amp;&amp; !order.items().isEmpty()) {</span>
+<span class="nc" id="L153">            resolvedProductId = order.items().get(0).productId();</span>
+        }
+<span class="nc bnc" id="L155" title="All 4 branches missed.">        String userName = (order.customerName() != null &amp;&amp; !order.customerName().isBlank())</span>
+<span class="nc" id="L156">                ? order.customerName()</span>
+<span class="nc" id="L157">                : (&quot;Khách #&quot; + userId);</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">        String orderCode = order.code() != null ? order.code() : (&quot;ORD-&quot; + orderId);</span>
+
+<span class="nc" id="L160">        ReviewEntity review = new ReviewEntity();</span>
+<span class="nc" id="L161">        review.setOrderId(orderId);</span>
+<span class="nc" id="L162">        review.setOrderCode(orderCode);</span>
+<span class="nc" id="L163">        review.setProductId(resolvedProductId);</span>
+<span class="nc" id="L164">        review.setUserId(userId);</span>
+<span class="nc" id="L165">        review.setUserName(userName);</span>
+<span class="nc" id="L166">        review.setRating(rating);</span>
+<span class="nc" id="L167">        review.setComment(safeComment);</span>
+<span class="nc" id="L168">        review.setHidden(false);</span>
+<span class="nc" id="L169">        review.setCreatedAt(now);</span>
+<span class="nc" id="L170">        review.setUpdatedAt(now);</span>
+<span class="nc" id="L171">        ReviewEntity saved = reviewRepo.save(review);</span>
+
+<span class="nc" id="L173">        List&lt;String&gt; photoUrls = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        for (int i = 0; i &lt; preparedPhotos.size(); i++) {</span>
+<span class="nc" id="L175">            PreparedPhoto p = preparedPhotos.get(i);</span>
+<span class="nc" id="L176">            ReviewPhotoEntity pe = new ReviewPhotoEntity();</span>
+<span class="nc" id="L177">            pe.setReviewId(saved.getId());</span>
+<span class="nc" id="L178">            pe.setFilename(p.filename());</span>
+<span class="nc" id="L179">            pe.setSortOrder(i);</span>
+<span class="nc" id="L180">            pe.setCreatedAt(now);</span>
+<span class="nc" id="L181">            photoRepo.save(pe);</span>
+<span class="nc" id="L182">            photoUrls.add(&quot;/api/reviews/photos/&quot; + p.filename());</span>
+        }
+
+<span class="nc" id="L185">        EventPayloads.ReviewEventPayload payload = new EventPayloads.ReviewEventPayload(</span>
+<span class="nc" id="L186">                saved.getId(),</span>
+<span class="nc" id="L187">                saved.getOrderId(),</span>
+<span class="nc" id="L188">                saved.getProductId(),</span>
+<span class="nc" id="L189">                saved.getRating(),</span>
+<span class="nc" id="L190">                saved.isHidden(),</span>
+<span class="nc" id="L191">                saved.getUserName(),</span>
+<span class="nc" id="L192">                saved.getOrderCode(),</span>
+<span class="nc" id="L193">                saved.getComment()</span>
+        );
+<span class="nc" id="L195">        outboxPublisher.enqueue(Topics.REVIEW_EVENTS, String.valueOf(saved.getId()), EventPayloads.REVIEW_CREATED, payload);</span>
+
+<span class="nc bnc" id="L197" title="All 2 branches missed.">        if (rating &lt;= 2) {</span>
+<span class="nc" id="L198">            ReviewCaseEntity reviewCase = new ReviewCaseEntity();</span>
+<span class="nc" id="L199">            reviewCase.setReviewId(saved.getId());</span>
+<span class="nc" id="L200">            reviewCase.setOrderCode(orderCode);</span>
+<span class="nc" id="L201">            reviewCase.setCustomerName(userName);</span>
+<span class="nc" id="L202">            reviewCase.setRating(rating);</span>
+<span class="nc" id="L203">            reviewCase.setComment(safeComment);</span>
+<span class="nc" id="L204">            reviewCase.setStatus(ReviewCaseStatus.OPEN.name());</span>
+<span class="nc" id="L205">            reviewCase.setCreatedAt(now);</span>
+<span class="nc" id="L206">            reviewCase.setUpdatedAt(now);</span>
+<span class="nc" id="L207">            caseRepo.save(reviewCase);</span>
+
+<span class="nc" id="L209">            outboxPublisher.enqueue(Topics.REVIEW_EVENTS, String.valueOf(saved.getId()), EventPayloads.LOW_RATING, payload);</span>
+        }
+
+<span class="nc" id="L212">        return toDto(saved, photoUrls);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse&lt;ReviewDto&gt; listPublic(Long productId, int page, int size) {
+<span class="nc" id="L217">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L218">        PageRequest pr = PageRequest.of(Math.max(page, 0), safeSize);</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">        Page&lt;ReviewEntity&gt; p = productId != null</span>
+<span class="nc" id="L220">                ? reviewRepo.findByProductIdAndHiddenFalseOrderByCreatedAtDesc(productId, pr)</span>
+<span class="nc" id="L221">                : reviewRepo.findByHiddenFalseOrderByCreatedAtDesc(pr);</span>
+<span class="nc" id="L222">        return toPageDto(p);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse&lt;ReviewDto&gt; listMine(Long userId, int page, int size) {
+<span class="nc" id="L227">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L228">        Page&lt;ReviewEntity&gt; p = reviewRepo.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(Math.max(page, 0), safeSize));</span>
+<span class="nc" id="L229">        return toPageDto(p);</span>
+    }
+
+    public LoadedPhoto loadPhoto(String filename) {
+<span class="nc" id="L233">        Path resolved = photoValidator.resolveSafePath(photoDir, filename);</span>
+<span class="nc bnc" id="L234" title="All 4 branches missed.">        if (!Files.exists(resolved) || !Files.isRegularFile(resolved)) {</span>
+<span class="nc" id="L235">            throw ApiException.notFound(&quot;Không tìm thấy ảnh&quot;);</span>
+        }
+        try {
+<span class="nc" id="L238">            byte[] bytes = Files.readAllBytes(resolved);</span>
+<span class="nc" id="L239">            return new LoadedPhoto(bytes, photoValidator.contentTypeForFilename(filename));</span>
+<span class="nc" id="L240">        } catch (IOException e) {</span>
+<span class="nc" id="L241">            throw ApiException.notFound(&quot;Không thể đọc ảnh&quot;);</span>
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse&lt;ReviewDto&gt; listAdmin(Integer rating, Boolean hidden, int page, int size) {
+<span class="nc" id="L247">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L248">        Page&lt;ReviewEntity&gt; p = reviewRepo.searchAdmin(rating, hidden, PageRequest.of(Math.max(page, 0), safeSize));</span>
+<span class="nc" id="L249">        return toPageDto(p);</span>
+    }
+
+    @Transactional
+    public ReviewDto reply(Long reviewId, String reply) {
+<span class="nc" id="L254">        ReviewEntity review = reviewRepo.findById(reviewId).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L255">        Instant now = clock.instant();</span>
+<span class="nc" id="L256">        review.setOwnerReply(reply.trim());</span>
+<span class="nc" id="L257">        review.setRepliedAt(now);</span>
+<span class="nc" id="L258">        review.setUpdatedAt(now);</span>
+<span class="nc" id="L259">        ReviewEntity saved = reviewRepo.save(review);</span>
+
+<span class="nc" id="L261">        emitReviewUpdated(saved);</span>
+<span class="nc" id="L262">        return toDto(saved, loadPhotoUrls(saved.getId()));</span>
+    }
+
+    @Transactional
+    public ReviewDto setHidden(Long reviewId, boolean hidden) {
+<span class="nc" id="L267">        ReviewEntity review = reviewRepo.findById(reviewId).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L268">        review.setHidden(hidden);</span>
+<span class="nc" id="L269">        review.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L270">        ReviewEntity saved = reviewRepo.save(review);</span>
+
+<span class="nc" id="L272">        emitReviewUpdated(saved);</span>
+<span class="nc" id="L273">        return toDto(saved, loadPhotoUrls(saved.getId()));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse&lt;ReviewCaseDto&gt; listCases(String status, int page, int size) {
+<span class="nc" id="L278">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L279">        PageRequest pr = PageRequest.of(Math.max(page, 0), safeSize);</span>
+<span class="nc bnc" id="L280" title="All 4 branches missed.">        Page&lt;ReviewCaseEntity&gt; p = (status != null &amp;&amp; !status.isBlank())</span>
+<span class="nc" id="L281">                ? caseRepo.findByStatusOrderByCreatedAtDesc(status.trim().toUpperCase(Locale.ROOT), pr)</span>
+<span class="nc" id="L282">                : caseRepo.findAllByOrderByCreatedAtDesc(pr);</span>
+<span class="nc" id="L283">        List&lt;ReviewCaseDto&gt; items = p.getContent().stream().map(this::toCaseDto).toList();</span>
+<span class="nc" id="L284">        return PageResponse.of(items, p.getNumber(), p.getSize(), p.getTotalElements());</span>
+    }
+
+    @Transactional
+    public ReviewCaseDto updateCase(Long caseId, ReviewCaseUpdateRequest req) {
+<span class="nc" id="L289">        ReviewCaseEntity c = caseRepo.findById(caseId).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L290" title="All 4 branches missed.">        if (req.status() != null &amp;&amp; !req.status().isBlank()) {</span>
+<span class="nc" id="L291">            String normalized = req.status().trim().toUpperCase(Locale.ROOT);</span>
+            try {
+<span class="nc" id="L293">                ReviewCaseStatus.valueOf(normalized);</span>
+<span class="nc" id="L294">            } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L295">                throw ApiException.validation(&quot;Trạng thái xử lý không hợp lệ: &quot; + req.status());</span>
+<span class="nc" id="L296">            }</span>
+<span class="nc" id="L297">            c.setStatus(normalized);</span>
+        }
+<span class="nc bnc" id="L299" title="All 2 branches missed.">        if (req.assigneeName() != null) {</span>
+<span class="nc bnc" id="L300" title="All 2 branches missed.">            c.setAssigneeName(req.assigneeName().isBlank() ? null : req.assigneeName().trim());</span>
+        }
+<span class="nc bnc" id="L302" title="All 2 branches missed.">        if (req.resolutionNote() != null) {</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">            c.setResolutionNote(req.resolutionNote().isBlank() ? null : req.resolutionNote().trim());</span>
+        }
+<span class="nc" id="L305">        c.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L306">        return toCaseDto(caseRepo.save(c));</span>
+    }
+
+    private void emitReviewUpdated(ReviewEntity saved) {
+<span class="nc" id="L310">        EventPayloads.ReviewEventPayload payload = new EventPayloads.ReviewEventPayload(</span>
+<span class="nc" id="L311">                saved.getId(),</span>
+<span class="nc" id="L312">                saved.getOrderId(),</span>
+<span class="nc" id="L313">                saved.getProductId(),</span>
+<span class="nc" id="L314">                saved.getRating(),</span>
+<span class="nc" id="L315">                saved.isHidden(),</span>
+<span class="nc" id="L316">                saved.getUserName(),</span>
+<span class="nc" id="L317">                saved.getOrderCode(),</span>
+<span class="nc" id="L318">                saved.getComment()</span>
+        );
+<span class="nc" id="L320">        outboxPublisher.enqueue(Topics.REVIEW_EVENTS, String.valueOf(saved.getId()), EventPayloads.REVIEW_UPDATED, payload);</span>
+<span class="nc" id="L321">    }</span>
+
+    private PageResponse&lt;ReviewDto&gt; toPageDto(Page&lt;ReviewEntity&gt; p) {
+<span class="nc" id="L324">        List&lt;ReviewEntity&gt; content = p.getContent();</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">        if (content.isEmpty()) {</span>
+<span class="nc" id="L326">            return PageResponse.of(List.of(), p.getNumber(), p.getSize(), p.getTotalElements());</span>
+        }
+<span class="nc" id="L328">        List&lt;Long&gt; ids = content.stream().map(ReviewEntity::getId).toList();</span>
+<span class="nc" id="L329">        Map&lt;Long, List&lt;String&gt;&gt; photosByReview = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L330" title="All 2 branches missed.">        for (ReviewPhotoEntity pe : photoRepo.findByReviewIdInOrderByReviewIdAscSortOrderAscIdAsc(ids)) {</span>
+<span class="nc" id="L331">            photosByReview.computeIfAbsent(pe.getReviewId(), k -&gt; new ArrayList&lt;&gt;())</span>
+<span class="nc" id="L332">                    .add(&quot;/api/reviews/photos/&quot; + pe.getFilename());</span>
+<span class="nc" id="L333">        }</span>
+<span class="nc" id="L334">        List&lt;ReviewDto&gt; dtos = content.stream()</span>
+<span class="nc" id="L335">                .map(r -&gt; toDto(r, photosByReview.getOrDefault(r.getId(), List.of())))</span>
+<span class="nc" id="L336">                .toList();</span>
+<span class="nc" id="L337">        return PageResponse.of(dtos, p.getNumber(), p.getSize(), p.getTotalElements());</span>
+    }
+
+    private List&lt;String&gt; loadPhotoUrls(Long reviewId) {
+<span class="nc" id="L341">        return photoRepo.findByReviewIdOrderBySortOrderAscIdAsc(reviewId).stream()</span>
+<span class="nc" id="L342">                .map(pe -&gt; &quot;/api/reviews/photos/&quot; + pe.getFilename())</span>
+<span class="nc" id="L343">                .toList();</span>
+    }
+
+    private ReviewDto toDto(ReviewEntity r, List&lt;String&gt; photoUrls) {
+<span class="nc" id="L347">        return new ReviewDto(</span>
+<span class="nc" id="L348">                r.getId(),</span>
+<span class="nc" id="L349">                r.getOrderId(),</span>
+<span class="nc" id="L350">                r.getProductId(),</span>
+<span class="nc" id="L351">                r.getUserName(),</span>
+<span class="nc" id="L352">                r.getRating(),</span>
+<span class="nc" id="L353">                r.getComment(),</span>
+                photoUrls,
+<span class="nc" id="L355">                r.getOwnerReply(),</span>
+<span class="nc" id="L356">                TimeUtil.toVn(r.getRepliedAt()),</span>
+<span class="nc" id="L357">                r.isHidden(),</span>
+<span class="nc" id="L358">                TimeUtil.toVn(r.getCreatedAt())</span>
+        );
+    }
+
+    private ReviewCaseDto toCaseDto(ReviewCaseEntity c) {
+<span class="nc" id="L363">        return new ReviewCaseDto(</span>
+<span class="nc" id="L364">                c.getId(),</span>
+<span class="nc" id="L365">                c.getReviewId(),</span>
+<span class="nc" id="L366">                c.getOrderCode(),</span>
+<span class="nc" id="L367">                c.getCustomerName(),</span>
+<span class="nc" id="L368">                c.getRating(),</span>
+<span class="nc" id="L369">                c.getComment(),</span>
+<span class="nc" id="L370">                c.getStatus(),</span>
+<span class="nc" id="L371">                c.getAssigneeName(),</span>
+<span class="nc" id="L372">                c.getResolutionNote(),</span>
+<span class="nc" id="L373">                TimeUtil.toVn(c.getCreatedAt())</span>
+        );
+    }
+
+<span class="nc" id="L377">    private record PreparedPhoto(String filename, byte[] bytes) {}</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

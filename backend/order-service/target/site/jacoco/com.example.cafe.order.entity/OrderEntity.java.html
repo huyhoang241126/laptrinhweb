@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.entity</a> &gt; <span class="el_source">OrderEntity.java</span></div><h1>OrderEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.entity;
+
+import com.example.cafe.order.dto.OrderDtos.*;
+import jakarta.persistence.*;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = &quot;orders&quot;)
+<span class="fc" id="L12">public class OrderEntity {</span>
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 32)
+    private String code;
+
+<span class="fc" id="L20">    @Column(name = &quot;branch_id&quot;, nullable = false)</span>
+<span class="fc" id="L21">    private Long branchId = 1L;</span>
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private OrderChannel channel;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = &quot;service_type&quot;, nullable = false, length = 20)
+    private ServiceType serviceType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private OrderStatus status;
+
+<span class="fc" id="L35">    @Enumerated(EnumType.STRING)</span>
+    @Column(name = &quot;payment_status&quot;, nullable = false, length = 30)
+    private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = &quot;payment_method&quot;, length = 20)
+    private PaymentMethod paymentMethod;
+
+    @Column(name = &quot;customer_id&quot;)
+    private Long customerId;
+
+    @Column(name = &quot;customer_name&quot;, nullable = false, length = 150)
+    private String customerName;
+
+    @Column(name = &quot;customer_phone&quot;, length = 30)
+    private String customerPhone;
+
+    @Column(name = &quot;table_id&quot;)
+    private Long tableId;
+
+    @Column(name = &quot;table_name&quot;, length = 100)
+    private String tableName;
+
+    @Column(name = &quot;session_id&quot;, length = 100)
+    private String sessionId;
+
+    @Column(name = &quot;pickup_at&quot;)
+    private Instant pickupAt;
+
+    @Column(name = &quot;delivery_json&quot;, columnDefinition = &quot;TEXT&quot;)
+    private String deliveryJson;
+
+    @Column(name = &quot;delivery_recipient&quot;, length = 150)
+    private String deliveryRecipient;
+
+    @Column(name = &quot;delivery_phone&quot;, length = 30)
+    private String deliveryPhone;
+
+    @Column(name = &quot;delivery_address&quot;, length = 500)
+    private String deliveryAddress;
+
+    @Column(name = &quot;delivery_lat&quot;)
+    private Double deliveryLat;
+
+    @Column(name = &quot;delivery_lng&quot;)
+    private Double deliveryLng;
+
+    @Column(name = &quot;delivery_distance_km&quot;)
+    private Double deliveryDistanceKm;
+
+    @Column(name = &quot;promo_reservation_id&quot;, length = 64)
+    private String promoReservationId;
+
+    @Column(nullable = false)
+    private long subtotal;
+
+    @Column(name = &quot;voucher_code&quot;, length = 50)
+    private String voucherCode;
+
+    @Column(name = &quot;voucher_discount&quot;, nullable = false)
+    private long voucherDiscount;
+
+    @Column(name = &quot;points_used&quot;, nullable = false)
+    private int pointsUsed;
+
+    @Column(name = &quot;points_discount&quot;, nullable = false)
+    private long pointsDiscount;
+
+    @Column(name = &quot;delivery_fee&quot;, nullable = false)
+    private long deliveryFee;
+
+    @Column(nullable = false)
+    private long total;
+
+    @Column(name = &quot;refunded_total&quot;, nullable = false)
+    private long refundedTotal;
+
+    @Column(columnDefinition = &quot;TEXT&quot;)
+    private String note;
+
+    @Column(name = &quot;eta_minutes&quot;)
+    private Integer etaMinutes;
+
+    @Column(length = 255)
+    private String reason;
+
+    @Column(name = &quot;created_by_id&quot;)
+    private Long createdById;
+
+    @Column(name = &quot;created_by_name&quot;, length = 150)
+    private String createdByName;
+
+    @Column(name = &quot;created_at&quot;, nullable = false)
+    private Instant createdAt;
+
+    @Column(name = &quot;confirmed_at&quot;)
+    private Instant confirmedAt;
+
+    @Column(name = &quot;ready_at&quot;)
+    private Instant readyAt;
+
+    @Column(name = &quot;completed_at&quot;)
+    private Instant completedAt;
+
+    @Column(name = &quot;updated_at&quot;, nullable = false)
+    private Instant updatedAt;
+
+<span class="fc" id="L142">    @Version</span>
+    @Column(nullable = false)
+<span class="fc" id="L144">    private Long version = 0L;</span>
+
+<span class="fc" id="L146">    @Column(name = &quot;payment_version&quot;, nullable = false)</span>
+    private long paymentVersion = 0L;
+
+<span class="fc" id="L149">    @OneToMany(mappedBy = &quot;order&quot;, cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)</span>
+    @OrderBy(&quot;id ASC&quot;)
+    private List&lt;OrderItemEntity&gt; items = new ArrayList&lt;&gt;();
+
+    public void addItem(OrderItemEntity item) {
+<span class="fc" id="L154">        item.setOrder(this);</span>
+<span class="fc" id="L155">        this.items.add(item);</span>
+<span class="fc" id="L156">    }</span>
+
+    public void removeItem(OrderItemEntity item) {
+<span class="nc" id="L159">        this.items.remove(item);</span>
+<span class="nc" id="L160">        item.setOrder(null);</span>
+<span class="nc" id="L161">    }</span>
+
+    // Getters and setters
+<span class="fc" id="L164">    public Long getId() { return id; }</span>
+<span class="fc" id="L165">    public void setId(Long id) { this.id = id; }</span>
+<span class="fc" id="L166">    public String getCode() { return code; }</span>
+<span class="fc" id="L167">    public void setCode(String code) { this.code = code; }</span>
+<span class="fc" id="L168">    public Long getBranchId() { return branchId; }</span>
+<span class="fc" id="L169">    public void setBranchId(Long branchId) { this.branchId = branchId; }</span>
+<span class="fc" id="L170">    public OrderChannel getChannel() { return channel; }</span>
+<span class="fc" id="L171">    public void setChannel(OrderChannel channel) { this.channel = channel; }</span>
+<span class="fc" id="L172">    public ServiceType getServiceType() { return serviceType; }</span>
+<span class="fc" id="L173">    public void setServiceType(ServiceType serviceType) { this.serviceType = serviceType; }</span>
+<span class="fc" id="L174">    public OrderStatus getStatus() { return status; }</span>
+<span class="fc" id="L175">    public void setStatus(OrderStatus status) { this.status = status; }</span>
+<span class="fc" id="L176">    public PaymentStatus getPaymentStatus() { return paymentStatus; }</span>
+<span class="fc" id="L177">    public void setPaymentStatus(PaymentStatus paymentStatus) { this.paymentStatus = paymentStatus; }</span>
+<span class="fc" id="L178">    public PaymentMethod getPaymentMethod() { return paymentMethod; }</span>
+<span class="fc" id="L179">    public void setPaymentMethod(PaymentMethod paymentMethod) { this.paymentMethod = paymentMethod; }</span>
+<span class="fc" id="L180">    public Long getCustomerId() { return customerId; }</span>
+<span class="fc" id="L181">    public void setCustomerId(Long customerId) { this.customerId = customerId; }</span>
+<span class="fc" id="L182">    public String getCustomerName() { return customerName; }</span>
+<span class="fc" id="L183">    public void setCustomerName(String customerName) { this.customerName = customerName; }</span>
+<span class="fc" id="L184">    public String getCustomerPhone() { return customerPhone; }</span>
+<span class="fc" id="L185">    public void setCustomerPhone(String customerPhone) { this.customerPhone = customerPhone; }</span>
+<span class="fc" id="L186">    public Long getTableId() { return tableId; }</span>
+<span class="fc" id="L187">    public void setTableId(Long tableId) { this.tableId = tableId; }</span>
+<span class="fc" id="L188">    public String getTableName() { return tableName; }</span>
+<span class="fc" id="L189">    public void setTableName(String tableName) { this.tableName = tableName; }</span>
+<span class="fc" id="L190">    public String getSessionId() { return sessionId; }</span>
+<span class="fc" id="L191">    public void setSessionId(String sessionId) { this.sessionId = sessionId; }</span>
+<span class="fc" id="L192">    public Instant getPickupAt() { return pickupAt; }</span>
+<span class="fc" id="L193">    public void setPickupAt(Instant pickupAt) { this.pickupAt = pickupAt; }</span>
+<span class="fc" id="L194">    public String getDeliveryJson() { return deliveryJson; }</span>
+<span class="fc" id="L195">    public void setDeliveryJson(String deliveryJson) { this.deliveryJson = deliveryJson; }</span>
+<span class="fc" id="L196">    public String getDeliveryRecipient() { return deliveryRecipient; }</span>
+<span class="fc" id="L197">    public void setDeliveryRecipient(String deliveryRecipient) { this.deliveryRecipient = deliveryRecipient; }</span>
+<span class="fc" id="L198">    public String getDeliveryPhone() { return deliveryPhone; }</span>
+<span class="fc" id="L199">    public void setDeliveryPhone(String deliveryPhone) { this.deliveryPhone = deliveryPhone; }</span>
+<span class="fc" id="L200">    public String getDeliveryAddress() { return deliveryAddress; }</span>
+<span class="fc" id="L201">    public void setDeliveryAddress(String deliveryAddress) { this.deliveryAddress = deliveryAddress; }</span>
+<span class="fc" id="L202">    public Double getDeliveryLat() { return deliveryLat; }</span>
+<span class="fc" id="L203">    public void setDeliveryLat(Double deliveryLat) { this.deliveryLat = deliveryLat; }</span>
+<span class="fc" id="L204">    public Double getDeliveryLng() { return deliveryLng; }</span>
+<span class="fc" id="L205">    public void setDeliveryLng(Double deliveryLng) { this.deliveryLng = deliveryLng; }</span>
+<span class="fc" id="L206">    public Double getDeliveryDistanceKm() { return deliveryDistanceKm; }</span>
+<span class="fc" id="L207">    public void setDeliveryDistanceKm(Double deliveryDistanceKm) { this.deliveryDistanceKm = deliveryDistanceKm; }</span>
+<span class="nc" id="L208">    public String getPromoReservationId() { return promoReservationId; }</span>
+<span class="fc" id="L209">    public void setPromoReservationId(String promoReservationId) { this.promoReservationId = promoReservationId; }</span>
+<span class="fc" id="L210">    public long getSubtotal() { return subtotal; }</span>
+<span class="fc" id="L211">    public void setSubtotal(long subtotal) { this.subtotal = subtotal; }</span>
+<span class="fc" id="L212">    public String getVoucherCode() { return voucherCode; }</span>
+<span class="fc" id="L213">    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }</span>
+<span class="fc" id="L214">    public long getVoucherDiscount() { return voucherDiscount; }</span>
+<span class="fc" id="L215">    public void setVoucherDiscount(long voucherDiscount) { this.voucherDiscount = voucherDiscount; }</span>
+<span class="fc" id="L216">    public int getPointsUsed() { return pointsUsed; }</span>
+<span class="fc" id="L217">    public void setPointsUsed(int pointsUsed) { this.pointsUsed = pointsUsed; }</span>
+<span class="fc" id="L218">    public long getPointsDiscount() { return pointsDiscount; }</span>
+<span class="fc" id="L219">    public void setPointsDiscount(long pointsDiscount) { this.pointsDiscount = pointsDiscount; }</span>
+<span class="fc" id="L220">    public long getDeliveryFee() { return deliveryFee; }</span>
+<span class="fc" id="L221">    public void setDeliveryFee(long deliveryFee) { this.deliveryFee = deliveryFee; }</span>
+<span class="fc" id="L222">    public long getTotal() { return total; }</span>
+<span class="fc" id="L223">    public void setTotal(long total) { this.total = total; }</span>
+<span class="fc" id="L224">    public long getRefundedTotal() { return refundedTotal; }</span>
+<span class="fc" id="L225">    public void setRefundedTotal(long refundedTotal) { this.refundedTotal = refundedTotal; }</span>
+<span class="fc" id="L226">    public String getNote() { return note; }</span>
+<span class="fc" id="L227">    public void setNote(String note) { this.note = note; }</span>
+<span class="fc" id="L228">    public Integer getEtaMinutes() { return etaMinutes; }</span>
+<span class="fc" id="L229">    public void setEtaMinutes(Integer etaMinutes) { this.etaMinutes = etaMinutes; }</span>
+<span class="fc" id="L230">    public String getReason() { return reason; }</span>
+<span class="fc" id="L231">    public void setReason(String reason) { this.reason = reason; }</span>
+<span class="fc" id="L232">    public Long getCreatedById() { return createdById; }</span>
+<span class="nc" id="L233">    public void setCreatedById(Long createdById) { this.createdById = createdById; }</span>
+<span class="nc" id="L234">    public String getCreatedByName() { return createdByName; }</span>
+<span class="nc" id="L235">    public void setCreatedByName(String createdByName) { this.createdByName = createdByName; }</span>
+<span class="fc" id="L236">    public Instant getCreatedAt() { return createdAt; }</span>
+<span class="fc" id="L237">    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }</span>
+<span class="fc" id="L238">    public Instant getConfirmedAt() { return confirmedAt; }</span>
+<span class="nc" id="L239">    public void setConfirmedAt(Instant confirmedAt) { this.confirmedAt = confirmedAt; }</span>
+<span class="fc" id="L240">    public Instant getReadyAt() { return readyAt; }</span>
+<span class="nc" id="L241">    public void setReadyAt(Instant readyAt) { this.readyAt = readyAt; }</span>
+<span class="fc" id="L242">    public Instant getCompletedAt() { return completedAt; }</span>
+<span class="nc" id="L243">    public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }</span>
+<span class="fc" id="L244">    public Instant getUpdatedAt() { return updatedAt; }</span>
+<span class="fc" id="L245">    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }</span>
+<span class="nc" id="L246">    public Long getVersion() { return version; }</span>
+<span class="nc" id="L247">    public void setVersion(Long version) { this.version = version; }</span>
+<span class="nc" id="L248">    public long getPaymentVersion() { return paymentVersion; }</span>
+<span class="nc" id="L249">    public void setPaymentVersion(long paymentVersion) { this.paymentVersion = paymentVersion; }</span>
+<span class="fc" id="L250">    public List&lt;OrderItemEntity&gt; getItems() { return items; }</span>
+<span class="nc" id="L251">    public void setItems(List&lt;OrderItemEntity&gt; items) { this.items = items; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

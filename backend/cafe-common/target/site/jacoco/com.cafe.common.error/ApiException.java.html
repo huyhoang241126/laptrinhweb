@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiException.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.error</a> &gt; <span class="el_source">ApiException.java</span></div><h1>ApiException.java</h1><pre class="source lang-java linenums">package com.cafe.common.error;
+
+import java.util.Map;
+
+public class ApiException extends RuntimeException {
+
+    private final ErrorCode code;
+    private final int status;
+    private final Map&lt;String, Object&gt; details;
+
+    public ApiException(ErrorCode code, String message) {
+<span class="fc" id="L12">        this(code, code.defaultStatus(), message, null);</span>
+<span class="fc" id="L13">    }</span>
+
+    public ApiException(ErrorCode code, String message, Map&lt;String, Object&gt; details) {
+<span class="nc" id="L16">        this(code, code.defaultStatus(), message, details);</span>
+<span class="nc" id="L17">    }</span>
+
+    public ApiException(ErrorCode code, int status, String message, Map&lt;String, Object&gt; details) {
+<span class="fc" id="L20">        super(message);</span>
+<span class="fc" id="L21">        this.code = code;</span>
+<span class="fc" id="L22">        this.status = status;</span>
+<span class="fc" id="L23">        this.details = details;</span>
+<span class="fc" id="L24">    }</span>
+
+    public ErrorCode getCode() {
+<span class="fc" id="L27">        return code;</span>
+    }
+
+    public int getStatus() {
+<span class="fc" id="L31">        return status;</span>
+    }
+
+    public Map&lt;String, Object&gt; getDetails() {
+<span class="fc" id="L35">        return details;</span>
+    }
+
+    public static ApiException notFound(String message) {
+<span class="nc" id="L39">        return new ApiException(ErrorCode.NOT_FOUND, message);</span>
+    }
+
+    public static ApiException notFound() {
+<span class="nc" id="L43">        return new ApiException(ErrorCode.NOT_FOUND, &quot;Không tìm thấy tài nguyên&quot;);</span>
+    }
+
+    public static ApiException validation(String message) {
+<span class="nc" id="L47">        return new ApiException(ErrorCode.VALIDATION_FAILED, message);</span>
+    }
+
+    public static ApiException unauthorized(String message) {
+<span class="nc" id="L51">        return new ApiException(ErrorCode.UNAUTHORIZED, message);</span>
+    }
+
+    public static ApiException forbidden(String message) {
+<span class="fc" id="L55">        return new ApiException(ErrorCode.PERMISSION_DENIED, message);</span>
+    }
+
+    public static ApiException featureUnavailable(String message) {
+<span class="nc" id="L59">        return new ApiException(ErrorCode.FEATURE_UNAVAILABLE, message);</span>
+    }
+
+    public static ApiException serviceUnavailable(String message) {
+<span class="nc" id="L63">        return new ApiException(ErrorCode.SERVICE_UNAVAILABLE, message);</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

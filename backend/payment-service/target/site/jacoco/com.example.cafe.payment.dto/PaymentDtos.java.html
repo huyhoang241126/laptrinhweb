@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.dto</a> &gt; <span class="el_source">PaymentDtos.java</span></div><h1>PaymentDtos.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.dto;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+
+public final class PaymentDtos {
+    private PaymentDtos() {}
+
+<span class="fc" id="L18">    public enum PaymentMethod { CASH, VIETQR, E_WALLET }</span>
+<span class="fc" id="L19">    public enum PaymentState { PENDING, SUCCEEDED, FAILED, CANCELLED }</span>
+<span class="fc" id="L20">    public enum ShiftStatus { OPEN, CLOSED }</span>
+<span class="fc" id="L21">    public enum RefundStatus { REQUESTED, APPROVED, REJECTED, PROCESSED }</span>
+
+<span class="fc" id="L23">    public record PayRequest(</span>
+            @NotNull PaymentMethod method,
+            Long billId,
+            Long tendered,
+            String reference
+    ) {}
+
+<span class="nc" id="L30">    public record VietQrConfirmRequest(String reference) {}</span>
+
+<span class="nc" id="L32">    public record EwalletInitRequest(@NotBlank String provider) {}</span>
+
+<span class="nc" id="L34">    public record EwalletSessionDto(</span>
+            Long paymentId,
+            String provider,
+            String checkoutPath,
+            OffsetDateTime expiresAt
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+<span class="fc" id="L42">    public record EwalletCallbackPayload(</span>
+            Long paymentId,
+            String result,
+            String reference
+    ) {}
+
+<span class="nc" id="L48">    public record EwalletMockCompleteRequest(String result) {}</span>
+
+<span class="fc" id="L50">    public record PaymentDto(</span>
+            Long id,
+            Long orderId,
+            Long billId,
+            PaymentMethod method,
+            long amount,
+            Long tendered,
+            Long change,
+            PaymentState status,
+            String reference,
+            OffsetDateTime paidAt,
+            Long cashierId,
+            Long shiftId,
+            String invoiceNumber
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+<span class="fc" id="L67">    public record VietQrInfo(</span>
+            String bankBin,
+            String bankName,
+            String accountNo,
+            String accountName
+    ) {}
+
+<span class="fc" id="L74">    public record VietQrPayload(</span>
+            Long orderId,
+            long amount,
+            String transferContent,
+            VietQrInfo bank,
+            String qrString
+    ) {}
+
+<span class="nc" id="L82">    public record InvoiceLine(</span>
+            String name,
+            List&lt;String&gt; options,
+            int quantity,
+            long unitPrice,
+            long lineTotal
+    ) {}
+
+<span class="nc" id="L90">    public record InvoiceDto(</span>
+            String number,
+            Long orderId,
+            String orderCode,
+            OffsetDateTime issuedAt,
+            String cashierName,
+            String branchName,
+            String branchAddress,
+            String branchPhone,
+            List&lt;InvoiceLine&gt; lines,
+            long subtotal,
+            long voucherDiscount,
+            long pointsDiscount,
+            long deliveryFee,
+            long total,
+            PaymentMethod paymentMethod,
+            Long tendered,
+            Long change,
+            String footer
+    ) {}
+
+<span class="fc" id="L111">    public record OpenShiftRequest(@NotNull @Min(0) Long openingFloat) {}</span>
+
+<span class="fc" id="L113">    public record CloseShiftRequest(@NotNull @Min(0) Long countedCash, String note) {}</span>
+
+<span class="nc" id="L115">    public record DrawerOpenRequest(@NotBlank String reason) {}</span>
+
+<span class="fc" id="L117">    public record CashShiftDto(</span>
+            Long id,
+            Long cashierId,
+            String cashierName,
+            ShiftStatus status,
+            OffsetDateTime openedAt,
+            OffsetDateTime closedAt,
+            long openingFloat,
+            long cashIn,
+            long cashRefunded,
+            long expectedCash,
+            Long countedCash,
+            Long variance,
+            Map&lt;PaymentMethod, Long&gt; totalsByMethod,
+            int orderCount,
+            String note
+    ) {}
+
+<span class="fc" id="L135">    public record ActorRef(Long id, String name) {}</span>
+
+<span class="fc" id="L137">    public record RefundDto(</span>
+            Long id,
+            Long orderId,
+            String orderCode,
+            long amount,
+            String reason,
+            RefundStatus status,
+            PaymentMethod method,
+            ActorRef requestedBy,
+            ActorRef decidedBy,
+            String decisionNote,
+            OffsetDateTime createdAt,
+            OffsetDateTime decidedAt
+    ) {}
+
+<span class="nc" id="L152">    public record RefundCustomerRequest(</span>
+            @NotNull Long orderId,
+            @NotBlank String reason,
+            @NotNull @Positive Long amount
+    ) {}
+
+<span class="fc" id="L158">    public record RefundDirectRequest(</span>
+            @NotNull Long orderId,
+            @NotNull @Positive Long amount,
+            @NotBlank String reason,
+            String approvalCode
+    ) {}
+
+<span class="nc" id="L165">    public record RefundDecisionRequest(String note) {}</span>
+
+<span class="fc" id="L167">    public record BillDto(</span>
+            Long id,
+            Long orderId,
+            String label,
+            List&lt;Long&gt; orderItemIds,
+            long amount,
+            boolean paid
+    ) {}
+
+<span class="fc" id="L176">    public record SplitBillGroupInput(</span>
+            @NotBlank String label,
+            @NotEmpty List&lt;Long&gt; orderItemIds
+    ) {}
+
+<span class="fc" id="L181">    public record SplitBillRequest(</span>
+            @NotEmpty List&lt;@Valid SplitBillGroupInput&gt; groups
+    ) {}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

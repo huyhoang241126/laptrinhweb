@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderStatusMachine.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderStatusMachine.java</span></div><h1>OrderStatusMachine.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.example.cafe.order.dto.OrderDtos.OrderChannel;
+import com.example.cafe.order.dto.OrderDtos.OrderStatus;
+import com.example.cafe.order.dto.OrderDtos.PaymentStatus;
+import com.example.cafe.order.dto.OrderDtos.PrepStatus;
+import com.example.cafe.order.dto.OrderDtos.ServiceType;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Bảng chuyển trạng thái đơn hàng (H5.1) và trạng thái pha chế KDS (H5.4).
+ */
+public final class OrderStatusMachine {
+<span class="fc" id="L18">    private static final Set&lt;OrderStatus&gt; TERMINAL = Set.of(</span>
+            OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED
+    );
+
+    private OrderStatusMachine() {}
+
+    public static boolean isTerminal(OrderStatus status) {
+<span class="pc bpc" id="L25" title="1 of 4 branches missed.">        return status != null &amp;&amp; TERMINAL.contains(status);</span>
+    }
+
+    public static void requireNotClosed(OrderStatus status) {
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        if (isTerminal(status)) {</span>
+<span class="fc" id="L30">            throw new ApiException(</span>
+                    ErrorCode.ORDER_CLOSED,
+                    &quot;Đơn hàng đã đóng (&quot; + status + &quot;)&quot;,
+<span class="fc" id="L33">                    Map.of(&quot;status&quot;, status.name())</span>
+            );
+        }
+<span class="fc" id="L36">    }</span>
+
+    /**
+     * Kiểm tra chuyển trạng thái đơn hàng theo bảng H5.1 (theo loại dịch vụ).
+     */
+    public static void validateTransition(OrderStatus from, OrderStatus to, ServiceType serviceType, PaymentStatus paymentStatus) {
+<span class="pc bpc" id="L42" title="1 of 4 branches missed.">        if (from == null || to == null) {</span>
+<span class="fc" id="L43">            throw invalidTransition(from, to);</span>
+        }
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        if (isTerminal(from)) {</span>
+<span class="fc" id="L46">            throw invalidTransition(from, to);</span>
+        }
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        boolean isDelivery = serviceType == ServiceType.DELIVERY;</span>
+<span class="pc bpc" id="L49" title="1 of 6 branches missed.">        boolean allowed = switch (from) {</span>
+<span class="fc bfc" id="L50" title="All 6 branches covered.">            case PENDING -&gt; to == OrderStatus.CONFIRMED || to == OrderStatus.REJECTED || to == OrderStatus.CANCELLED;</span>
+<span class="fc bfc" id="L51" title="All 4 branches covered.">            case CONFIRMED -&gt; to == OrderStatus.PREPARING || to == OrderStatus.CANCELLED;</span>
+<span class="pc bpc" id="L52" title="3 of 4 branches missed.">            case PREPARING -&gt; to == OrderStatus.READY || to == OrderStatus.CANCELLED;</span>
+<span class="fc bfc" id="L53" title="All 8 branches covered.">            case READY -&gt; (to == OrderStatus.DELIVERING &amp;&amp; isDelivery)</span>
+                    || to == OrderStatus.COMPLETED
+                    || to == OrderStatus.CANCELLED;
+<span class="pc bpc" id="L56" title="2 of 6 branches missed.">            case DELIVERING -&gt; (isDelivery &amp;&amp; (to == OrderStatus.COMPLETED || to == OrderStatus.CANCELLED));</span>
+<span class="pc" id="L57">            case COMPLETED, CANCELLED, REJECTED -&gt; false;</span>
+        };
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        if (!allowed) {</span>
+<span class="fc" id="L60">            throw invalidTransition(from, to);</span>
+        }
+<span class="fc bfc" id="L62" title="All 4 branches covered.">        if (to == OrderStatus.COMPLETED &amp;&amp; paymentStatus != PaymentStatus.PAID) {</span>
+<span class="fc" id="L63">            throw new ApiException(ErrorCode.ORDER_NOT_PAID, &quot;Đơn hàng chưa thanh toán, không thể hoàn tất&quot;);</span>
+        }
+<span class="fc" id="L65">    }</span>
+
+    /**
+     * Kiểm tra chuyển trạng thái đơn hàng theo bảng H5.1 (theo kênh đặt).
+     */
+    public static void validateTransition(OrderStatus from, OrderStatus to, OrderChannel channel, PaymentStatus paymentStatus) {
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        ServiceType st = channel == OrderChannel.DELIVERY</span>
+<span class="fc" id="L72">                ? ServiceType.DELIVERY</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">                : (channel == OrderChannel.QR_TABLE ? ServiceType.DINE_IN : ServiceType.TAKE_AWAY);</span>
+<span class="fc" id="L74">        validateTransition(from, to, st, paymentStatus);</span>
+<span class="fc" id="L75">    }</span>
+
+    /**
+     * Khách chỉ được tự huỷ khi đơn đang PENDING (H5.1 #5).
+     */
+    public static void validateCustomerCancel(OrderStatus from) {
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        if (from != OrderStatus.PENDING) {</span>
+<span class="fc" id="L82">            throw invalidTransition(from, OrderStatus.CANCELLED);</span>
+        }
+<span class="fc" id="L84">    }</span>
+
+    /**
+     * KDS item: QUEUED &lt;-&gt; MAKING &lt;-&gt; DONE (chỉ tiến hoặc lùi 1 bước khi đơn đang CONFIRMED/PREPARING).
+     */
+    public static void validatePrepTransition(OrderStatus orderStatus, PrepStatus from, PrepStatus to) {
+<span class="fc bfc" id="L90" title="All 2 branches covered.">        if (isTerminal(orderStatus)) {</span>
+<span class="fc" id="L91">            throw new ApiException(ErrorCode.ORDER_CLOSED, &quot;Đơn hàng đã đóng&quot;);</span>
+        }
+<span class="fc bfc" id="L93" title="All 4 branches covered.">        if (orderStatus != OrderStatus.CONFIRMED &amp;&amp; orderStatus != OrderStatus.PREPARING) {</span>
+<span class="fc" id="L94">            throw invalidTransition(orderStatus, orderStatus);</span>
+        }
+<span class="pc bpc" id="L96" title="1 of 6 branches missed.">        if (from == null || to == null || from == to) {</span>
+<span class="fc" id="L97">            throw invalidPrepTransition(from, to);</span>
+        }
+<span class="fc bfc" id="L99" title="All 3 branches covered.">        boolean allowed = switch (from) {</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            case QUEUED -&gt; to == PrepStatus.MAKING;</span>
+<span class="pc bpc" id="L101" title="1 of 4 branches missed.">            case MAKING -&gt; to == PrepStatus.DONE || to == PrepStatus.QUEUED;</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">            case DONE -&gt; to == PrepStatus.MAKING;</span>
+        };
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        if (!allowed) {</span>
+<span class="fc" id="L105">            throw invalidPrepTransition(from, to);</span>
+        }
+<span class="fc" id="L107">    }</span>
+
+    public static ApiException invalidTransition(OrderStatus from, OrderStatus to) {
+<span class="fc" id="L110">        return new ApiException(</span>
+                ErrorCode.INVALID_STATUS_TRANSITION,
+                &quot;Không thể chuyển trạng thái từ &quot; + from + &quot; sang &quot; + to,
+<span class="pc bpc" id="L113" title="1 of 4 branches missed.">                Map.of(&quot;from&quot;, from != null ? from.name() : &quot;null&quot;, &quot;to&quot;, to != null ? to.name() : &quot;null&quot;)</span>
+        );
+    }
+
+    public static ApiException invalidPrepTransition(PrepStatus from, PrepStatus to) {
+<span class="fc" id="L118">        return new ApiException(</span>
+                ErrorCode.INVALID_STATUS_TRANSITION,
+                &quot;Không thể chuyển trạng thái món từ &quot; + from + &quot; sang &quot; + to,
+<span class="pc bpc" id="L121" title="1 of 4 branches missed.">                Map.of(&quot;from&quot;, from != null ? from.name() : &quot;null&quot;, &quot;to&quot;, to != null ? to.name() : &quot;null&quot;)</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

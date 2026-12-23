@@ -54,16 +54,18 @@ export function HomePage() {
             Đặt món nhanh tại bàn bằng mã QR hoặc hẹn giờ mang đi không cần chờ đợi.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <Link to="/menu">
-              <Button size="lg" className="bg-caramel hover:bg-caramel/90 text-white">
-                Khám phá thực đơn <ArrowRight className="w-4 h-4" />
-              </Button>
+            <Link
+              to="/menu"
+              className="inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-base font-medium bg-caramel hover:bg-caramel/90 text-white transition-colors"
+            >
+              Khám phá thực đơn <ArrowRight className="w-4 h-4" />
             </Link>
             {!user && (
-              <Link to="/login">
-                <Button size="lg" variant="secondary" className="bg-foam/10 text-foam border-foam/20 hover:bg-foam/20">
-                  Đăng nhập thành viên
-                </Button>
+              <Link
+                to="/login"
+                className="inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-base font-medium bg-foam/10 hover:bg-foam/20 text-foam border border-foam/25 transition-colors"
+              >
+                Đăng nhập thành viên
               </Link>
             )}
           </div>

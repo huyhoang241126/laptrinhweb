@@ -1,0 +1,590 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HrService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.service</a> &gt; <span class="el_source">HrService.java</span></div><h1>HrService.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.hr.domain.PayrollCalculator;
+import com.example.cafe.hr.dto.HrDtos.*;
+import com.example.cafe.hr.entity.AttendanceEntity;
+import com.example.cafe.hr.entity.PayrollLineEntity;
+import com.example.cafe.hr.entity.ScheduleSlotEntity;
+import com.example.cafe.hr.entity.StaffProfileEntity;
+import com.example.cafe.hr.entity.SwapRequestEntity;
+import com.example.cafe.hr.repository.AttendanceRepository;
+import com.example.cafe.hr.repository.PayrollLineRepository;
+import com.example.cafe.hr.repository.ScheduleSlotRepository;
+import com.example.cafe.hr.repository.StaffProfileRepository;
+import com.example.cafe.hr.repository.SwapRequestRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+public class HrService {
+
+<span class="fc" id="L41">    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern(&quot;HH:mm&quot;);</span>
+<span class="fc" id="L42">    private static final Duration LATE_GRACE_PERIOD = Duration.ofMinutes(10);</span>
+
+    private final StaffProfileRepository staffRepo;
+    private final ScheduleSlotRepository slotRepo;
+    private final SwapRequestRepository swapRepo;
+    private final AttendanceRepository attendanceRepo;
+    private final PayrollLineRepository payrollRepo;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
+
+    public HrService(StaffProfileRepository staffRepo,
+                     ScheduleSlotRepository slotRepo,
+                     SwapRequestRepository swapRepo,
+                     AttendanceRepository attendanceRepo,
+                     PayrollLineRepository payrollRepo,
+                     OutboxPublisher outboxPublisher,
+<span class="fc" id="L58">                     Clock clock) {</span>
+<span class="fc" id="L59">        this.staffRepo = staffRepo;</span>
+<span class="fc" id="L60">        this.slotRepo = slotRepo;</span>
+<span class="fc" id="L61">        this.swapRepo = swapRepo;</span>
+<span class="fc" id="L62">        this.attendanceRepo = attendanceRepo;</span>
+<span class="fc" id="L63">        this.payrollRepo = payrollRepo;</span>
+<span class="fc" id="L64">        this.outboxPublisher = outboxPublisher;</span>
+<span class="fc" id="L65">        this.clock = clock;</span>
+<span class="fc" id="L66">    }</span>
+
+    // ---- Staff Profiles ----
+
+    @Transactional(readOnly = true)
+    public List&lt;StaffProfileDto&gt; listStaff() {
+<span class="nc" id="L72">        return staffRepo.findAllByOrderByUserIdAsc().stream()</span>
+<span class="nc" id="L73">                .map(this::toStaffDto)</span>
+<span class="nc" id="L74">                .toList();</span>
+    }
+
+    @Transactional
+    public StaffProfileDto updateStaff(long userId, UpdateStaffProfileRequest req) {
+<span class="fc" id="L79">        StaffProfileEntity entity = staffRepo.findById(userId)</span>
+<span class="pc" id="L80">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy hồ sơ nhân viên #&quot; + userId));</span>
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        if (req.hourlyRate() != null) {</span>
+<span class="fc" id="L82">            entity.setHourlyRate(req.hourlyRate());</span>
+        }
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">        if (req.active() != null) {</span>
+<span class="nc" id="L85">            entity.setActive(req.active());</span>
+        }
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">        if (req.phone() != null) {</span>
+<span class="nc" id="L88">            entity.setPhone(req.phone());</span>
+        }
+<span class="pc bpc" id="L90" title="3 of 4 branches missed.">        if (req.fullName() != null &amp;&amp; !req.fullName().isBlank()) {</span>
+<span class="nc" id="L91">            entity.setFullName(req.fullName().trim());</span>
+        }
+<span class="pc bpc" id="L93" title="3 of 4 branches missed.">        if (req.role() != null &amp;&amp; !req.role().isBlank()) {</span>
+<span class="nc" id="L94">            entity.setRole(req.role().trim());</span>
+        }
+<span class="fc" id="L96">        entity.setUpdatedAt(clock.instant());</span>
+<span class="fc" id="L97">        return toStaffDto(staffRepo.save(entity));</span>
+    }
+
+    // ---- Schedule ----
+
+    @Transactional(readOnly = true)
+    public List&lt;ScheduleSlotDto&gt; listSchedule(AuthContext ctx, LocalDate from, LocalDate to, Long userId) {
+        Long effectiveUserId;
+<span class="nc bnc" id="L105" title="All 2 branches missed.">        if (ctx.hasPerm(&quot;SCHEDULE_MANAGE&quot;)) {</span>
+<span class="nc" id="L106">            effectiveUserId = userId;</span>
+        } else {
+<span class="nc bnc" id="L108" title="All 4 branches missed.">            if (userId != null &amp;&amp; !userId.equals(ctx.userId())) {</span>
+<span class="nc" id="L109">                throw ApiException.forbidden(&quot;Bạn chỉ được xem lịch làm của chính mình&quot;);</span>
+            }
+<span class="nc" id="L111">            effectiveUserId = ctx.userId();</span>
+        }
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        LocalDate fromDate = from != null ? from : TimeUtil.todayVn(clock);</span>
+<span class="nc bnc" id="L114" title="All 2 branches missed.">        LocalDate toDate = to != null ? to : fromDate.plusDays(6);</span>
+<span class="nc" id="L115">        List&lt;ScheduleSlotEntity&gt; slots = slotRepo.findSchedule(effectiveUserId, fromDate, toDate);</span>
+<span class="nc" id="L116">        Map&lt;Long, String&gt; names = loadStaffNames();</span>
+<span class="nc" id="L117">        return slots.stream().map(s -&gt; toSlotDto(s, names)).toList();</span>
+    }
+
+    @Transactional
+    public ScheduleSlotDto createScheduleSlot(CreateScheduleSlotRequest req) {
+<span class="fc" id="L122">        LocalTime start = parseTime(req.start(), &quot;start&quot;);</span>
+<span class="fc" id="L123">        LocalTime end = parseTime(req.end(), &quot;end&quot;);</span>
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">        if (!start.isBefore(end)) {</span>
+<span class="nc" id="L125">            throw ApiException.validation(&quot;Giờ bắt đầu phải trước giờ kết thúc&quot;);</span>
+        }
+<span class="fc" id="L127">        List&lt;ScheduleSlotEntity&gt; overlapping = slotRepo.findOverlapping(</span>
+<span class="fc" id="L128">                req.userId(), req.date(), start, end, null);</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        if (!overlapping.isEmpty()) {</span>
+<span class="fc" id="L130">            throw new ApiException(ErrorCode.CONFLICT, &quot;Nhân viên đã có ca làm trùng giờ&quot;);</span>
+        }
+
+<span class="fc" id="L133">        Optional&lt;StaffProfileEntity&gt; staffOpt = staffRepo.findById(req.userId());</span>
+<span class="pc bpc" id="L134" title="2 of 4 branches missed.">        String position = (req.position() != null &amp;&amp; !req.position().isBlank())</span>
+<span class="fc" id="L135">                ? req.position().trim()</span>
+<span class="pc" id="L136">                : staffOpt.map(StaffProfileEntity::getRole).orElse(&quot;BARISTA&quot;);</span>
+
+<span class="fc" id="L138">        Instant now = clock.instant();</span>
+<span class="fc" id="L139">        ScheduleSlotEntity slot = new ScheduleSlotEntity();</span>
+<span class="fc" id="L140">        slot.setUserId(req.userId());</span>
+<span class="fc" id="L141">        slot.setWorkDate(req.date());</span>
+<span class="fc" id="L142">        slot.setStartTime(start);</span>
+<span class="fc" id="L143">        slot.setEndTime(end);</span>
+<span class="fc" id="L144">        slot.setPosition(position);</span>
+<span class="fc" id="L145">        slot.setStatus(ScheduleSlotEntity.STATUS_SCHEDULED);</span>
+<span class="fc" id="L146">        slot.setCreatedAt(now);</span>
+<span class="fc" id="L147">        slot.setUpdatedAt(now);</span>
+<span class="fc" id="L148">        ScheduleSlotEntity saved = slotRepo.save(slot);</span>
+<span class="fc" id="L149">        return toSlotDto(saved, staffOpt.map(StaffProfileEntity::getFullName).orElse(&quot;Staff #&quot; + saved.getUserId()));</span>
+    }
+
+    @Transactional
+    public ScheduleSlotDto updateScheduleSlot(long id, UpdateScheduleSlotRequest req) {
+<span class="nc" id="L154">        ScheduleSlotEntity slot = slotRepo.findById(id)</span>
+<span class="nc" id="L155">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy ca làm #&quot; + id));</span>
+
+<span class="nc bnc" id="L157" title="All 2 branches missed.">        Long userId = req.userId() != null ? req.userId() : slot.getUserId();</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">        LocalDate workDate = req.date() != null ? req.date() : slot.getWorkDate();</span>
+<span class="nc bnc" id="L159" title="All 2 branches missed.">        LocalTime start = req.start() != null ? parseTime(req.start(), &quot;start&quot;) : slot.getStartTime();</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">        LocalTime end = req.end() != null ? parseTime(req.end(), &quot;end&quot;) : slot.getEndTime();</span>
+<span class="nc bnc" id="L161" title="All 4 branches missed.">        String position = (req.position() != null &amp;&amp; !req.position().isBlank())</span>
+<span class="nc" id="L162">                ? req.position().trim() : slot.getPosition();</span>
+<span class="nc bnc" id="L163" title="All 4 branches missed.">        String status = (req.status() != null &amp;&amp; !req.status().isBlank())</span>
+<span class="nc" id="L164">                ? req.status().trim().toUpperCase() : slot.getStatus();</span>
+
+<span class="nc bnc" id="L166" title="All 2 branches missed.">        if (!start.isBefore(end)) {</span>
+<span class="nc" id="L167">            throw ApiException.validation(&quot;Giờ bắt đầu phải trước giờ kết thúc&quot;);</span>
+        }
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        if (!ScheduleSlotEntity.STATUS_SCHEDULED.equals(status)</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">                &amp;&amp; !ScheduleSlotEntity.STATUS_CANCELLED.equals(status)) {</span>
+<span class="nc" id="L171">            throw ApiException.validation(&quot;Trạng thái ca không hợp lệ: &quot; + status);</span>
+        }
+<span class="nc bnc" id="L173" title="All 2 branches missed.">        if (ScheduleSlotEntity.STATUS_SCHEDULED.equals(status)) {</span>
+<span class="nc" id="L174">            List&lt;ScheduleSlotEntity&gt; overlapping = slotRepo.findOverlapping(</span>
+<span class="nc" id="L175">                    userId, workDate, start, end, slot.getId());</span>
+<span class="nc bnc" id="L176" title="All 2 branches missed.">            if (!overlapping.isEmpty()) {</span>
+<span class="nc" id="L177">                throw new ApiException(ErrorCode.CONFLICT, &quot;Nhân viên đã có ca làm trùng giờ&quot;);</span>
+            }
+        }
+
+<span class="nc" id="L181">        slot.setUserId(userId);</span>
+<span class="nc" id="L182">        slot.setWorkDate(workDate);</span>
+<span class="nc" id="L183">        slot.setStartTime(start);</span>
+<span class="nc" id="L184">        slot.setEndTime(end);</span>
+<span class="nc" id="L185">        slot.setPosition(position);</span>
+<span class="nc" id="L186">        slot.setStatus(status);</span>
+<span class="nc" id="L187">        slot.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L188">        ScheduleSlotEntity saved = slotRepo.save(slot);</span>
+<span class="nc" id="L189">        return toSlotDto(saved, resolveStaffName(saved.getUserId()));</span>
+    }
+
+    @Transactional
+    public void deleteScheduleSlot(long id) {
+<span class="fc" id="L194">        ScheduleSlotEntity slot = slotRepo.findById(id)</span>
+<span class="pc" id="L195">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy ca làm #&quot; + id));</span>
+<span class="nc" id="L196">        ensureSlotNotStarted(slot, &quot;Không thể xoá ca đã bắt đầu&quot;);</span>
+<span class="nc" id="L197">        swapRepo.deleteBySlotId(slot.getId());</span>
+<span class="nc" id="L198">        slotRepo.delete(slot);</span>
+<span class="nc" id="L199">    }</span>
+
+    // ---- Swap Requests ----
+
+    @Transactional(readOnly = true)
+    public List&lt;SwapRequestDto&gt; listSwapRequests(AuthContext ctx) {
+<span class="nc bnc" id="L205" title="All 2 branches missed.">        List&lt;SwapRequestEntity&gt; list = ctx.hasPerm(&quot;SCHEDULE_MANAGE&quot;)</span>
+<span class="nc" id="L206">                ? swapRepo.findAllByOrderByIdDesc()</span>
+<span class="nc" id="L207">                : swapRepo.findVisibleForUser(ctx.userId());</span>
+<span class="nc" id="L208">        Map&lt;Long, String&gt; names = loadStaffNames();</span>
+<span class="nc" id="L209">        Map&lt;Long, ScheduleSlotEntity&gt; slotCache = new HashMap&lt;&gt;();</span>
+<span class="nc" id="L210">        return list.stream().map(req -&gt; {</span>
+<span class="nc" id="L211">            ScheduleSlotEntity slot = slotCache.computeIfAbsent(</span>
+<span class="nc" id="L212">                    req.getSlotId(), sid -&gt; slotRepo.findById(sid).orElse(null));</span>
+<span class="nc" id="L213">            return toSwapDto(req, slot, names);</span>
+<span class="nc" id="L214">        }).toList();</span>
+    }
+
+    @Transactional
+    public SwapRequestDto createSwapRequest(AuthContext ctx, CreateSwapRequest req) {
+<span class="fc" id="L219">        ScheduleSlotEntity slot = slotRepo.findById(req.slotId())</span>
+<span class="pc" id="L220">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy ca làm #&quot; + req.slotId()));</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (!ScheduleSlotEntity.STATUS_SCHEDULED.equals(slot.getStatus())) {</span>
+<span class="nc" id="L222">            throw new ApiException(ErrorCode.CONFLICT, &quot;Ca làm không ở trạng thái SCHEDULED&quot;);</span>
+        }
+<span class="pc bpc" id="L224" title="2 of 4 branches missed.">        if (!ctx.hasPerm(&quot;SCHEDULE_MANAGE&quot;) &amp;&amp; !slot.getUserId().equals(ctx.userId())) {</span>
+<span class="nc" id="L225">            throw ApiException.forbidden(&quot;Chỉ chủ ca làm mới được gửi yêu cầu đổi ca&quot;);</span>
+        }
+<span class="fc" id="L227">        ensureSlotNotStarted(slot, &quot;Không thể đổi ca đã bắt đầu&quot;);</span>
+<span class="pc bpc" id="L228" title="2 of 4 branches missed.">        if (req.toUserId() != null &amp;&amp; req.toUserId().equals(slot.getUserId())) {</span>
+<span class="nc" id="L229">            throw new ApiException(ErrorCode.CONFLICT, &quot;Không thể đổi ca cho chính mình&quot;);</span>
+        }
+
+<span class="fc" id="L232">        Instant now = clock.instant();</span>
+<span class="fc" id="L233">        SwapRequestEntity swap = new SwapRequestEntity();</span>
+<span class="fc" id="L234">        swap.setSlotId(slot.getId());</span>
+<span class="fc" id="L235">        swap.setFromUserId(slot.getUserId());</span>
+<span class="fc" id="L236">        swap.setToUserId(req.toUserId());</span>
+<span class="fc" id="L237">        swap.setReason(req.reason().trim());</span>
+<span class="fc" id="L238">        swap.setStatus(SwapRequestEntity.STATUS_PENDING);</span>
+<span class="fc" id="L239">        swap.setCreatedAt(now);</span>
+<span class="fc" id="L240">        swap.setUpdatedAt(now);</span>
+<span class="fc" id="L241">        SwapRequestEntity saved = swapRepo.save(swap);</span>
+
+<span class="fc" id="L243">        enqueueSwapEvent(EventPayloads.SWAP_REQUESTED, saved);</span>
+<span class="fc" id="L244">        return toSwapDto(saved, slot, loadStaffNames());</span>
+    }
+
+    @Transactional
+    public SwapRequestDto respondSwapRequest(AuthContext ctx, long id, RespondSwapRequest req) {
+<span class="fc" id="L249">        SwapRequestEntity swap = swapRepo.findById(id)</span>
+<span class="pc" id="L250">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy yêu cầu đổi ca #&quot; + id));</span>
+<span class="fc" id="L251">        ScheduleSlotEntity slot = slotRepo.findById(swap.getSlotId())</span>
+<span class="pc" id="L252">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy ca làm #&quot; + swap.getSlotId()));</span>
+<span class="fc" id="L253">        ensureSlotNotStarted(slot, &quot;Không thể đổi ca đã bắt đầu&quot;);</span>
+
+<span class="fc" id="L255">        boolean accept = Boolean.TRUE.equals(req.accept());</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">        if (swap.getFromUserId().equals(ctx.userId())) {</span>
+<span class="nc bnc" id="L257" title="All 2 branches missed.">            if (accept) {</span>
+<span class="nc" id="L258">                throw new ApiException(ErrorCode.CONFLICT, &quot;Người gửi yêu cầu không thể tự nhận ca của mình&quot;);</span>
+            }
+<span class="nc bnc" id="L260" title="All 2 branches missed.">            if (!SwapRequestEntity.STATUS_PENDING.equals(swap.getStatus())</span>
+<span class="nc bnc" id="L261" title="All 2 branches missed.">                    &amp;&amp; !SwapRequestEntity.STATUS_ACCEPTED.equals(swap.getStatus())) {</span>
+<span class="nc" id="L262">                throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+<span class="nc" id="L263">                        &quot;Không thể huỷ yêu cầu đổi ca ở trạng thái &quot; + swap.getStatus());</span>
+            }
+<span class="nc" id="L265">            swap.setStatus(SwapRequestEntity.STATUS_CANCELLED);</span>
+        } else {
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">            if (!SwapRequestEntity.STATUS_PENDING.equals(swap.getStatus())) {</span>
+<span class="nc" id="L268">                throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+                        &quot;Yêu cầu đổi ca không ở trạng thái PENDING&quot;);
+            }
+<span class="pc bpc" id="L271" title="2 of 4 branches missed.">            if (swap.getToUserId() != null &amp;&amp; !swap.getToUserId().equals(ctx.userId())) {</span>
+<span class="nc" id="L272">                throw ApiException.forbidden(&quot;Yêu cầu đổi ca này được gửi cho nhân viên khác&quot;);</span>
+            }
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">            if (accept) {</span>
+<span class="fc" id="L275">                swap.setToUserId(ctx.userId());</span>
+<span class="fc" id="L276">                swap.setStatus(SwapRequestEntity.STATUS_ACCEPTED);</span>
+            } else {
+<span class="nc" id="L278">                swap.setStatus(SwapRequestEntity.STATUS_REJECTED);</span>
+            }
+        }
+<span class="fc" id="L281">        swap.setUpdatedAt(clock.instant());</span>
+<span class="fc" id="L282">        SwapRequestEntity saved = swapRepo.save(swap);</span>
+<span class="fc" id="L283">        return toSwapDto(saved, slot, loadStaffNames());</span>
+    }
+
+    @Transactional
+    public SwapRequestDto decideSwapRequest(AuthContext ctx, long id, DecideSwapRequest req) {
+<span class="fc" id="L288">        SwapRequestEntity swap = swapRepo.findById(id)</span>
+<span class="pc" id="L289">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy yêu cầu đổi ca #&quot; + id));</span>
+<span class="fc" id="L290">        ScheduleSlotEntity slot = slotRepo.findById(swap.getSlotId())</span>
+<span class="pc" id="L291">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy ca làm #&quot; + swap.getSlotId()));</span>
+
+<span class="pc bpc" id="L293" title="1 of 2 branches missed.">        if (!SwapRequestEntity.STATUS_ACCEPTED.equals(swap.getStatus())) {</span>
+<span class="nc" id="L294">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION,</span>
+                    &quot;Chỉ duyệt được yêu cầu đổi ca ở trạng thái ACCEPTED&quot;);
+        }
+<span class="fc" id="L297">        ensureSlotNotStarted(slot, &quot;Không thể duyệt đổi ca đã bắt đầu&quot;);</span>
+
+<span class="fc" id="L299">        Instant now = clock.instant();</span>
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">        if (Boolean.TRUE.equals(req.approve())) {</span>
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">            if (swap.getToUserId() == null) {</span>
+<span class="nc" id="L302">                throw new ApiException(ErrorCode.CONFLICT, &quot;Chưa có nhân viên nhận ca&quot;);</span>
+            }
+<span class="fc" id="L304">            List&lt;ScheduleSlotEntity&gt; overlapping = slotRepo.findOverlapping(</span>
+<span class="fc" id="L305">                    swap.getToUserId(), slot.getWorkDate(), slot.getStartTime(), slot.getEndTime(), slot.getId());</span>
+<span class="pc bpc" id="L306" title="1 of 2 branches missed.">            if (!overlapping.isEmpty()) {</span>
+<span class="nc" id="L307">                throw new ApiException(ErrorCode.CONFLICT, &quot;Nhân viên nhận ca đã có ca làm trùng giờ&quot;);</span>
+            }
+<span class="fc" id="L309">            slot.setUserId(swap.getToUserId());</span>
+<span class="fc" id="L310">            slot.setUpdatedAt(now);</span>
+<span class="fc" id="L311">            slotRepo.save(slot);</span>
+<span class="fc" id="L312">            swap.setStatus(SwapRequestEntity.STATUS_APPROVED);</span>
+<span class="fc" id="L313">        } else {</span>
+<span class="nc" id="L314">            swap.setStatus(SwapRequestEntity.STATUS_REJECTED);</span>
+        }
+
+<span class="fc" id="L317">        swap.setDecidedBy(ctx.userId());</span>
+<span class="fc" id="L318">        swap.setDecidedAt(now);</span>
+<span class="fc" id="L319">        swap.setUpdatedAt(now);</span>
+<span class="fc" id="L320">        SwapRequestEntity saved = swapRepo.save(swap);</span>
+
+<span class="fc" id="L322">        enqueueSwapEvent(EventPayloads.SWAP_DECIDED, saved);</span>
+<span class="fc" id="L323">        return toSwapDto(saved, slot, loadStaffNames());</span>
+    }
+
+    // ---- Attendance ----
+
+    @Transactional
+    public AttendanceDto checkIn(AuthContext ctx) {
+<span class="fc" id="L330">        Long userId = ctx.userId();</span>
+<span class="fc bfc" id="L331" title="All 2 branches covered.">        if (attendanceRepo.findFirstByUserIdAndCheckOutIsNullOrderByCheckInDesc(userId).isPresent()) {</span>
+<span class="fc" id="L332">            throw new ApiException(ErrorCode.ALREADY_CHECKED_IN, &quot;Bạn đã chấm công vào ca rồi&quot;);</span>
+        }
+
+<span class="fc" id="L335">        Instant now = clock.instant();</span>
+<span class="fc" id="L336">        ZonedDateTime nowVn = now.atZone(TimeUtil.VN_ZONE);</span>
+<span class="fc" id="L337">        LocalDate todayVn = nowVn.toLocalDate();</span>
+
+<span class="fc" id="L339">        boolean late = isCheckInLate(userId, todayVn, nowVn);</span>
+
+<span class="fc" id="L341">        AttendanceEntity entity = new AttendanceEntity();</span>
+<span class="fc" id="L342">        entity.setUserId(userId);</span>
+<span class="fc" id="L343">        entity.setWorkDate(todayVn);</span>
+<span class="fc" id="L344">        entity.setCheckIn(now);</span>
+<span class="fc" id="L345">        entity.setCheckOut(null);</span>
+<span class="fc" id="L346">        entity.setWorkedMinutes(0);</span>
+<span class="fc" id="L347">        entity.setLate(late);</span>
+<span class="fc" id="L348">        return toAttendanceDto(attendanceRepo.save(entity));</span>
+    }
+
+    @Transactional
+    public AttendanceDto checkOut(AuthContext ctx) {
+<span class="fc" id="L353">        Long userId = ctx.userId();</span>
+<span class="fc" id="L354">        AttendanceEntity entity = attendanceRepo.findFirstByUserIdAndCheckOutIsNullOrderByCheckInDesc(userId)</span>
+<span class="fc" id="L355">                .orElseThrow(() -&gt; new ApiException(ErrorCode.NOT_CHECKED_IN, &quot;Bạn chưa chấm công vào ca&quot;));</span>
+
+<span class="fc" id="L357">        Instant now = clock.instant();</span>
+<span class="fc" id="L358">        int workedMinutes = (int) Math.max(0L, Duration.between(entity.getCheckIn(), now).toMinutes());</span>
+<span class="fc" id="L359">        entity.setCheckOut(now);</span>
+<span class="fc" id="L360">        entity.setWorkedMinutes(workedMinutes);</span>
+<span class="fc" id="L361">        return toAttendanceDto(attendanceRepo.save(entity));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;AttendanceDto&gt; listAttendance(AuthContext ctx, Long userId, LocalDate from, LocalDate to) {
+        Long effectiveUserId;
+<span class="nc bnc" id="L367" title="All 4 branches missed.">        if (ctx.hasPerm(&quot;HR_MANAGE&quot;) || ctx.hasPerm(&quot;SCHEDULE_MANAGE&quot;)) {</span>
+<span class="nc" id="L368">            effectiveUserId = userId;</span>
+        } else {
+<span class="nc bnc" id="L370" title="All 4 branches missed.">            if (userId != null &amp;&amp; !userId.equals(ctx.userId())) {</span>
+<span class="nc" id="L371">                throw ApiException.forbidden(&quot;Bạn chỉ được xem chấm công của chính mình&quot;);</span>
+            }
+<span class="nc" id="L373">            effectiveUserId = ctx.userId();</span>
+        }
+<span class="nc" id="L375">        LocalDate today = TimeUtil.todayVn(clock);</span>
+<span class="nc bnc" id="L376" title="All 2 branches missed.">        LocalDate fromDate = from != null ? from : today.withDayOfMonth(1);</span>
+<span class="nc bnc" id="L377" title="All 2 branches missed.">        LocalDate toDate = to != null ? to : today;</span>
+<span class="nc" id="L378">        return attendanceRepo.findByFilters(effectiveUserId, fromDate, toDate).stream()</span>
+<span class="nc" id="L379">                .map(this::toAttendanceDto)</span>
+<span class="nc" id="L380">                .toList();</span>
+    }
+
+    // ---- Payroll ----
+
+    @Transactional
+    public List&lt;PayrollLineDto&gt; getPayroll(String monthStr) {
+<span class="nc" id="L387">        YearMonth ym = parseYearMonth(monthStr);</span>
+<span class="nc" id="L388">        String month = ym.toString();</span>
+<span class="nc" id="L389">        List&lt;StaffProfileEntity&gt; staffList = staffRepo.findAllByOrderByUserIdAsc();</span>
+<span class="nc" id="L390">        return staffList.stream()</span>
+<span class="nc" id="L391">                .map(staff -&gt; toPayrollDto(computeOrKeepPayrollLine(staff, ym, month), staff.getFullName()))</span>
+<span class="nc" id="L392">                .toList();</span>
+    }
+
+    @Transactional
+    public List&lt;PayrollLineDto&gt; finalizePayroll(String monthStr) {
+<span class="fc" id="L397">        YearMonth ym = parseYearMonth(monthStr);</span>
+<span class="fc" id="L398">        String month = ym.toString();</span>
+<span class="fc" id="L399">        Instant now = clock.instant();</span>
+<span class="fc" id="L400">        List&lt;StaffProfileEntity&gt; staffList = staffRepo.findAllByOrderByUserIdAsc();</span>
+<span class="fc" id="L401">        return staffList.stream()</span>
+<span class="fc" id="L402">                .map(staff -&gt; {</span>
+<span class="fc" id="L403">                    PayrollLineEntity line = computeOrKeepPayrollLine(staff, ym, month);</span>
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">                    if (!line.isFinalized()) {</span>
+<span class="fc" id="L405">                        line.setFinalized(true);</span>
+<span class="fc" id="L406">                        line.setFinalizedAt(now);</span>
+<span class="fc" id="L407">                        line.setUpdatedAt(now);</span>
+<span class="fc" id="L408">                        line = payrollRepo.save(line);</span>
+                    }
+<span class="fc" id="L410">                    return toPayrollDto(line, staff.getFullName());</span>
+                })
+<span class="fc" id="L412">                .toList();</span>
+    }
+
+    @Transactional
+    public PayrollLineDto getMyPayroll(AuthContext ctx, String monthStr) {
+<span class="fc" id="L417">        YearMonth ym = parseYearMonth(monthStr);</span>
+<span class="fc" id="L418">        String month = ym.toString();</span>
+<span class="fc" id="L419">        Long userId = ctx.userId();</span>
+<span class="fc" id="L420">        StaffProfileEntity staff = staffRepo.findById(userId).orElse(null);</span>
+<span class="pc bpc" id="L421" title="1 of 2 branches missed.">        long hourlyRate = staff != null ? staff.getHourlyRate() : 0L;</span>
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">        String name = staff != null ? staff.getFullName() : &quot;Staff #&quot; + userId;</span>
+
+<span class="fc" id="L424">        PayrollLineEntity line = computeOrKeepPayrollLine(userId, hourlyRate, ym, month);</span>
+<span class="fc" id="L425">        return toPayrollDto(line, name);</span>
+    }
+
+    // ---- Internal Helpers ----
+
+    private PayrollLineEntity computeOrKeepPayrollLine(StaffProfileEntity staff, YearMonth ym, String month) {
+<span class="fc" id="L431">        return computeOrKeepPayrollLine(staff.getUserId(), staff.getHourlyRate(), ym, month);</span>
+    }
+
+    private PayrollLineEntity computeOrKeepPayrollLine(long userId, long hourlyRate, YearMonth ym, String month) {
+<span class="fc" id="L435">        Optional&lt;PayrollLineEntity&gt; existingOpt = payrollRepo.findByUserIdAndMonth(userId, month);</span>
+<span class="pc bpc" id="L436" title="1 of 4 branches missed.">        if (existingOpt.isPresent() &amp;&amp; existingOpt.get().isFinalized()) {</span>
+<span class="fc" id="L437">            return existingOpt.get();</span>
+        }
+
+<span class="fc" id="L440">        Instant monthStart = ym.atDay(1).atStartOfDay(TimeUtil.VN_ZONE).toInstant();</span>
+<span class="fc" id="L441">        Instant monthEnd = ym.plusMonths(1).atDay(1).atStartOfDay(TimeUtil.VN_ZONE).toInstant();</span>
+<span class="fc" id="L442">        List&lt;PayrollCalculator.AttendanceInterval&gt; intervals = attendanceRepo</span>
+<span class="fc" id="L443">                .findCompletedOverlappingRange(userId, monthStart, monthEnd)</span>
+<span class="fc" id="L444">                .stream()</span>
+<span class="fc" id="L445">                .map(a -&gt; new PayrollCalculator.AttendanceInterval(a.getCheckIn(), a.getCheckOut()))</span>
+<span class="fc" id="L446">                .toList();</span>
+
+<span class="fc" id="L448">        PayrollCalculator.PayrollSnapshot snapshot = PayrollCalculator.calculate(ym, hourlyRate, intervals);</span>
+
+<span class="fc" id="L450">        PayrollLineEntity entity = existingOpt.orElseGet(() -&gt; {</span>
+<span class="fc" id="L451">            PayrollLineEntity fresh = new PayrollLineEntity();</span>
+<span class="fc" id="L452">            fresh.setUserId(userId);</span>
+<span class="fc" id="L453">            fresh.setMonth(month);</span>
+<span class="fc" id="L454">            fresh.setFinalized(false);</span>
+<span class="fc" id="L455">            return fresh;</span>
+        });
+<span class="fc" id="L457">        entity.setRegularMinutes(snapshot.regularMinutes());</span>
+<span class="fc" id="L458">        entity.setOvertimeMinutes(snapshot.overtimeMinutes());</span>
+<span class="fc" id="L459">        entity.setHourlyRate(snapshot.hourlyRate());</span>
+<span class="fc" id="L460">        entity.setGross(snapshot.gross());</span>
+<span class="fc" id="L461">        entity.setNet(snapshot.net());</span>
+<span class="fc" id="L462">        entity.setUpdatedAt(clock.instant());</span>
+<span class="fc" id="L463">        return payrollRepo.save(entity);</span>
+    }
+
+    private boolean isCheckInLate(Long userId, LocalDate todayVn, ZonedDateTime nowVn) {
+<span class="fc" id="L467">        List&lt;ScheduleSlotEntity&gt; slots = slotRepo.findByUserIdAndWorkDateAndStatusOrderByStartTimeAsc(</span>
+                userId, todayVn, ScheduleSlotEntity.STATUS_SCHEDULED);
+<span class="fc bfc" id="L469" title="All 2 branches covered.">        if (slots.isEmpty()) {</span>
+<span class="fc" id="L470">            return false;</span>
+        }
+<span class="fc" id="L472">        LocalTime nowTime = nowVn.toLocalTime();</span>
+<span class="fc" id="L473">        ScheduleSlotEntity matched = slots.stream()</span>
+<span class="fc" id="L474">                .filter(s -&gt; s.getEndTime().isAfter(nowTime))</span>
+<span class="fc" id="L475">                .findFirst()</span>
+<span class="fc" id="L476">                .orElse(slots.get(slots.size() - 1));</span>
+
+<span class="fc" id="L478">        Instant slotStart = ZonedDateTime.of(matched.getWorkDate(), matched.getStartTime(), TimeUtil.VN_ZONE)</span>
+<span class="fc" id="L479">                .toInstant();</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">        return Duration.between(slotStart, nowVn.toInstant()).compareTo(LATE_GRACE_PERIOD) &gt; 0;</span>
+    }
+
+    private void ensureSlotNotStarted(ScheduleSlotEntity slot, String message) {
+<span class="fc" id="L484">        ZonedDateTime nowVn = clock.instant().atZone(TimeUtil.VN_ZONE);</span>
+<span class="fc" id="L485">        ZonedDateTime slotStart = ZonedDateTime.of(slot.getWorkDate(), slot.getStartTime(), TimeUtil.VN_ZONE);</span>
+<span class="fc bfc" id="L486" title="All 2 branches covered.">        if (!nowVn.isBefore(slotStart)) {</span>
+<span class="fc" id="L487">            throw new ApiException(ErrorCode.CONFLICT, message);</span>
+        }
+<span class="fc" id="L489">    }</span>
+
+    private void enqueueSwapEvent(String eventType, SwapRequestEntity swap) {
+<span class="fc" id="L492">        EventPayloads.HrSwapEventPayload payload = new EventPayloads.HrSwapEventPayload(</span>
+<span class="fc" id="L493">                swap.getId(),</span>
+<span class="fc" id="L494">                swap.getSlotId(),</span>
+<span class="fc" id="L495">                swap.getFromUserId(),</span>
+<span class="fc" id="L496">                swap.getToUserId(),</span>
+<span class="fc" id="L497">                swap.getStatus(),</span>
+<span class="fc" id="L498">                swap.getReason()</span>
+        );
+<span class="fc" id="L500">        outboxPublisher.enqueue(Topics.HR_EVENTS, String.valueOf(swap.getId()), eventType, payload);</span>
+<span class="fc" id="L501">    }</span>
+
+    private LocalTime parseTime(String value, String field) {
+        try {
+<span class="fc" id="L505">            return LocalTime.parse(value.trim());</span>
+<span class="nc" id="L506">        } catch (DateTimeParseException e) {</span>
+<span class="nc" id="L507">            throw ApiException.validation(&quot;Định dạng giờ không hợp lệ cho &quot; + field + &quot;: &quot; + value);</span>
+        }
+    }
+
+    private YearMonth parseYearMonth(String monthStr) {
+<span class="pc bpc" id="L512" title="2 of 4 branches missed.">        if (monthStr == null || monthStr.isBlank()) {</span>
+<span class="nc" id="L513">            return YearMonth.from(TimeUtil.todayVn(clock));</span>
+        }
+        try {
+<span class="fc" id="L516">            return YearMonth.parse(monthStr.trim());</span>
+<span class="nc" id="L517">        } catch (DateTimeParseException e) {</span>
+<span class="nc" id="L518">            throw ApiException.validation(&quot;Tháng không đúng định dạng YYYY-MM: &quot; + monthStr);</span>
+        }
+    }
+
+    private Map&lt;Long, String&gt; loadStaffNames() {
+<span class="fc" id="L523">        Map&lt;Long, String&gt; map = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L524" title="All 2 branches covered.">        for (StaffProfileEntity s : staffRepo.findAll()) {</span>
+<span class="fc" id="L525">            map.put(s.getUserId(), s.getFullName());</span>
+<span class="fc" id="L526">        }</span>
+<span class="fc" id="L527">        return map;</span>
+    }
+
+    private String resolveStaffName(Long userId) {
+<span class="nc" id="L531">        return staffRepo.findById(userId)</span>
+<span class="nc" id="L532">                .map(StaffProfileEntity::getFullName)</span>
+<span class="nc" id="L533">                .orElse(&quot;Staff #&quot; + userId);</span>
+    }
+
+    private StaffProfileDto toStaffDto(StaffProfileEntity e) {
+<span class="fc" id="L537">        return new StaffProfileDto(</span>
+<span class="fc" id="L538">                e.getUserId(), e.getFullName(), e.getRole(), e.getPhone(), e.getHourlyRate(), e.isActive());</span>
+    }
+
+    private ScheduleSlotDto toSlotDto(ScheduleSlotEntity s, Map&lt;Long, String&gt; names) {
+<span class="fc" id="L542">        return toSlotDto(s, names.getOrDefault(s.getUserId(), &quot;Staff #&quot; + s.getUserId()));</span>
+    }
+
+    private ScheduleSlotDto toSlotDto(ScheduleSlotEntity s, String userName) {
+<span class="fc" id="L546">        return new ScheduleSlotDto(</span>
+<span class="fc" id="L547">                s.getId(),</span>
+<span class="fc" id="L548">                s.getUserId(),</span>
+                userName,
+<span class="fc" id="L550">                s.getWorkDate(),</span>
+<span class="fc" id="L551">                s.getStartTime().format(HH_MM),</span>
+<span class="fc" id="L552">                s.getEndTime().format(HH_MM),</span>
+<span class="fc" id="L553">                s.getPosition(),</span>
+<span class="fc" id="L554">                s.getStatus()</span>
+        );
+    }
+
+    private SwapRequestDto toSwapDto(SwapRequestEntity r, ScheduleSlotEntity slot, Map&lt;Long, String&gt; names) {
+<span class="pc bpc" id="L559" title="1 of 2 branches missed.">        ScheduleSlotDto slotDto = slot != null ? toSlotDto(slot, names) : null;</span>
+<span class="fc" id="L560">        return new SwapRequestDto(</span>
+<span class="fc" id="L561">                r.getId(), slotDto, r.getFromUserId(), r.getToUserId(), r.getReason(), r.getStatus());</span>
+    }
+
+    private AttendanceDto toAttendanceDto(AttendanceEntity a) {
+<span class="fc" id="L565">        return new AttendanceDto(</span>
+<span class="fc" id="L566">                a.getId(),</span>
+<span class="fc" id="L567">                a.getUserId(),</span>
+<span class="fc" id="L568">                a.getWorkDate(),</span>
+<span class="fc" id="L569">                TimeUtil.toVn(a.getCheckIn()),</span>
+<span class="fc" id="L570">                TimeUtil.toVn(a.getCheckOut()),</span>
+<span class="fc" id="L571">                a.getWorkedMinutes(),</span>
+<span class="fc" id="L572">                a.isLate()</span>
+        );
+    }
+
+    private PayrollLineDto toPayrollDto(PayrollLineEntity p, String name) {
+<span class="fc" id="L577">        return new PayrollLineDto(</span>
+<span class="fc" id="L578">                p.getUserId(),</span>
+                name,
+<span class="fc" id="L580">                p.getMonth(),</span>
+<span class="fc" id="L581">                p.getRegularMinutes(),</span>
+<span class="fc" id="L582">                p.getOvertimeMinutes(),</span>
+<span class="fc" id="L583">                p.getHourlyRate(),</span>
+<span class="fc" id="L584">                p.getGross(),</span>
+<span class="fc" id="L585">                p.getNet(),</span>
+<span class="fc" id="L586">                p.isFinalized()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

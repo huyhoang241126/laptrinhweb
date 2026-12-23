@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IngredientBatchEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.entity</a> &gt; <span class="el_source">IngredientBatchEntity.java</span></div><h1>IngredientBatchEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.entity;
+
+import jakarta.persistence.*;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = &quot;ingredient_batch&quot;)
+<span class="fc" id="L11">public class IngredientBatchEntity {</span>
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = &quot;ingredient_id&quot;, nullable = false)
+    private Long ingredientId;
+
+    @Column(name = &quot;receipt_id&quot;)
+    private Long receiptId;
+
+<span class="fc" id="L23">    @Column(name = &quot;quantity_remaining&quot;, nullable = false, precision = 14, scale = 3)</span>
+    private BigDecimal quantityRemaining = BigDecimal.ZERO;
+
+<span class="fc" id="L26">    @Column(name = &quot;unit_cost&quot;, nullable = false, precision = 14, scale = 2)</span>
+    private BigDecimal unitCost = BigDecimal.ZERO;
+
+    @Column(name = &quot;expiry_date&quot;)
+    private LocalDate expiryDate;
+
+    @Column(name = &quot;created_at&quot;, nullable = false)
+    private Instant createdAt;
+
+<span class="fc" id="L35">    public Long getId() { return id; }</span>
+<span class="nc" id="L36">    public void setId(Long id) { this.id = id; }</span>
+
+<span class="nc" id="L38">    public Long getIngredientId() { return ingredientId; }</span>
+<span class="fc" id="L39">    public void setIngredientId(Long ingredientId) { this.ingredientId = ingredientId; }</span>
+
+<span class="nc" id="L41">    public Long getReceiptId() { return receiptId; }</span>
+<span class="fc" id="L42">    public void setReceiptId(Long receiptId) { this.receiptId = receiptId; }</span>
+
+<span class="fc" id="L44">    public BigDecimal getQuantityRemaining() { return quantityRemaining; }</span>
+<span class="fc" id="L45">    public void setQuantityRemaining(BigDecimal quantityRemaining) { this.quantityRemaining = quantityRemaining; }</span>
+
+<span class="fc" id="L47">    public BigDecimal getUnitCost() { return unitCost; }</span>
+<span class="fc" id="L48">    public void setUnitCost(BigDecimal unitCost) { this.unitCost = unitCost; }</span>
+
+<span class="fc" id="L50">    public LocalDate getExpiryDate() { return expiryDate; }</span>
+<span class="fc" id="L51">    public void setExpiryDate(LocalDate expiryDate) { this.expiryDate = expiryDate; }</span>
+
+<span class="nc" id="L53">    public Instant getCreatedAt() { return createdAt; }</span>
+<span class="fc" id="L54">    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

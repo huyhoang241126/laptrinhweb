@@ -7,6 +7,7 @@ import com.cafe.common.security.RequirePerm;
 import com.cafe.common.web.AuthContext;
 import com.cafe.common.web.Headers;
 import com.example.cafe.payment.dto.PaymentDtos.*;
+import com.example.cafe.payment.service.BillService;
 import com.example.cafe.payment.service.PaymentService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
@@ -22,15 +23,18 @@ import java.util.Map;
 @RequestMapping("/api/payments")
 public class PaymentController {
     private final PaymentService paymentService;
+    private final BillService billService;
     private final IdempotencyHelper idempotencyHelper;
     private final ObjectMapper objectMapper;
     private final boolean mockEnabled;
 
     public PaymentController(PaymentService paymentService,
+                             BillService billService,
                              IdempotencyHelper idempotencyHelper,
                              ObjectMapper objectMapper,
                              @Value("${payment.mock.enabled:false}") boolean mockEnabled) {
         this.paymentService = paymentService;
+        this.billService = billService;
         this.idempotencyHelper = idempotencyHelper;
         this.objectMapper = objectMapper;
         this.mockEnabled = mockEnabled;
@@ -153,5 +157,19 @@ public class PaymentController {
     @Authenticated
     public InvoiceDto getInvoice(AuthContext user, @PathVariable Long orderId) {
         return paymentService.getInvoice(user, orderId);
+    }
+
+    @GetMapping("/orders/{orderId}/bills")
+    @RequirePerm("PAYMENT_TAKE")
+    public List<BillDto> getBills(AuthContext user, @PathVariable Long orderId) {
+        return billService.getBills(user, orderId);
+    }
+
+    @PostMapping("/orders/{orderId}/split")
+    @RequirePerm("PAYMENT_TAKE")
+    public List<BillDto> splitOrder(AuthContext user,
+                                    @PathVariable Long orderId,
+                                    @Valid @RequestBody SplitBillRequest req) {
+        return billService.splitOrder(user, orderId, req);
     }
 }

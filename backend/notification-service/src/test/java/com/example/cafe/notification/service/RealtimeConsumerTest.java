@@ -188,4 +188,190 @@ class RealtimeConsumerTest {
         assertThrows(JsonProcessingException.class, () -> consumer.onOrderEvent("{not-json"));
         assertThrows(IllegalArgumentException.class, () -> consumer.onOrderEvent("{\"eventType\":\"ORDER_CREATED\"}"));
     }
+
+    @Test
+    void stockAlertNotifiesInventoryManageAndPushesSseAndDeduplicates() throws Exception {
+        EventPayloads.StockAlertPayload payload = new EventPayloads.StockAlertPayload(
+                10L, "LOW_STOCK", 3L, "Sữa tươi", "Sữa tươi sắp hết (còn 500ml)", OffsetDateTime.now(clock)
+        );
+        EventEnvelope<EventPayloads.StockAlertPayload> env = new EventEnvelope<>(
+                "evt-stock-1", EventPayloads.STOCK_ALERT, 1,
+                OffsetDateTime.now(clock), "trace-stock", "inventory-service", payload
+        );
+        String json = objectMapper.writeValueAsString(env);
+
+        consumer.onInventoryEvent(json);
+        consumer.onInventoryEvent(json); // duplicate eventId -> ignored
+
+        verify(notificationService, times(1)).notifyPermissionHolders(
+                eq("INVENTORY_MANAGE"),
+                eq(NotificationType.LOW_STOCK),
+                contains("Sữa tươi"),
+                contains("500ml"),
+                eq("/staff/inventory/alerts")
+        );
+        verify(sseHub, times(1)).publishInventoryAlert(any());
+        verify(processedEventRepo, times(1)).save(any(ProcessedEventEntity.class));
+    }
+
+    @Test
+    void refundEventsNotifyStaffOnRequestedAndCustomerOnProcessedOrRejected() throws Exception {
+        EventPayloads.RefundEventPayload reqPayload = new EventPayloads.RefundEventPayload(
+                1L, 50L, "MC-261221-0010", 45000L, "CASH", "REQUESTED", true, 200L, OffsetDateTime.now(clock)
+        );
+        consumer.onPaymentEvent(objectMapper.writeValueAsString(
+                EventEnvelope.of(EventPayloads.REFUND_REQUESTED, "payment-service", "t-ref-1", reqPayload, clock)));
+
+        verify(notificationService).notifyPermissionHolders(
+                eq("REFUND_EXECUTE"),
+                eq(NotificationType.REFUND),
+                contains("MC-261221-0010"),
+                contains("45000"),
+                eq("/staff/refunds")
+        );
+
+        EventPayloads.RefundEventPayload procPayload = new EventPayloads.RefundEventPayload(
+                1L, 50L, "MC-261221-0010", 45000L, "CASH", "PROCESSED", true, 200L, OffsetDateTime.now(clock)
+        );
+        consumer.onPaymentEvent(objectMapper.writeValueAsString(
+                EventEnvelope.of(EventPayloads.REFUND_PROCESSED, "payment-service", "t-ref-2", procPayload, clock)));
+
+        verify(notificationService).createAndPush(
+                eq(200L),
+                eq(NotificationType.REFUND),
+                contains("Hoàn tiền thành công"),
+                contains("45000"),
+                eq("/orders/50")
+        );
+
+        EventPayloads.RefundEventPayload rejPayload = new EventPayloads.RefundEventPayload(
+                2L, 51L, "MC-261221-0011", 30000L, "CASH", "REJECTED", false, 201L, OffsetDateTime.now(clock)
+        );
+        consumer.onPaymentEvent(objectMapper.writeValueAsString(
+                EventEnvelope.of(EventPayloads.REFUND_REJECTED, "payment-service", "t-ref-3", rejPayload, clock)));
+
+        verify(notificationService).createAndPush(
+                eq(201L),
+                eq(NotificationType.REFUND),
+                contains("Từ chối hoàn tiền"),
+                contains("MC-261221-0011"),
+                eq("/orders/51")
+        );
+    }
+
+    @Test
+    void shiftClosedNotifiesOnlyWhenAbsoluteVarianceExceeds50000() throws Exception {
+        // |variance| == 50_000 -> không cảnh báo
+        EventPayloads.ShiftEventPayload smallVar = new EventPayloads.ShiftEventPayload(
+                7L, 4L, "Thu ngân A", "CLOSED", 50_000L, OffsetDateTime.now(clock)
+        );
+        consumer.onPaymentEvent(objectMapper.writeValueAsString(
+                EventEnvelope.of(EventPayloads.SHIFT_CLOSED, "payment-service", "t-sh-1", smallVar, clock)));
+
+        verify(notificationService, never()).notifyPermissionHolders(
+                eq("SHIFT_VIEW_ALL"), eq(NotificationType.SHIFT), anyString(), anyString(), anyString());
+
+        // |variance| == 75_000 (âm) -> tạo SHIFT tới SHIFT_VIEW_ALL
+        EventPayloads.ShiftEventPayload largeNegVar = new EventPayloads.ShiftEventPayload(
+                8L, 4L, "Thu ngân A", "CLOSED", -75_000L, OffsetDateTime.now(clock)
+        );
+        consumer.onPaymentEvent(objectMapper.writeValueAsString(
+                EventEnvelope.of(EventPayloads.SHIFT_CLOSED, "payment-service", "t-sh-2", largeNegVar, clock)));
+
+        verify(notificationService, times(1)).notifyPermissionHolders(
+                eq("SHIFT_VIEW_ALL"),
+                eq(NotificationType.SHIFT),
+                contains("#8"),
+                contains("-75000"),
+                eq("/staff/shifts/8")
+        );
+    }
+
+    @Test
+    void lowRatingNotifiesReviewModerateHolders() throws Exception {
+        EventPayloads.ReviewEventPayload payload = new EventPayloads.ReviewEventPayload(
+                99L, 60L, 5L, 2, false, "Minh", "MC-261221-0020", "Cà phê bị nguội"
+        );
+        consumer.onReviewEvent(objectMapper.writeValueAsString(
+                EventEnvelope.of(EventPayloads.LOW_RATING, "marketing-service", "t-rev-1", payload, clock)));
+
+        verify(notificationService).notifyPermissionHolders(
+                eq("REVIEW_MODERATE"),
+                eq(NotificationType.SYSTEM),
+                contains("2★"),
+                contains("Cà phê bị nguội"),
+                eq("/staff/reviews")
+        );
+    }
+
+    @Test
+    void hrSwapEventsCreateSwapNotificationsAndDeduplicateByEventId() throws Exception {
+        EventPayloads.HrSwapEventPayload reqPayload = new EventPayloads.HrSwapEventPayload(
+                12L, 45L, 10L, 11L, "PENDING", "Bận việc gia đình"
+        );
+        EventEnvelope<EventPayloads.HrSwapEventPayload> reqEnv = new EventEnvelope<>(
+                "evt-hr-swap-1", EventPayloads.SWAP_REQUESTED, 1,
+                OffsetDateTime.now(clock), "trace-hr-1", "hr-service", reqPayload
+        );
+        String reqJson = objectMapper.writeValueAsString(reqEnv);
+
+        consumer.onHrEvent(reqJson);
+        consumer.onHrEvent(reqJson); // duplicate eventId -> ignored
+
+        verify(notificationService, times(1)).createAndPush(
+                eq(11L),
+                eq(NotificationType.SWAP),
+                contains("#12"),
+                contains("Bận việc gia đình"),
+                eq("/staff/schedule")
+        );
+
+        EventPayloads.HrSwapEventPayload decPayload = new EventPayloads.HrSwapEventPayload(
+                12L, 45L, 10L, 11L, "APPROVED", "OK"
+        );
+        EventEnvelope<EventPayloads.HrSwapEventPayload> decEnv = new EventEnvelope<>(
+                "evt-hr-swap-2", EventPayloads.SWAP_DECIDED, 1,
+                OffsetDateTime.now(clock), "trace-hr-2", "hr-service", decPayload
+        );
+        consumer.onHrEvent(objectMapper.writeValueAsString(decEnv));
+
+        verify(notificationService, times(1)).createAndPush(
+                eq(10L),
+                eq(NotificationType.SWAP),
+                contains("#12"),
+                contains("APPROVED"),
+                eq("/staff/schedule")
+        );
+        verify(notificationService, times(1)).createAndPush(
+                eq(11L),
+                eq(NotificationType.SWAP),
+                contains("Kết quả đổi ca #12"),
+                contains("APPROVED"),
+                eq("/staff/schedule")
+        );
+    }
+
+    @Test
+    void campaignDeliveryCreatesPromoNotificationAndDeduplicatesByEventId() throws Exception {
+        EventPayloads.CampaignDeliveryPayload payload = new EventPayloads.CampaignDeliveryPayload(
+                7L, 305L, "Ưu đãi cuối tuần", "Tặng bạn voucher giảm 20%", 901L
+        );
+        EventEnvelope<EventPayloads.CampaignDeliveryPayload> env = new EventEnvelope<>(
+                "evt-camp-1", EventPayloads.CAMPAIGN_DELIVERY, 1,
+                OffsetDateTime.now(clock), "trace-camp-1", "marketing-service", payload
+        );
+        String json = objectMapper.writeValueAsString(env);
+
+        consumer.onCampaignEvent(json);
+        consumer.onCampaignEvent(json); // duplicate eventId -> ignored
+
+        verify(notificationService, times(1)).createAndPush(
+                eq(305L),
+                eq(NotificationType.PROMO),
+                eq("Ưu đãi cuối tuần"),
+                eq("Tặng bạn voucher giảm 20%"),
+                eq("/vouchers")
+        );
+        verify(processedEventRepo, times(1)).save(any(ProcessedEventEntity.class));
+    }
 }

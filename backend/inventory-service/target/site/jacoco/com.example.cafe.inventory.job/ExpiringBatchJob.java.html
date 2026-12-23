@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExpiringBatchJob.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.job</a> &gt; <span class="el_source">ExpiringBatchJob.java</span></div><h1>ExpiringBatchJob.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.job;
+
+import com.cafe.common.util.TimeUtil;
+import com.example.cafe.inventory.dto.InventoryDtos.AlertType;
+import com.example.cafe.inventory.entity.IngredientBatchEntity;
+import com.example.cafe.inventory.entity.IngredientEntity;
+import com.example.cafe.inventory.repository.IngredientBatchRepository;
+import com.example.cafe.inventory.repository.IngredientRepository;
+import com.example.cafe.inventory.service.InventoryAlertAndAvailabilityService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Job 06:00 sáng giờ VN kiểm tra các lô còn &lt;= 3 ngày hạn sử dụng (giữ khoá Redis lock:inventory:expiring),
+ * tạo cảnh báo EXPIRING (không trùng theo (ingredientId, EXPIRING)) và phát sự kiện STOCK_ALERT.
+ */
+@Component
+@ConditionalOnProperty(name = &quot;app.scheduling.enabled&quot;, havingValue = &quot;true&quot;, matchIfMissing = true)
+public class ExpiringBatchJob {
+
+<span class="nc" id="L35">    private static final Logger log = LoggerFactory.getLogger(ExpiringBatchJob.class);</span>
+    static final String LOCK_KEY = &quot;lock:inventory:expiring&quot;;
+<span class="nc" id="L37">    private static final Duration LOCK_TTL = Duration.ofMinutes(10);</span>
+    private static final int EXPIRING_DAYS_THRESHOLD = 3;
+
+    private final StringRedisTemplate redisTemplate;
+    private final IngredientBatchRepository batchRepo;
+    private final IngredientRepository ingredientRepo;
+    private final InventoryAlertAndAvailabilityService alertService;
+    private final Clock clock;
+
+    public ExpiringBatchJob(StringRedisTemplate redisTemplate,
+                            IngredientBatchRepository batchRepo,
+                            IngredientRepository ingredientRepo,
+                            InventoryAlertAndAvailabilityService alertService,
+<span class="nc" id="L50">                            Clock clock) {</span>
+<span class="nc" id="L51">        this.redisTemplate = redisTemplate;</span>
+<span class="nc" id="L52">        this.batchRepo = batchRepo;</span>
+<span class="nc" id="L53">        this.ingredientRepo = ingredientRepo;</span>
+<span class="nc" id="L54">        this.alertService = alertService;</span>
+<span class="nc" id="L55">        this.clock = clock;</span>
+<span class="nc" id="L56">    }</span>
+
+    @Scheduled(cron = &quot;0 0 6 * * *&quot;, zone = &quot;Asia/Ho_Chi_Minh&quot;)
+    @Transactional
+    public void checkExpiringBatches() {
+        Boolean acquired;
+        try {
+<span class="nc" id="L63">            acquired = redisTemplate.opsForValue().setIfAbsent(LOCK_KEY, &quot;1&quot;, LOCK_TTL);</span>
+<span class="nc" id="L64">        } catch (Exception e) {</span>
+<span class="nc" id="L65">            log.warn(&quot;Redis unavailable while acquiring {}: {}&quot;, LOCK_KEY, e.getMessage());</span>
+<span class="nc" id="L66">            return;</span>
+<span class="nc" id="L67">        }</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        if (!Boolean.TRUE.equals(acquired)) {</span>
+<span class="nc" id="L69">            return;</span>
+        }
+        try {
+<span class="nc" id="L72">            scanAndAlert();</span>
+        } finally {
+            try {
+<span class="nc" id="L75">                redisTemplate.delete(LOCK_KEY);</span>
+<span class="nc" id="L76">            } catch (Exception ignored) {</span>
+                // lock will expire via TTL
+<span class="nc" id="L78">            }</span>
+        }
+<span class="nc" id="L80">    }</span>
+
+    @Transactional
+    public int scanAndAlert() {
+<span class="nc" id="L84">        LocalDate today = LocalDate.now(clock.withZone(TimeUtil.VN_ZONE));</span>
+<span class="nc" id="L85">        LocalDate threshold = today.plusDays(EXPIRING_DAYS_THRESHOLD);</span>
+<span class="nc" id="L86">        List&lt;IngredientBatchEntity&gt; expiring = batchRepo.findExpiringOnOrBefore(threshold);</span>
+<span class="nc bnc" id="L87" title="All 2 branches missed.">        if (expiring.isEmpty()) {</span>
+<span class="nc" id="L88">            return 0;</span>
+        }
+
+        // Earliest expiry per ingredient
+<span class="nc" id="L92">        Map&lt;Long, LocalDate&gt; earliestByIngredient = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L93" title="All 2 branches missed.">        for (IngredientBatchEntity batch : expiring) {</span>
+<span class="nc" id="L94">            earliestByIngredient.merge(</span>
+<span class="nc" id="L95">                    batch.getIngredientId(),</span>
+<span class="nc" id="L96">                    batch.getExpiryDate(),</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">                    (a, b) -&gt; a.isBefore(b) ? a : b</span>
+            );
+<span class="nc" id="L99">        }</span>
+
+<span class="nc" id="L101">        Map&lt;Long, IngredientEntity&gt; ingredients = ingredientRepo.findAllById(earliestByIngredient.keySet()).stream()</span>
+<span class="nc" id="L102">                .collect(Collectors.toMap(IngredientEntity::getId, Function.identity()));</span>
+
+<span class="nc" id="L104">        int created = 0;</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">        for (Map.Entry&lt;Long, LocalDate&gt; entry : earliestByIngredient.entrySet()) {</span>
+<span class="nc" id="L106">            IngredientEntity ing = ingredients.get(entry.getKey());</span>
+<span class="nc bnc" id="L107" title="All 2 branches missed.">            if (ing == null) {</span>
+<span class="nc" id="L108">                continue;</span>
+            }
+<span class="nc" id="L110">            String message = &quot;Nguyên liệu '&quot; + ing.getName() + &quot;' có lô sắp hết hạn vào ngày &quot; + entry.getValue();</span>
+<span class="nc bnc" id="L111" title="All 2 branches missed.">            if (alertService.createAlertIfAbsent(ing, AlertType.EXPIRING, message, &quot;&quot;) != null) {</span>
+<span class="nc" id="L112">                created++;</span>
+            }
+<span class="nc" id="L114">        }</span>
+<span class="nc" id="L115">        return created;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

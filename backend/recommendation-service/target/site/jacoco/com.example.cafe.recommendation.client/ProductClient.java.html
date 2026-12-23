@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">recommendation-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.recommendation.client</a> &gt; <span class="el_source">ProductClient.java</span></div><h1>ProductClient.java</h1><pre class="source lang-java linenums">package com.example.cafe.recommendation.client;
+
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+import java.util.List;
+
+@FeignClient(name = &quot;product-service&quot;, url = &quot;${clients.product-service.url:}&quot;, configuration = FeignConfig.class)
+public interface ProductClient {
+
+<span class="fc" id="L12">    record SummariesRequest(List&lt;Long&gt; ids) {}</span>
+
+<span class="fc" id="L14">    record ProductQueryRequest(</span>
+            List&lt;String&gt; flavorTags,
+            List&lt;String&gt; dietaryTags,
+            String caffeine,
+            String sweetness,
+            String milk,
+            Integer limit
+    ) {}
+
+<span class="fc" id="L23">    record ProductSummaryDto(</span>
+            Long id,
+            String name,
+            String slug,
+            String shortDescription,
+            String imageUrl,
+            Long categoryId,
+            long basePrice,
+            List&lt;String&gt; dietaryTags,
+            List&lt;String&gt; flavorTags,
+            Integer caffeineMg,
+            boolean available,
+            String unavailableReason,
+            double ratingAvg,
+            int ratingCount
+    ) {}
+
+    @PostMapping(&quot;/internal/products/summaries&quot;)
+    List&lt;ProductSummaryDto&gt; summaries(@RequestBody SummariesRequest request);
+
+    @PostMapping(&quot;/internal/products/query&quot;)
+    List&lt;ProductSummaryDto&gt; query(@RequestBody ProductQueryRequest request);
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

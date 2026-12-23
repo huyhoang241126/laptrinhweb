@@ -86,6 +86,28 @@ public class BranchService {
     }
 
     @Transactional
+    public BranchDto create(BranchInput input, AuthContext actor) {
+        Branch b = new Branch();
+        b.setName(input.name().trim());
+        b.setAddress(input.address().trim());
+        b.setPhone(input.phone().trim());
+        b.setLat(input.lat());
+        b.setLng(input.lng());
+        b.setOpeningHoursJson(writeJson(input.openingHours()));
+        b.setVietQrJson(input.vietQr() == null ? null : writeJson(input.vietQr()));
+        b.setShippingJson(writeJson(input.shipping()));
+        b.setPickupJson(writeJson(input.pickup()));
+        b.setAcceptTimeoutMinutes(input.acceptTimeoutMinutes());
+        Branch saved = branchRepository.save(b);
+
+        Map<String, Object> after = branchSnapshot(saved);
+        eventPublisher.publishConfigAudit(actor, "BRANCH", String.valueOf(saved.getId()),
+                null, after, "Tạo chi nhánh mới");
+
+        return toDto(branchConfigCache.toCachedConfig(saved), ZonedDateTime.now(clock.withZone(VN_ZONE)));
+    }
+
+    @Transactional
     @CacheEvict(cacheNames = CacheConfig.BRANCH_CONFIG_CACHE, key = "#id")
     public BranchDto update(Long id, BranchInput input, AuthContext actor) {
         Branch b = branchRepository.findById(id)

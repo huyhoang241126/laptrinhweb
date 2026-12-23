@@ -29,7 +29,9 @@ public class DltAdminController {
             Topics.dlt(Topics.ORDER_EVENTS),
             Topics.dlt(Topics.TABLE_EVENTS),
             Topics.dlt(Topics.MENU_EVENTS),
-            Topics.dlt(Topics.PAYMENT_EVENTS)
+            Topics.dlt(Topics.PAYMENT_EVENTS),
+            Topics.dlt(Topics.INVENTORY_EVENTS),
+            Topics.dlt(Topics.REVIEW_EVENTS)
     );
 
     private final ConsumerFactory<String, String> consumerFactory;

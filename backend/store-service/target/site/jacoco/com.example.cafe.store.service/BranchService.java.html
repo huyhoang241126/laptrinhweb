@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BranchService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.service</a> &gt; <span class="el_source">BranchService.java</span></div><h1>BranchService.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.store.client.OrderServiceGateway;
+import com.example.cafe.store.config.CacheConfig;
+import com.example.cafe.store.dto.StoreDtos.*;
+import com.example.cafe.store.entity.Branch;
+import com.example.cafe.store.event.StoreEventPublisher;
+import com.example.cafe.store.repository.BranchRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.*;
+import java.time.format.DateTimeParseException;
+import java.util.*;
+import java.util.function.Function;
+
+@Service
+public class BranchService {
+<span class="fc" id="L24">    public static final ZoneId VN_ZONE = TimeUtil.VN_ZONE;</span>
+    private static final double EARTH_RADIUS_KM = 6371.0;
+
+    private final BranchRepository branchRepository;
+    private final BranchConfigCache branchConfigCache;
+    private final OrderServiceGateway orderServiceGateway;
+    private final StoreEventPublisher eventPublisher;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public BranchService(BranchRepository branchRepository,
+                         BranchConfigCache branchConfigCache,
+                         OrderServiceGateway orderServiceGateway,
+                         StoreEventPublisher eventPublisher,
+                         ObjectMapper objectMapper,
+<span class="fc" id="L39">                         Clock clock) {</span>
+<span class="fc" id="L40">        this.branchRepository = branchRepository;</span>
+<span class="fc" id="L41">        this.branchConfigCache = branchConfigCache;</span>
+<span class="fc" id="L42">        this.orderServiceGateway = orderServiceGateway;</span>
+<span class="fc" id="L43">        this.eventPublisher = eventPublisher;</span>
+<span class="fc" id="L44">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L45">        this.clock = clock;</span>
+<span class="fc" id="L46">    }</span>
+
+    @Transactional(readOnly = true)
+    public List&lt;BranchDto&gt; listAll() {
+<span class="nc" id="L50">        ZonedDateTime now = ZonedDateTime.now(clock.withZone(VN_ZONE));</span>
+<span class="nc" id="L51">        return branchRepository.findAll().stream()</span>
+<span class="nc" id="L52">                .map(b -&gt; toDto(branchConfigCache.toCachedConfig(b), now))</span>
+<span class="nc" id="L53">                .toList();</span>
+    }
+
+    @Transactional(readOnly = true)
+    public BranchDto getById(Long id) {
+<span class="nc" id="L58">        CachedBranchConfig cfg = branchConfigCache.getBranchConfig(id);</span>
+<span class="nc" id="L59">        return toDto(cfg, ZonedDateTime.now(clock.withZone(VN_ZONE)));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public BranchOrderContext getOrderContext(Long id) {
+<span class="fc" id="L64">        CachedBranchConfig cfg = branchConfigCache.getBranchConfig(id);</span>
+<span class="fc" id="L65">        boolean openNow = computeIsOpenNow(cfg.openingHours(), ZonedDateTime.now(clock.withZone(VN_ZONE)));</span>
+<span class="fc" id="L66">        return new BranchOrderContext(</span>
+<span class="fc" id="L67">                cfg.id(),</span>
+<span class="fc" id="L68">                cfg.openingHours(),</span>
+                openNow,
+<span class="fc" id="L70">                cfg.pickup(),</span>
+<span class="fc" id="L71">                cfg.shipping(),</span>
+<span class="fc" id="L72">                cfg.acceptTimeoutMinutes()</span>
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public BranchPaymentConfig getPaymentConfig(Long id) {
+<span class="fc" id="L78">        CachedBranchConfig cfg = branchConfigCache.getBranchConfig(id);</span>
+<span class="fc" id="L79">        return new BranchPaymentConfig(</span>
+<span class="fc" id="L80">                cfg.id(),</span>
+<span class="fc" id="L81">                cfg.name(),</span>
+<span class="fc" id="L82">                cfg.address(),</span>
+<span class="fc" id="L83">                cfg.phone(),</span>
+<span class="fc" id="L84">                cfg.vietQr()</span>
+        );
+    }
+
+    @Transactional
+    public BranchDto create(BranchInput input, AuthContext actor) {
+<span class="nc" id="L90">        Branch b = new Branch();</span>
+<span class="nc" id="L91">        b.setName(input.name().trim());</span>
+<span class="nc" id="L92">        b.setAddress(input.address().trim());</span>
+<span class="nc" id="L93">        b.setPhone(input.phone().trim());</span>
+<span class="nc" id="L94">        b.setLat(input.lat());</span>
+<span class="nc" id="L95">        b.setLng(input.lng());</span>
+<span class="nc" id="L96">        b.setOpeningHoursJson(writeJson(input.openingHours()));</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">        b.setVietQrJson(input.vietQr() == null ? null : writeJson(input.vietQr()));</span>
+<span class="nc" id="L98">        b.setShippingJson(writeJson(input.shipping()));</span>
+<span class="nc" id="L99">        b.setPickupJson(writeJson(input.pickup()));</span>
+<span class="nc" id="L100">        b.setAcceptTimeoutMinutes(input.acceptTimeoutMinutes());</span>
+<span class="nc" id="L101">        Branch saved = branchRepository.save(b);</span>
+
+<span class="nc" id="L103">        Map&lt;String, Object&gt; after = branchSnapshot(saved);</span>
+<span class="nc" id="L104">        eventPublisher.publishConfigAudit(actor, &quot;BRANCH&quot;, String.valueOf(saved.getId()),</span>
+                null, after, &quot;Tạo chi nhánh mới&quot;);
+
+<span class="nc" id="L107">        return toDto(branchConfigCache.toCachedConfig(saved), ZonedDateTime.now(clock.withZone(VN_ZONE)));</span>
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheConfig.BRANCH_CONFIG_CACHE, key = &quot;#id&quot;)
+    public BranchDto update(Long id, BranchInput input, AuthContext actor) {
+<span class="fc" id="L113">        Branch b = branchRepository.findById(id)</span>
+<span class="pc" id="L114">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy chi nhánh&quot;));</span>
+<span class="fc" id="L115">        Map&lt;String, Object&gt; before = branchSnapshot(b);</span>
+
+<span class="fc" id="L117">        b.setName(input.name().trim());</span>
+<span class="fc" id="L118">        b.setAddress(input.address().trim());</span>
+<span class="fc" id="L119">        b.setPhone(input.phone().trim());</span>
+<span class="fc" id="L120">        b.setLat(input.lat());</span>
+<span class="fc" id="L121">        b.setLng(input.lng());</span>
+<span class="fc" id="L122">        b.setOpeningHoursJson(writeJson(input.openingHours()));</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        b.setVietQrJson(input.vietQr() == null ? null : writeJson(input.vietQr()));</span>
+<span class="fc" id="L124">        b.setShippingJson(writeJson(input.shipping()));</span>
+<span class="fc" id="L125">        b.setPickupJson(writeJson(input.pickup()));</span>
+<span class="fc" id="L126">        b.setAcceptTimeoutMinutes(input.acceptTimeoutMinutes());</span>
+<span class="fc" id="L127">        Branch saved = branchRepository.save(b);</span>
+
+<span class="fc" id="L129">        Map&lt;String, Object&gt; after = branchSnapshot(saved);</span>
+<span class="fc" id="L130">        eventPublisher.publishConfigAudit(actor, &quot;BRANCH&quot;, String.valueOf(saved.getId()),</span>
+                before, after, &quot;Cập nhật cấu hình chi nhánh&quot;);
+
+<span class="fc" id="L133">        return toDto(branchConfigCache.toCachedConfig(saved), ZonedDateTime.now(clock.withZone(VN_ZONE)));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;PickupSlot&gt; getPickupSlots(long branchId, String dateStr) {
+<span class="fc" id="L138">        CachedBranchConfig cfg = branchConfigCache.getBranchConfig(branchId);</span>
+<span class="fc" id="L139">        ZonedDateTime nowVn = ZonedDateTime.now(clock.withZone(VN_ZONE));</span>
+        LocalDate requestedDate;
+<span class="pc bpc" id="L141" title="2 of 4 branches missed.">        if (dateStr == null || dateStr.isBlank()) {</span>
+<span class="nc" id="L142">            requestedDate = nowVn.toLocalDate();</span>
+        } else {
+            try {
+<span class="fc" id="L145">                requestedDate = LocalDate.parse(dateStr.trim());</span>
+<span class="nc" id="L146">            } catch (DateTimeParseException e) {</span>
+<span class="nc" id="L147">                throw ApiException.validation(&quot;Định dạng ngày phải là YYYY-MM-DD&quot;);</span>
+<span class="fc" id="L148">            }</span>
+        }
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        if (!requestedDate.equals(nowVn.toLocalDate())) {</span>
+<span class="nc" id="L151">            return List.of();</span>
+        }
+<span class="fc" id="L153">        List&lt;PickupSlotLoad&gt; loads = orderServiceGateway.getPickupLoadWithFallback(branchId, requestedDate.toString());</span>
+<span class="fc" id="L154">        Map&lt;Long, Integer&gt; loadByEpoch = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        for (PickupSlotLoad load : loads) {</span>
+<span class="pc bpc" id="L156" title="2 of 4 branches missed.">            if (load != null &amp;&amp; load.slotStart() != null) {</span>
+<span class="fc" id="L157">                loadByEpoch.put(load.slotStart().toEpochSecond(), Math.max(0, load.bookedCount()));</span>
+            }
+<span class="fc" id="L159">        }</span>
+<span class="fc" id="L160">        return generatePickupSlots(cfg.openingHours(), cfg.pickup(), nowVn, requestedDate,</span>
+<span class="fc" id="L161">                slotStart -&gt; loadByEpoch.getOrDefault(slotStart.toEpochSecond(), 0));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public DeliveryQuote getDeliveryQuote(long branchId, double lat, double lng, long subtotal) {
+<span class="nc" id="L166">        CachedBranchConfig cfg = branchConfigCache.getBranchConfig(branchId);</span>
+<span class="nc" id="L167">        boolean openNow = computeIsOpenNow(cfg.openingHours(), ZonedDateTime.now(clock.withZone(VN_ZONE)));</span>
+<span class="nc" id="L168">        return calculateDeliveryQuote(cfg.lat(), cfg.lng(), cfg.shipping(), openNow, lat, lng, subtotal);</span>
+    }
+
+    /** Tính khoảng cách Haversine (km) giữa 2 toạ độ địa lý. */
+    public static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+<span class="fc" id="L173">        double dLat = Math.toRadians(lat2 - lat1);</span>
+<span class="fc" id="L174">        double dLng = Math.toRadians(lng2 - lng1);</span>
+<span class="fc" id="L175">        double a = Math.sin(dLat / 2.0) * Math.sin(dLat / 2.0)</span>
+<span class="fc" id="L176">                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))</span>
+<span class="fc" id="L177">                * Math.sin(dLng / 2.0) * Math.sin(dLng / 2.0);</span>
+<span class="fc" id="L178">        double c = 2.0 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0.0, 1.0 - a)));</span>
+<span class="fc" id="L179">        return EARTH_RADIUS_KM * c;</span>
+    }
+
+    /** Làm tròn lên 0,1 km (H5.2). */
+    public static double roundUpTenthKm(double rawKm) {
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        if (rawKm &lt;= 0.0) {</span>
+<span class="fc" id="L185">            return 0.0;</span>
+        }
+<span class="fc" id="L187">        return Math.ceil(rawKm * 10.0 - 1e-9) / 10.0;</span>
+    }
+
+    /** Tính báo giá giao hàng theo H5.2. */
+    public static DeliveryQuote calculateDeliveryQuote(double branchLat, double branchLng,
+                                                       ShippingPolicy shipping, boolean isOpenNow,
+                                                       double lat, double lng, long subtotal) {
+<span class="nc" id="L194">        double distanceKm = roundUpTenthKm(haversineKm(branchLat, branchLng, lat, lng));</span>
+<span class="nc" id="L195">        return calculateDeliveryQuoteForDistance(distanceKm, shipping, isOpenNow, subtotal);</span>
+    }
+
+    /** Tính báo giá giao hàng từ khoảng cách đã làm tròn 0,1 km (H5.2). */
+    public static DeliveryQuote calculateDeliveryQuoteForDistance(double distanceKm,
+                                                                  ShippingPolicy shipping,
+                                                                  boolean isOpenNow,
+                                                                  long subtotal) {
+<span class="pc bpc" id="L203" title="2 of 4 branches missed.">        if (shipping == null || !shipping.enabled()) {</span>
+<span class="nc" id="L204">            return new DeliveryQuote(false, distanceKm, 0L, 0, false, false, &quot;DELIVERY_DISABLED&quot;);</span>
+        }
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        if (distanceKm &gt; shipping.maxRadiusKm()) {</span>
+<span class="fc" id="L207">            return new DeliveryQuote(false, distanceKm, 0L, 0, false, false, &quot;OUT_OF_DELIVERY_RANGE&quot;);</span>
+        }
+<span class="fc" id="L209">        DeliveryTier matched = null;</span>
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">        if (shipping.tiers() != null) {</span>
+<span class="fc" id="L211">            List&lt;DeliveryTier&gt; sorted = shipping.tiers().stream()</span>
+<span class="fc" id="L212">                    .sorted(Comparator.comparingDouble(DeliveryTier::uptoKm))</span>
+<span class="fc" id="L213">                    .toList();</span>
+<span class="pc bpc" id="L214" title="1 of 2 branches missed.">            for (DeliveryTier tier : sorted) {</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">                if (distanceKm &lt;= tier.uptoKm()) {</span>
+<span class="fc" id="L216">                    matched = tier;</span>
+<span class="fc" id="L217">                    break;</span>
+                }
+<span class="fc" id="L219">            }</span>
+        }
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (matched == null) {</span>
+<span class="nc" id="L222">            return new DeliveryQuote(false, distanceKm, 0L, 0, false, false, &quot;OUT_OF_DELIVERY_RANGE&quot;);</span>
+        }
+<span class="pc bpc" id="L224" title="1 of 4 branches missed.">        boolean free = shipping.freeShipThreshold() != null &amp;&amp; subtotal &gt;= shipping.freeShipThreshold();</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        long fee = free ? 0L : matched.fee();</span>
+<span class="fc" id="L226">        int etaMinutes = shipping.etaBaseMinutes() + (int) Math.ceil(distanceKm * shipping.etaPerKmMinutes());</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">        if (!isOpenNow) {</span>
+<span class="fc" id="L228">            return new DeliveryQuote(false, distanceKm, fee, etaMinutes, free, true, &quot;CLOSED&quot;);</span>
+        }
+<span class="fc" id="L230">        return new DeliveryQuote(true, distanceKm, fee, etaMinutes, free, true, null);</span>
+    }
+
+    /** Tính trạng thái đang mở cửa theo múi giờ Asia/Ho_Chi_Minh. */
+    public static boolean computeIsOpenNow(List&lt;OpeningHours&gt; hours, ZonedDateTime nowVn) {
+<span class="pc bpc" id="L235" title="2 of 4 branches missed.">        if (hours == null || hours.isEmpty()) return false;</span>
+<span class="fc" id="L236">        int weekday = nowVn.getDayOfWeek().getValue(); // 1 (Mon) .. 7 (Sun)</span>
+<span class="fc bfc" id="L237" title="All 2 branches covered.">        OpeningHours today = hours.stream().filter(h -&gt; h.weekday() == weekday).findFirst().orElse(null);</span>
+<span class="pc bpc" id="L238" title="1 of 4 branches missed.">        if (today == null || today.closed()) return false;</span>
+<span class="fc" id="L239">        LocalTime open = LocalTime.parse(today.open());</span>
+<span class="fc" id="L240">        LocalTime close = LocalTime.parse(today.close());</span>
+<span class="fc" id="L241">        LocalTime nowTime = nowVn.toLocalTime();</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">        if (!close.isBefore(open)) {</span>
+<span class="fc bfc" id="L243" title="All 4 branches covered.">            return !nowTime.isBefore(open) &amp;&amp; nowTime.isBefore(close);</span>
+        }
+<span class="nc bnc" id="L245" title="All 4 branches missed.">        return !nowTime.isBefore(open) || nowTime.isBefore(close);</span>
+    }
+
+    /** Sinh danh sách khung giờ nhận (chỉ hôm nay, sau now + leadMinutes, end &lt;= close). */
+    public static List&lt;PickupSlot&gt; generatePickupSlots(
+            List&lt;OpeningHours&gt; hours,
+            PickupConfig pickup,
+            ZonedDateTime nowVn,
+            LocalDate requestedDate,
+            Function&lt;OffsetDateTime, Integer&gt; bookedLookup
+    ) {
+<span class="fc" id="L256">        LocalDate today = nowVn.toLocalDate();</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        if (!requestedDate.equals(today)) {</span>
+<span class="fc" id="L258">            return List.of();</span>
+        }
+<span class="pc bpc" id="L260" title="3 of 6 branches missed.">        if (pickup == null || pickup.slotMinutes() &lt;= 0 || pickup.maxOrdersPerSlot() &lt;= 0) {</span>
+<span class="nc" id="L261">            return List.of();</span>
+        }
+<span class="fc" id="L263">        int weekday = today.getDayOfWeek().getValue();</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">        OpeningHours oh = hours.stream().filter(h -&gt; h.weekday() == weekday).findFirst().orElse(null);</span>
+<span class="pc bpc" id="L265" title="2 of 4 branches missed.">        if (oh == null || oh.closed()) {</span>
+<span class="nc" id="L266">            return List.of();</span>
+        }
+<span class="fc" id="L268">        LocalTime openTime = LocalTime.parse(oh.open());</span>
+<span class="fc" id="L269">        LocalTime closeTime = LocalTime.parse(oh.close());</span>
+<span class="fc" id="L270">        OffsetDateTime openDt = today.atTime(openTime).atZone(VN_ZONE).toOffsetDateTime();</span>
+<span class="fc" id="L271">        OffsetDateTime closeDt = today.atTime(closeTime).atZone(VN_ZONE).toOffsetDateTime();</span>
+<span class="fc" id="L272">        OffsetDateTime minStart = nowVn.toOffsetDateTime().plusMinutes(pickup.leadMinutes());</span>
+
+<span class="fc" id="L274">        List&lt;PickupSlot&gt; slots = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L275">        OffsetDateTime cursor = openDt;</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">        while (!cursor.plusMinutes(pickup.slotMinutes()).isAfter(closeDt)) {</span>
+<span class="fc" id="L277">            OffsetDateTime slotEnd = cursor.plusMinutes(pickup.slotMinutes());</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">            if (!cursor.isBefore(minStart)) {</span>
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">                int booked = bookedLookup == null ? 0 : Math.max(0, bookedLookup.apply(cursor));</span>
+<span class="fc" id="L280">                int remaining = Math.max(0, pickup.maxOrdersPerSlot() - booked);</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">                slots.add(new PickupSlot(cursor, slotEnd, remaining, remaining &gt; 0));</span>
+            }
+<span class="fc" id="L283">            cursor = slotEnd;</span>
+<span class="fc" id="L284">        }</span>
+<span class="fc" id="L285">        return slots;</span>
+    }
+
+    public List&lt;OpeningHours&gt; parseOpeningHours(String json) {
+<span class="nc" id="L289">        return branchConfigCache.parseOpeningHours(json);</span>
+    }
+
+    private BranchDto toDto(CachedBranchConfig cfg, ZonedDateTime nowVn) {
+<span class="fc" id="L293">        boolean openNow = computeIsOpenNow(cfg.openingHours(), nowVn);</span>
+<span class="fc" id="L294">        return new BranchDto(</span>
+<span class="fc" id="L295">                cfg.id(), cfg.name(), cfg.address(), cfg.phone(),</span>
+<span class="fc" id="L296">                cfg.lat(), cfg.lng(), cfg.openingHours(), openNow,</span>
+<span class="fc" id="L297">                cfg.vietQr(), cfg.shipping(), cfg.pickup(), cfg.acceptTimeoutMinutes()</span>
+        );
+    }
+
+    private Map&lt;String, Object&gt; branchSnapshot(Branch b) {
+<span class="fc" id="L302">        Map&lt;String, Object&gt; map = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L303">        map.put(&quot;name&quot;, b.getName());</span>
+<span class="fc" id="L304">        map.put(&quot;address&quot;, b.getAddress());</span>
+<span class="fc" id="L305">        map.put(&quot;phone&quot;, b.getPhone());</span>
+<span class="fc" id="L306">        map.put(&quot;lat&quot;, b.getLat());</span>
+<span class="fc" id="L307">        map.put(&quot;lng&quot;, b.getLng());</span>
+<span class="fc" id="L308">        map.put(&quot;acceptTimeoutMinutes&quot;, b.getAcceptTimeoutMinutes());</span>
+<span class="fc" id="L309">        return map;</span>
+    }
+
+    private String writeJson(Object obj) {
+        try {
+<span class="fc" id="L314">            return objectMapper.writeValueAsString(obj);</span>
+<span class="nc" id="L315">        } catch (Exception e) {</span>
+<span class="nc" id="L316">            throw ApiException.validation(&quot;Không tuần tự hoá được dữ liệu cấu hình&quot;);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

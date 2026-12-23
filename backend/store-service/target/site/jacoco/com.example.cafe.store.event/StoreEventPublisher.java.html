@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StoreEventPublisher.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.event</a> &gt; <span class="el_source">StoreEventPublisher.java</span></div><h1>StoreEventPublisher.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.event;
+
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.store.dto.StoreDtos.DiningTableDto;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.time.Clock;
+import java.util.Map;
+
+/**
+ * Phát sự kiện Kafka (table.events, audit.events) theo EventEnvelope sau khi DB commit (B9).
+ */
+@Component
+public class StoreEventPublisher {
+<span class="fc" id="L27">    private static final Logger log = LoggerFactory.getLogger(StoreEventPublisher.class);</span>
+    private static final String PRODUCER = &quot;store-service&quot;;
+
+<span class="nc" id="L30">    public record OutboundKafkaEvent(String topic, String key, EventEnvelope&lt;?&gt; envelope) {}</span>
+
+    private final ApplicationEventPublisher appEvents;
+    private final KafkaTemplate&lt;String, String&gt; kafka;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    public StoreEventPublisher(ApplicationEventPublisher appEvents,
+                               KafkaTemplate&lt;String, String&gt; kafka,
+                               ObjectMapper objectMapper,
+<span class="nc" id="L40">                               Clock clock) {</span>
+<span class="nc" id="L41">        this.appEvents = appEvents;</span>
+<span class="nc" id="L42">        this.kafka = kafka;</span>
+<span class="nc" id="L43">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L44">        this.clock = clock;</span>
+<span class="nc" id="L45">    }</span>
+
+    public void publishTableStatusChanged(DiningTableDto table) {
+<span class="nc" id="L48">        EventEnvelope&lt;DiningTableDto&gt; envelope = EventEnvelope.of(</span>
+<span class="nc" id="L49">                EventPayloads.TABLE_STATUS_CHANGED, PRODUCER, currentTraceId(), table, clock);</span>
+<span class="nc" id="L50">        appEvents.publishEvent(new OutboundKafkaEvent(Topics.TABLE_EVENTS, String.valueOf(table.id()), envelope));</span>
+<span class="nc" id="L51">    }</span>
+
+    public void publishConfigAudit(AuthContext actor, String entityType, String entityId,
+                                   Map&lt;String, Object&gt; before, Map&lt;String, Object&gt; after, String reason) {
+<span class="nc bnc" id="L55" title="All 4 branches missed.">        long actorId = (actor != null &amp;&amp; actor.userId() != null) ? actor.userId() : 0L;</span>
+<span class="nc bnc" id="L56" title="All 4 branches missed.">        String actorRole = (actor != null &amp;&amp; actor.role() != null) ? actor.role() : &quot;SYSTEM&quot;;</span>
+<span class="nc" id="L57">        String traceId = currentTraceId();</span>
+<span class="nc" id="L58">        EventPayloads.AuditEventPayload payload = new EventPayloads.AuditEventPayload(</span>
+                actorId, actorRole, actorRole, &quot;CONFIG_CHANGE&quot;, entityType, entityId,
+<span class="nc" id="L60">                before, after, reason, traceId, TimeUtil.nowVn(clock));</span>
+<span class="nc" id="L61">        EventEnvelope&lt;EventPayloads.AuditEventPayload&gt; envelope = EventEnvelope.of(</span>
+                EventPayloads.AUDIT_RECORDED, PRODUCER, traceId, payload, clock);
+<span class="nc" id="L63">        appEvents.publishEvent(new OutboundKafkaEvent(Topics.AUDIT_EVENTS, entityId, envelope));</span>
+<span class="nc" id="L64">    }</span>
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onOutbound(OutboundKafkaEvent event) {
+        try {
+<span class="nc" id="L69">            String json = objectMapper.writeValueAsString(event.envelope());</span>
+<span class="nc" id="L70">            kafka.send(event.topic(), event.key(), json).whenComplete((res, ex) -&gt; {</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">                if (ex != null) {</span>
+<span class="nc" id="L72">                    log.warn(&quot;Kafka send failed for {} on {}: {}&quot;,</span>
+<span class="nc" id="L73">                            event.envelope().eventType(), event.topic(), ex.getMessage());</span>
+                }
+<span class="nc" id="L75">            });</span>
+<span class="nc" id="L76">        } catch (Exception e) {</span>
+<span class="nc" id="L77">            log.warn(&quot;Kafka serialize/send failed for {} on {}: {}&quot;,</span>
+<span class="nc" id="L78">                    event.envelope().eventType(), event.topic(), e.getMessage());</span>
+<span class="nc" id="L79">        }</span>
+<span class="nc" id="L80">    }</span>
+
+    private String currentTraceId() {
+<span class="nc" id="L83">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        return traceId == null ? &quot;&quot; : traceId;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

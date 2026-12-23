@@ -11,6 +11,7 @@ import com.example.cafe.recommendation.client.ProductClient.SummariesRequest;
 import com.example.cafe.recommendation.config.EurekaMetadataConfig;
 import com.example.cafe.recommendation.config.RecommendationExceptionHandler;
 import com.example.cafe.recommendation.controller.QuizController;
+import com.example.cafe.recommendation.service.QuizService;
 import com.example.cafe.recommendation.service.RecommendationKafkaListener;
 import com.example.cafe.recommendation.service.RecommendationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -268,7 +269,8 @@ class RecommendationServiceTest {
 
     @Test
     void quizReturns503FeatureUnavailableWhenTier1() throws Exception {
-        QuizController quizController = new QuizController(1, recommendationService);
+        QuizService quizService = new QuizService(productClient, redisTemplate, objectMapper);
+        QuizController quizController = new QuizController(1, quizService);
 
         assertThatThrownBy(quizController::getQuiz)
                 .isInstanceOf(ApiException.class)

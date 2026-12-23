@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReservationController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.controller</a> &gt; <span class="el_source">ReservationController.java</span></div><h1>ReservationController.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.controller;
+
+import com.cafe.common.security.Authenticated;
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.security.RequireRole;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.store.dto.StoreDtos.*;
+import com.example.cafe.store.service.ReservationService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping(&quot;/api/store/reservations&quot;)
+public class ReservationController {
+    private final ReservationService reservationService;
+
+<span class="nc" id="L20">    public ReservationController(ReservationService reservationService) {</span>
+<span class="nc" id="L21">        this.reservationService = reservationService;</span>
+<span class="nc" id="L22">    }</span>
+
+    @GetMapping(&quot;/availability&quot;)
+    public List&lt;ReservationSlot&gt; availability(@RequestParam(required = false) String date,
+                                              @RequestParam(defaultValue = &quot;2&quot;) int partySize,
+                                              @RequestParam(required = false) Long branchId,
+                                              AuthContext user) {
+<span class="nc bnc" id="L29" title="All 2 branches missed.">        long targetBranch = branchId != null ? branchId : user.branchId();</span>
+<span class="nc" id="L30">        return reservationService.getAvailability(targetBranch, date, partySize);</span>
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @RequireRole(&quot;CUSTOMER&quot;)
+    public ReservationDto create(@Valid @RequestBody ReservationCreateRequest request, AuthContext user) {
+<span class="nc" id="L37">        return reservationService.create(request, user);</span>
+    }
+
+    @GetMapping(&quot;/mine&quot;)
+    @RequireRole(&quot;CUSTOMER&quot;)
+    public List&lt;ReservationDto&gt; listMine(AuthContext user) {
+<span class="nc" id="L43">        return reservationService.listMine(user);</span>
+    }
+
+    @DeleteMapping(&quot;/{id}&quot;)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Authenticated
+    public void cancelMine(@PathVariable Long id, AuthContext user) {
+<span class="nc" id="L50">        reservationService.cancelByCustomer(id, user);</span>
+<span class="nc" id="L51">    }</span>
+
+    @GetMapping
+    @RequirePerm(&quot;RESERVATION_MANAGE&quot;)
+    public List&lt;ReservationDto&gt; listForStaff(@RequestParam(required = false) String date,
+                                             @RequestParam(required = false) String status,
+                                             AuthContext user) {
+<span class="nc" id="L58">        return reservationService.listForStaff(user.branchId(), date, status);</span>
+    }
+
+    @PostMapping(&quot;/{id}/confirm&quot;)
+    @RequirePerm(&quot;RESERVATION_MANAGE&quot;)
+    public ReservationDto confirm(@PathVariable Long id,
+                                  @RequestBody(required = false) ReservationTableAssignRequest body) {
+<span class="nc bnc" id="L65" title="All 2 branches missed.">        return reservationService.confirm(id, body == null ? null : body.tableId());</span>
+    }
+
+    @PostMapping(&quot;/{id}/seat&quot;)
+    @RequirePerm(&quot;RESERVATION_MANAGE&quot;)
+    public ReservationDto seat(@PathVariable Long id,
+                               @RequestBody(required = false) ReservationTableAssignRequest body) {
+<span class="nc bnc" id="L72" title="All 2 branches missed.">        return reservationService.seat(id, body == null ? null : body.tableId());</span>
+    }
+
+    @PostMapping(&quot;/{id}/cancel&quot;)
+    @RequirePerm(&quot;RESERVATION_MANAGE&quot;)
+    public ReservationDto cancel(@PathVariable Long id) {
+<span class="nc" id="L78">        return reservationService.cancelByStaff(id);</span>
+    }
+
+    @PostMapping(&quot;/{id}/no-show&quot;)
+    @RequirePerm(&quot;RESERVATION_MANAGE&quot;)
+    public ReservationDto noShow(@PathVariable Long id) {
+<span class="nc" id="L84">        return reservationService.markNoShow(id);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

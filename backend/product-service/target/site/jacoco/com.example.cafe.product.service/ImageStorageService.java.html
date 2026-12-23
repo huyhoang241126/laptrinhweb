@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImageStorageService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.service</a> &gt; <span class="el_source">ImageStorageService.java</span></div><h1>ImageStorageService.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.UUID;
+
+@Service
+public class ImageStorageService {
+    public static final long MAX_BYTES = 2L * 1024 * 1024; // 2 MB
+
+    private final Path uploadDir;
+
+<span class="nc" id="L24">    public ImageStorageService(@Value(&quot;${app.upload-dir:/app/uploads/products}&quot;) String uploadDir) {</span>
+<span class="nc" id="L25">        this.uploadDir = Paths.get(uploadDir).toAbsolutePath().normalize();</span>
+<span class="nc" id="L26">    }</span>
+
+    public String storeProductImage(Long productId, MultipartFile file) {
+<span class="nc bnc" id="L29" title="All 4 branches missed.">        if (file == null || file.isEmpty()) {</span>
+<span class="nc" id="L30">            throw ApiException.validation(&quot;Thiếu tệp ảnh&quot;);</span>
+        }
+<span class="nc bnc" id="L32" title="All 2 branches missed.">        if (file.getSize() &gt; MAX_BYTES) {</span>
+<span class="nc" id="L33">            throw new ApiException(ErrorCode.FILE_TOO_LARGE, &quot;Tệp vượt quá 2 MB&quot;);</span>
+        }
+        byte[] bytes;
+        try {
+<span class="nc" id="L37">            bytes = file.getBytes();</span>
+<span class="nc" id="L38">        } catch (IOException e) {</span>
+<span class="nc" id="L39">            throw ApiException.validation(&quot;Không đọc được tệp ảnh&quot;);</span>
+<span class="nc" id="L40">        }</span>
+<span class="nc bnc" id="L41" title="All 2 branches missed.">        if (bytes.length &gt; MAX_BYTES) {</span>
+<span class="nc" id="L42">            throw new ApiException(ErrorCode.FILE_TOO_LARGE, &quot;Tệp vượt quá 2 MB&quot;);</span>
+        }
+<span class="nc" id="L44">        String ext = detectImageExtension(bytes);</span>
+<span class="nc bnc" id="L45" title="All 2 branches missed.">        if (ext == null) {</span>
+<span class="nc" id="L46">            throw new ApiException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, &quot;Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP&quot;);</span>
+        }
+
+<span class="nc" id="L49">        String filename = &quot;p&quot; + productId + &quot;-&quot; + UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;).substring(0, 12) + &quot;.&quot; + ext;</span>
+        try {
+<span class="nc" id="L51">            Files.createDirectories(uploadDir);</span>
+<span class="nc" id="L52">            Path target = uploadDir.resolve(filename).normalize();</span>
+<span class="nc bnc" id="L53" title="All 2 branches missed.">            if (!target.startsWith(uploadDir)) {</span>
+<span class="nc" id="L54">                throw ApiException.validation(&quot;Tên tệp không hợp lệ&quot;);</span>
+            }
+<span class="nc" id="L56">            Files.write(target, bytes);</span>
+<span class="nc" id="L57">        } catch (IOException e) {</span>
+<span class="nc" id="L58">            throw new ApiException(ErrorCode.INTERNAL_ERROR, &quot;Không lưu được tệp ảnh&quot;);</span>
+<span class="nc" id="L59">        }</span>
+<span class="nc" id="L60">        return &quot;/api/products/images/&quot; + filename;</span>
+    }
+
+    public StoredImage loadImage(String filename) {
+<span class="nc bnc" id="L64" title="All 10 branches missed.">        if (filename == null || filename.isBlank() || filename.contains(&quot;..&quot;) || filename.contains(&quot;/&quot;) || filename.contains(&quot;\\&quot;)) {</span>
+<span class="nc" id="L65">            throw ApiException.notFound(&quot;Không tìm thấy ảnh&quot;);</span>
+        }
+<span class="nc" id="L67">        Path target = uploadDir.resolve(filename).normalize();</span>
+<span class="nc bnc" id="L68" title="All 4 branches missed.">        if (!target.startsWith(uploadDir) || !Files.exists(target)) {</span>
+<span class="nc" id="L69">            throw ApiException.notFound(&quot;Không tìm thấy ảnh&quot;);</span>
+        }
+        try {
+<span class="nc" id="L72">            Resource resource = new UrlResource(target.toUri());</span>
+<span class="nc" id="L73">            MediaType mediaType = mediaTypeForFilename(filename);</span>
+<span class="nc" id="L74">            return new StoredImage(resource, mediaType);</span>
+<span class="nc" id="L75">        } catch (Exception e) {</span>
+<span class="nc" id="L76">            throw ApiException.notFound(&quot;Không tìm thấy ảnh&quot;);</span>
+        }
+    }
+
+    public static String detectImageExtension(byte[] b) {
+<span class="pc bpc" id="L81" title="2 of 4 branches missed.">        if (b == null || b.length &lt; 12) return null;</span>
+        // JPEG: FF D8 FF
+<span class="pc bpc" id="L83" title="2 of 6 branches missed.">        if ((b[0] &amp; 0xFF) == 0xFF &amp;&amp; (b[1] &amp; 0xFF) == 0xD8 &amp;&amp; (b[2] &amp; 0xFF) == 0xFF) {</span>
+<span class="fc" id="L84">            return &quot;jpg&quot;;</span>
+        }
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+<span class="pc bpc" id="L87" title="7 of 16 branches missed.">        if ((b[0] &amp; 0xFF) == 0x89 &amp;&amp; b[1] == 0x50 &amp;&amp; b[2] == 0x4E &amp;&amp; b[3] == 0x47</span>
+                &amp;&amp; b[4] == 0x0D &amp;&amp; b[5] == 0x0A &amp;&amp; b[6] == 0x1A &amp;&amp; b[7] == 0x0A) {
+<span class="fc" id="L89">            return &quot;png&quot;;</span>
+        }
+        // WebP: RIFF....WEBP
+<span class="pc bpc" id="L92" title="7 of 16 branches missed.">        if (b[0] == 'R' &amp;&amp; b[1] == 'I' &amp;&amp; b[2] == 'F' &amp;&amp; b[3] == 'F'</span>
+                &amp;&amp; b[8] == 'W' &amp;&amp; b[9] == 'E' &amp;&amp; b[10] == 'B' &amp;&amp; b[11] == 'P') {
+<span class="fc" id="L94">            return &quot;webp&quot;;</span>
+        }
+<span class="fc" id="L96">        return null;</span>
+    }
+
+    private MediaType mediaTypeForFilename(String filename) {
+<span class="nc" id="L100">        String lower = filename.toLowerCase();</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        if (lower.endsWith(&quot;.png&quot;)) return MediaType.IMAGE_PNG;</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        if (lower.endsWith(&quot;.webp&quot;)) return MediaType.parseMediaType(&quot;image/webp&quot;);</span>
+<span class="nc" id="L103">        return MediaType.IMAGE_JPEG;</span>
+    }
+
+<span class="nc" id="L106">    public record StoredImage(Resource resource, MediaType mediaType) {}</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

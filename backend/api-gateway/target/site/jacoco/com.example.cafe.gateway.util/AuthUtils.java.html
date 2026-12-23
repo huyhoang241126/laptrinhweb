@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthUtils.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">api-gateway</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.gateway.util</a> &gt; <span class="el_source">AuthUtils.java</span></div><h1>AuthUtils.java</h1><pre class="source lang-java linenums">package com.example.cafe.gateway.util;
+
+import com.example.cafe.gateway.dto.ErrorResponse;
+import com.example.cafe.gateway.filter.CorrelationIdFilter;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.UUID;
+
+public final class AuthUtils {
+<span class="fc" id="L24">    private static final ObjectMapper MAPPER = new ObjectMapper();</span>
+<span class="fc" id="L25">    public static final ZoneOffset VN = ZoneOffset.ofHours(7);</span>
+    public static final int MIN_SECRET_BYTES = 32;
+
+    private AuthUtils() {}
+
+    public static byte[] validateAndDecodeSecret(String secret) {
+<span class="fc bfc" id="L31" title="All 4 branches covered.">        if (secret == null || secret.isBlank()) {</span>
+<span class="fc" id="L32">            throw new IllegalStateException(&quot;JWT_SECRET must be set and at least 32 bytes long&quot;);</span>
+        }
+<span class="fc" id="L34">        String trimmed = secret.trim();</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        if (&quot;CHANGE_ME&quot;.equalsIgnoreCase(trimmed)) {</span>
+<span class="fc" id="L36">            throw new IllegalStateException(&quot;JWT_SECRET must not be the default placeholder CHANGE_ME&quot;);</span>
+        }
+        byte[] keyBytes;
+        try {
+<span class="fc" id="L40">            byte[] decoded = Decoders.BASE64.decode(trimmed);</span>
+<span class="pc bpc" id="L41" title="1 of 2 branches missed.">            if (decoded.length &gt;= MIN_SECRET_BYTES) {</span>
+<span class="fc" id="L42">                keyBytes = decoded;</span>
+            } else {
+<span class="nc" id="L44">                keyBytes = trimmed.getBytes(StandardCharsets.UTF_8);</span>
+            }
+<span class="fc" id="L46">        } catch (Exception e) {</span>
+<span class="fc" id="L47">            keyBytes = trimmed.getBytes(StandardCharsets.UTF_8);</span>
+<span class="fc" id="L48">        }</span>
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        if (keyBytes.length &lt; MIN_SECRET_BYTES) {</span>
+<span class="fc" id="L50">            throw new IllegalStateException(&quot;JWT_SECRET must be at least 32 bytes long (got &quot; + keyBytes.length + &quot;)&quot;);</span>
+        }
+<span class="fc" id="L52">        return keyBytes;</span>
+    }
+
+    public static SecretKey getSigningKey(String secret) {
+<span class="fc" id="L56">        return Keys.hmacShaKeyFor(validateAndDecodeSecret(secret));</span>
+    }
+
+    public static ErrorResponse buildError(ServerWebExchange exchange, HttpStatus status, String code, String msg) {
+<span class="fc" id="L60">        String traceId = exchange.getAttribute(CorrelationIdFilter.CORRELATION_ID_HEADER);</span>
+<span class="pc bpc" id="L61" title="3 of 4 branches missed.">        if (traceId == null || traceId.isBlank()) {</span>
+<span class="fc" id="L62">            traceId = UUID.randomUUID().toString();</span>
+        }
+<span class="fc" id="L64">        String ts = OffsetDateTime.now(VN).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);</span>
+<span class="fc" id="L65">        return new ErrorResponse(ts, status.value(), code, msg,</span>
+<span class="fc" id="L66">                exchange.getRequest().getPath().value(), traceId, List.of(), null);</span>
+    }
+
+    public static Mono&lt;Void&gt; writeError(ServerWebExchange exchange, HttpStatus status, String code, String msg) {
+<span class="fc" id="L70">        ServerHttpResponse response = exchange.getResponse();</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">        if (response.isCommitted()) {</span>
+<span class="nc" id="L72">            return Mono.empty();</span>
+        }
+<span class="fc" id="L74">        ErrorResponse err = buildError(exchange, status, code, msg);</span>
+<span class="fc" id="L75">        response.setStatusCode(status);</span>
+<span class="fc" id="L76">        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);</span>
+<span class="fc" id="L77">        response.getHeaders().set(CorrelationIdFilter.CORRELATION_ID_HEADER, err.traceId());</span>
+<span class="fc" id="L78">        String instanceId = exchange.getAttribute(CorrelationIdFilter.INSTANCE_ID_HEADER);</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        if (instanceId != null) {</span>
+<span class="nc" id="L80">            response.getHeaders().set(CorrelationIdFilter.INSTANCE_ID_HEADER, instanceId);</span>
+        }
+        try {
+<span class="fc" id="L83">            byte[] bytes = MAPPER.writeValueAsBytes(err);</span>
+<span class="fc" id="L84">            DataBuffer buffer = response.bufferFactory().wrap(bytes);</span>
+<span class="fc" id="L85">            return response.writeWith(Mono.just(buffer));</span>
+<span class="nc" id="L86">        } catch (Exception e) {</span>
+<span class="nc" id="L87">            return response.setComplete();</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

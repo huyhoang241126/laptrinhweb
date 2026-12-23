@@ -1,0 +1,426 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReportIngestionService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">report-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.report.service</a> &gt; <span class="el_source">ReportIngestionService.java</span></div><h1>ReportIngestionService.java</h1><pre class="source lang-java linenums">package com.example.cafe.report.service;
+
+import com.cafe.common.util.TimeUtil;
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.example.cafe.report.config.CacheConfig;
+import com.example.cafe.report.entity.AuditLogEntity;
+import com.example.cafe.report.entity.FactCogsEntity;
+import com.example.cafe.report.entity.FactOrderEntity;
+import com.example.cafe.report.entity.FactOrderItemEntity;
+import com.example.cafe.report.entity.FactPaymentEntity;
+import com.example.cafe.report.entity.ProcessedEventEntity;
+import com.example.cafe.report.entity.ProcessedEventId;
+import com.example.cafe.report.repository.AuditLogRepository;
+import com.example.cafe.report.repository.FactCogsRepository;
+import com.example.cafe.report.repository.FactOrderItemRepository;
+import com.example.cafe.report.repository.FactOrderRepository;
+import com.example.cafe.report.repository.FactPaymentRepository;
+import com.example.cafe.report.repository.ProcessedEventRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class ReportIngestionService {
+
+<span class="fc" id="L39">    private static final Logger log = LoggerFactory.getLogger(ReportIngestionService.class);</span>
+<span class="fc" id="L40">    public static final String CONSUMER_NAME = &quot;report-service&quot;;</span>
+
+    private final FactOrderRepository factOrderRepo;
+    private final FactOrderItemRepository factOrderItemRepo;
+    private final FactPaymentRepository factPaymentRepo;
+    private final FactCogsRepository factCogsRepo;
+    private final AuditLogRepository auditLogRepo;
+    private final ProcessedEventRepository processedEventRepo;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+<span class="fc" id="L51">    public ReportIngestionService(FactOrderRepository factOrderRepo,</span>
+                                  FactOrderItemRepository factOrderItemRepo,
+                                  FactPaymentRepository factPaymentRepo,
+                                  FactCogsRepository factCogsRepo,
+                                  AuditLogRepository auditLogRepo,
+                                  ProcessedEventRepository processedEventRepo,
+                                  ObjectMapper objectMapper,
+                                  Clock clock) {
+<span class="fc" id="L59">        this.factOrderRepo = factOrderRepo;</span>
+<span class="fc" id="L60">        this.factOrderItemRepo = factOrderItemRepo;</span>
+<span class="fc" id="L61">        this.factPaymentRepo = factPaymentRepo;</span>
+<span class="fc" id="L62">        this.factCogsRepo = factCogsRepo;</span>
+<span class="fc" id="L63">        this.auditLogRepo = auditLogRepo;</span>
+<span class="fc" id="L64">        this.processedEventRepo = processedEventRepo;</span>
+<span class="fc" id="L65">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L66">        this.clock = clock;</span>
+<span class="fc" id="L67">    }</span>
+
+    @Transactional
+    public void handleOrderEventMessage(String message) throws Exception {
+<span class="fc" id="L71">        EventEnvelope&lt;JsonNode&gt; envelope = parseEnvelope(message);</span>
+<span class="pc bpc" id="L72" title="1 of 4 branches missed.">        if (envelope == null || isDuplicate(envelope.eventId())) {</span>
+<span class="fc" id="L73">            return;</span>
+        }
+<span class="fc" id="L75">        String type = envelope.eventType();</span>
+<span class="fc" id="L76">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">        if (payload != null) {</span>
+<span class="pc bpc" id="L78" title="1 of 4 branches missed.">            if (EventPayloads.ORDER_CREATED.equals(type) || EventPayloads.ORDER_ITEMS_ADDED.equals(type)) {</span>
+<span class="fc" id="L79">                applyOrderSnapshot(payload, resolveEventTime(envelope, null));</span>
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">            } else if (EventPayloads.ORDER_STATUS_CHANGED.equals(type)) {</span>
+<span class="fc" id="L81">                EventPayloads.OrderStatusChangedPayload statusPayload =</span>
+<span class="fc" id="L82">                        objectMapper.treeToValue(payload, EventPayloads.OrderStatusChangedPayload.class);</span>
+<span class="fc" id="L83">                applyOrderStatusChanged(statusPayload, resolveEventTime(envelope, statusPayload.at()));</span>
+            }
+        }
+<span class="fc" id="L86">        markProcessed(envelope.eventId());</span>
+<span class="fc" id="L87">    }</span>
+
+    @Transactional
+    public void handlePaymentEventMessage(String message) throws Exception {
+<span class="fc" id="L91">        EventEnvelope&lt;JsonNode&gt; envelope = parseEnvelope(message);</span>
+<span class="pc bpc" id="L92" title="1 of 4 branches missed.">        if (envelope == null || isDuplicate(envelope.eventId())) {</span>
+<span class="fc" id="L93">            return;</span>
+        }
+<span class="fc" id="L95">        String type = envelope.eventType();</span>
+<span class="fc" id="L96">        JsonNode payload = envelope.payload();</span>
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">        if (payload != null) {</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">            if (EventPayloads.PAYMENT_COMPLETED.equals(type)) {</span>
+<span class="fc" id="L99">                EventPayloads.PaymentCompletedPayload p =</span>
+<span class="fc" id="L100">                        objectMapper.treeToValue(payload, EventPayloads.PaymentCompletedPayload.class);</span>
+<span class="fc" id="L101">                applyPaymentCompleted(p, resolveEventTime(envelope, p.at()));</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">            } else if (EventPayloads.REFUND_PROCESSED.equals(type)) {</span>
+<span class="fc" id="L103">                EventPayloads.RefundEventPayload r =</span>
+<span class="fc" id="L104">                        objectMapper.treeToValue(payload, EventPayloads.RefundEventPayload.class);</span>
+<span class="fc" id="L105">                applyRefundProcessed(r, resolveEventTime(envelope, r.at()));</span>
+            }
+        }
+<span class="fc" id="L108">        markProcessed(envelope.eventId());</span>
+<span class="fc" id="L109">    }</span>
+
+    @Transactional
+    public void handleInventoryEventMessage(String message) throws Exception {
+<span class="fc" id="L113">        EventEnvelope&lt;JsonNode&gt; envelope = parseEnvelope(message);</span>
+<span class="pc bpc" id="L114" title="2 of 4 branches missed.">        if (envelope == null || isDuplicate(envelope.eventId())) {</span>
+<span class="nc" id="L115">            return;</span>
+        }
+<span class="pc bpc" id="L117" title="2 of 4 branches missed.">        if (EventPayloads.CONSUMED.equals(envelope.eventType()) &amp;&amp; envelope.payload() != null) {</span>
+<span class="fc" id="L118">            EventPayloads.InventoryConsumedPayload payload =</span>
+<span class="fc" id="L119">                    objectMapper.treeToValue(envelope.payload(), EventPayloads.InventoryConsumedPayload.class);</span>
+<span class="fc" id="L120">            applyInventoryConsumed(payload, resolveEventTime(envelope, null));</span>
+        }
+<span class="fc" id="L122">        markProcessed(envelope.eventId());</span>
+<span class="fc" id="L123">    }</span>
+
+    @Transactional
+    public void handleAuditEventMessage(String message) throws Exception {
+<span class="fc" id="L127">        EventEnvelope&lt;JsonNode&gt; envelope = parseEnvelope(message);</span>
+<span class="pc bpc" id="L128" title="2 of 4 branches missed.">        if (envelope == null || isDuplicate(envelope.eventId())) {</span>
+<span class="nc" id="L129">            return;</span>
+        }
+<span class="pc bpc" id="L131" title="2 of 4 branches missed.">        if (EventPayloads.AUDIT_RECORDED.equals(envelope.eventType()) &amp;&amp; envelope.payload() != null) {</span>
+<span class="fc" id="L132">            EventPayloads.AuditEventPayload payload =</span>
+<span class="fc" id="L133">                    objectMapper.treeToValue(envelope.payload(), EventPayloads.AuditEventPayload.class);</span>
+<span class="fc" id="L134">            applyAuditRecorded(payload, envelope);</span>
+        }
+<span class="fc" id="L136">        markProcessed(envelope.eventId());</span>
+<span class="fc" id="L137">    }</span>
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheConfig.REPORT_OVERVIEW_CACHE, allEntries = true)
+    public void rebuildFacts() {
+<span class="fc" id="L142">        factOrderItemRepo.deleteAllInBatch();</span>
+<span class="fc" id="L143">        factPaymentRepo.deleteAllInBatch();</span>
+<span class="fc" id="L144">        factCogsRepo.deleteAllInBatch();</span>
+<span class="fc" id="L145">        factOrderRepo.deleteAllInBatch();</span>
+<span class="fc" id="L146">        processedEventRepo.deleteAllInBatch();</span>
+<span class="fc" id="L147">        log.info(&quot;Rebuilt report fact tables and processed_event (audit_log preserved)&quot;);</span>
+<span class="fc" id="L148">    }</span>
+
+    private void applyOrderSnapshot(JsonNode payload, Instant fallbackTime) {
+<span class="fc" id="L151">        Long orderId = nullableLong(payload, &quot;id&quot;);</span>
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">        if (orderId == null) {</span>
+<span class="nc" id="L153">            orderId = nullableLong(payload, &quot;orderId&quot;);</span>
+        }
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        if (orderId == null) {</span>
+<span class="nc" id="L156">            log.warn(&quot;Order snapshot event missing id/orderId&quot;);</span>
+<span class="nc" id="L157">            return;</span>
+        }
+
+<span class="fc" id="L160">        Instant eventAt = parseInstant(payload.get(&quot;updatedAt&quot;));</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        if (eventAt == null) {</span>
+<span class="nc" id="L162">            eventAt = parseInstant(payload.get(&quot;createdAt&quot;));</span>
+        }
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        if (eventAt == null) {</span>
+<span class="nc" id="L165">            eventAt = fallbackTime;</span>
+        }
+
+<span class="fc" id="L168">        FactOrderEntity order = factOrderRepo.findById(orderId).orElse(null);</span>
+<span class="pc bpc" id="L169" title="1 of 4 branches missed.">        boolean isPlaceholder = (order == null || order.getStatus() == null);</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        if (order == null) {</span>
+<span class="fc" id="L171">            order = new FactOrderEntity(orderId, eventAt);</span>
+        }
+
+<span class="fc" id="L174">        String code = nullableText(payload, &quot;code&quot;);</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">        if (code != null) {</span>
+<span class="fc" id="L176">            order.setOrderCode(code);</span>
+        }
+<span class="fc" id="L178">        Long branchId = nullableLong(payload, &quot;branchId&quot;);</span>
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        if (branchId != null) {</span>
+<span class="fc" id="L180">            order.setBranchId(branchId);</span>
+<span class="pc bnc" id="L181" title="All 2 branches missed.">        } else if (order.getBranchId() == null) {</span>
+<span class="nc" id="L182">            order.setBranchId(1L);</span>
+        }
+<span class="fc" id="L184">        String channel = nullableText(payload, &quot;channel&quot;);</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        if (channel != null) {</span>
+<span class="fc" id="L186">            order.setChannel(channel);</span>
+        }
+<span class="fc" id="L188">        Long customerId = nullableLong(payload, &quot;customerId&quot;);</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        if (customerId != null) {</span>
+<span class="fc" id="L190">            order.setCustomerId(customerId);</span>
+        }
+
+<span class="fc" id="L193">        String paymentMethod = nullableText(payload, &quot;paymentMethod&quot;);</span>
+<span class="pc bpc" id="L194" title="1 of 4 branches missed.">        if (paymentMethod != null &amp;&amp; !paymentMethod.isBlank()) {</span>
+<span class="fc" id="L195">            order.setPaymentMethod(paymentMethod);</span>
+        }
+
+<span class="fc" id="L198">        String incomingPaymentStatus = nullableText(payload, &quot;paymentStatus&quot;);</span>
+<span class="pc bpc" id="L199" title="1 of 4 branches missed.">        if (incomingPaymentStatus != null &amp;&amp; paymentStatusRank(incomingPaymentStatus) &gt;= paymentStatusRank(order.getPaymentStatus())) {</span>
+<span class="fc" id="L200">            order.setPaymentStatus(incomingPaymentStatus);</span>
+        }
+
+<span class="fc" id="L203">        order.setSubtotal(longOrZero(payload, &quot;subtotal&quot;));</span>
+<span class="fc" id="L204">        order.setVoucherDiscount(longOrZero(payload, &quot;voucherDiscount&quot;));</span>
+<span class="fc" id="L205">        order.setPointsDiscount(longOrZero(payload, &quot;pointsDiscount&quot;));</span>
+<span class="fc" id="L206">        order.setDeliveryFee(longOrZero(payload, &quot;deliveryFee&quot;));</span>
+<span class="fc" id="L207">        order.setTotal(longOrZero(payload, &quot;total&quot;));</span>
+<span class="fc" id="L208">        long incomingRefunded = longOrZero(payload, &quot;refundedTotal&quot;);</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (incomingRefunded &gt; order.getRefundedTotal()) {</span>
+<span class="nc" id="L210">            order.setRefundedTotal(incomingRefunded);</span>
+        }
+
+<span class="fc" id="L213">        String incomingStatus = nullableText(payload, &quot;status&quot;);</span>
+<span class="pc bpc" id="L214" title="4 of 6 branches missed.">        if (incomingStatus != null &amp;&amp; (isPlaceholder || !eventAt.isBefore(order.getLastEventAt()))) {</span>
+<span class="fc" id="L215">            order.setStatus(incomingStatus);</span>
+<span class="fc" id="L216">            order.setLastEventAt(eventAt);</span>
+<span class="fc bfc" id="L217" title="All 2 branches covered.">            if (&quot;COMPLETED&quot;.equals(incomingStatus)) {</span>
+<span class="fc" id="L218">                Instant completedAt = parseInstant(payload.get(&quot;completedAt&quot;));</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">                applyCompletionTimestamp(order, completedAt != null ? completedAt : eventAt);</span>
+            }
+        }
+
+<span class="fc" id="L223">        factOrderRepo.save(order);</span>
+
+<span class="fc" id="L225">        JsonNode itemsNode = payload.get(&quot;items&quot;);</span>
+<span class="pc bpc" id="L226" title="2 of 4 branches missed.">        if (itemsNode != null &amp;&amp; itemsNode.isArray()) {</span>
+<span class="fc" id="L227">            factOrderItemRepo.deleteByOrderId(orderId);</span>
+<span class="fc" id="L228">            List&lt;FactOrderItemEntity&gt; items = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">            for (JsonNode item : itemsNode) {</span>
+<span class="fc" id="L230">                Long productId = nullableLong(item, &quot;productId&quot;);</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">                if (productId == null) {</span>
+<span class="nc" id="L232">                    continue;</span>
+                }
+<span class="fc" id="L234">                String productName = nullableText(item, &quot;productName&quot;);</span>
+<span class="fc" id="L235">                int quantity = item.path(&quot;quantity&quot;).asInt(0);</span>
+<span class="fc" id="L236">                long lineTotal = item.path(&quot;lineTotal&quot;).asLong(0L);</span>
+<span class="fc" id="L237">                items.add(new FactOrderItemEntity(orderId, productId, productName, quantity, lineTotal));</span>
+            }
+<span class="fc bfc" id="L239" title="All 2 branches covered.">            if (!items.isEmpty()) {</span>
+<span class="fc" id="L240">                factOrderItemRepo.saveAll(items);</span>
+            }
+        }
+<span class="fc" id="L243">    }</span>
+
+    private void applyOrderStatusChanged(EventPayloads.OrderStatusChangedPayload payload, Instant eventAt) {
+<span class="fc" id="L246">        FactOrderEntity order = factOrderRepo.findById(payload.orderId())</span>
+<span class="pc" id="L247">                .orElseGet(() -&gt; new FactOrderEntity(payload.orderId(), eventAt));</span>
+
+<span class="pc bpc" id="L249" title="2 of 4 branches missed.">        if (payload.code() != null &amp;&amp; order.getOrderCode() == null) {</span>
+<span class="nc" id="L250">            order.setOrderCode(payload.code());</span>
+        }
+<span class="pc bpc" id="L252" title="2 of 4 branches missed.">        if (payload.customerId() != null &amp;&amp; order.getCustomerId() == null) {</span>
+<span class="nc" id="L253">            order.setCustomerId(payload.customerId());</span>
+        }
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">        if (payload.paymentStatus() != null</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">                &amp;&amp; paymentStatusRank(payload.paymentStatus()) &gt;= paymentStatusRank(order.getPaymentStatus())) {</span>
+<span class="fc" id="L257">            order.setPaymentStatus(payload.paymentStatus());</span>
+        }
+
+<span class="pc bpc" id="L260" title="2 of 4 branches missed.">        if (order.getStatus() == null || !eventAt.isBefore(order.getLastEventAt())) {</span>
+<span class="fc" id="L261">            order.setStatus(payload.to());</span>
+<span class="fc" id="L262">            order.setLastEventAt(eventAt);</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">            if (&quot;COMPLETED&quot;.equals(payload.to())) {</span>
+<span class="fc" id="L264">                applyCompletionTimestamp(order, eventAt);</span>
+            }
+        }
+<span class="fc" id="L267">        factOrderRepo.save(order);</span>
+<span class="fc" id="L268">    }</span>
+
+    private void applyPaymentCompleted(EventPayloads.PaymentCompletedPayload payload, Instant paidAt) {
+<span class="fc" id="L271">        FactPaymentEntity payment = factPaymentRepo.findById(payload.paymentId())</span>
+<span class="fc" id="L272">                .orElseGet(() -&gt; new FactPaymentEntity(</span>
+<span class="fc" id="L273">                        payload.paymentId(), payload.orderId(), payload.method(), payload.amount(), paidAt));</span>
+<span class="fc" id="L274">        payment.setOrderId(payload.orderId());</span>
+<span class="fc" id="L275">        payment.setMethod(payload.method());</span>
+<span class="fc" id="L276">        payment.setAmount(payload.amount());</span>
+<span class="fc" id="L277">        payment.setPaidAt(paidAt);</span>
+<span class="fc" id="L278">        factPaymentRepo.save(payment);</span>
+
+<span class="fc" id="L280">        FactOrderEntity order = factOrderRepo.findById(payload.orderId())</span>
+<span class="fc" id="L281">                .orElseGet(() -&gt; new FactOrderEntity(payload.orderId(), paidAt));</span>
+<span class="pc bpc" id="L282" title="2 of 4 branches missed.">        if (payload.method() != null &amp;&amp; !payload.method().isBlank()) {</span>
+<span class="fc" id="L283">            order.setPaymentMethod(payload.method());</span>
+        }
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">        if (paymentStatusRank(&quot;PAID&quot;) &gt;= paymentStatusRank(order.getPaymentStatus())) {</span>
+<span class="fc" id="L286">            order.setPaymentStatus(&quot;PAID&quot;);</span>
+        }
+<span class="fc" id="L288">        factOrderRepo.save(order);</span>
+<span class="fc" id="L289">    }</span>
+
+    private void applyRefundProcessed(EventPayloads.RefundEventPayload payload, Instant refundedAt) {
+<span class="fc" id="L292">        FactOrderEntity order = factOrderRepo.findById(payload.orderId())</span>
+<span class="pc" id="L293">                .orElseGet(() -&gt; new FactOrderEntity(payload.orderId(), refundedAt));</span>
+<span class="pc bpc" id="L294" title="2 of 4 branches missed.">        if (payload.orderCode() != null &amp;&amp; order.getOrderCode() == null) {</span>
+<span class="nc" id="L295">            order.setOrderCode(payload.orderCode());</span>
+        }
+<span class="pc bpc" id="L297" title="2 of 4 branches missed.">        if (payload.customerId() != null &amp;&amp; order.getCustomerId() == null) {</span>
+<span class="nc" id="L298">            order.setCustomerId(payload.customerId());</span>
+        }
+<span class="fc" id="L300">        order.setRefundedTotal(order.getRefundedTotal() + payload.amount());</span>
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">        String newPaymentStatus = payload.full() ? &quot;REFUNDED&quot; : &quot;PARTIALLY_REFUNDED&quot;;</span>
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">        if (paymentStatusRank(newPaymentStatus) &gt;= paymentStatusRank(order.getPaymentStatus())) {</span>
+<span class="fc" id="L303">            order.setPaymentStatus(newPaymentStatus);</span>
+        }
+<span class="fc" id="L305">        factOrderRepo.save(order);</span>
+<span class="fc" id="L306">    }</span>
+
+    private void applyInventoryConsumed(EventPayloads.InventoryConsumedPayload payload, Instant consumedAt) {
+<span class="fc" id="L309">        List&lt;FactCogsEntity&gt; rows = new ArrayList&lt;&gt;();</span>
+<span class="pc bpc" id="L310" title="2 of 4 branches missed.">        if (payload.items() != null &amp;&amp; !payload.items().isEmpty()) {</span>
+<span class="fc bfc" id="L311" title="All 2 branches covered.">            for (EventPayloads.ItemCost item : payload.items()) {</span>
+<span class="fc" id="L312">                rows.add(new FactCogsEntity(payload.orderId(), item.productId(), item.cost(), consumedAt));</span>
+            }
+<span class="pc bnc" id="L314" title="All 2 branches missed.">        } else if (payload.totalCost() &gt; 0) {</span>
+<span class="nc" id="L315">            rows.add(new FactCogsEntity(payload.orderId(), 0L, payload.totalCost(), consumedAt));</span>
+        }
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">        if (!rows.isEmpty()) {</span>
+<span class="fc" id="L318">            factCogsRepo.saveAll(rows);</span>
+        }
+<span class="fc" id="L320">    }</span>
+
+    private void applyAuditRecorded(EventPayloads.AuditEventPayload payload, EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L323">        AuditLogEntity entity = new AuditLogEntity();</span>
+<span class="fc" id="L324">        entity.setAt(resolveEventTime(envelope, payload.at()));</span>
+<span class="fc" id="L325">        entity.setActorId(payload.actorId());</span>
+<span class="fc" id="L326">        entity.setActorName(payload.actorName());</span>
+<span class="fc" id="L327">        entity.setActorRole(payload.actorRole());</span>
+<span class="fc" id="L328">        entity.setAction(payload.action());</span>
+<span class="fc" id="L329">        entity.setEntityType(payload.entityType());</span>
+<span class="fc" id="L330">        entity.setEntityId(payload.entityId());</span>
+<span class="pc bpc" id="L331" title="1 of 2 branches missed.">        entity.setBeforeJson(payload.before() == null ? null : objectMapper.writeValueAsString(payload.before()));</span>
+<span class="pc bpc" id="L332" title="1 of 2 branches missed.">        entity.setAfterJson(payload.after() == null ? null : objectMapper.writeValueAsString(payload.after()));</span>
+<span class="fc" id="L333">        entity.setReason(payload.reason());</span>
+<span class="pc bpc" id="L334" title="2 of 4 branches missed.">        String traceId = (payload.traceId() != null &amp;&amp; !payload.traceId().isBlank())</span>
+<span class="fc" id="L335">                ? payload.traceId()</span>
+<span class="nc" id="L336">                : envelope.traceId();</span>
+<span class="fc" id="L337">        entity.setTraceId(traceId);</span>
+<span class="fc" id="L338">        auditLogRepo.save(entity);</span>
+<span class="fc" id="L339">    }</span>
+
+    private void applyCompletionTimestamp(FactOrderEntity order, Instant completedAt) {
+<span class="fc" id="L342">        order.setCompletedAt(completedAt);</span>
+<span class="fc" id="L343">        ZonedDateTime vn = completedAt.atZone(TimeUtil.VN_ZONE);</span>
+<span class="fc" id="L344">        order.setOrderDate(vn.toLocalDate());</span>
+<span class="fc" id="L345">        order.setOrderHour(vn.getHour());</span>
+<span class="fc" id="L346">    }</span>
+
+    private EventEnvelope&lt;JsonNode&gt; parseEnvelope(String message) throws Exception {
+<span class="fc" id="L349">        EventEnvelope&lt;JsonNode&gt; envelope = objectMapper.readValue(</span>
+<span class="fc" id="L350">                message, new TypeReference&lt;EventEnvelope&lt;JsonNode&gt;&gt;() {}</span>
+        );
+<span class="pc bpc" id="L352" title="3 of 6 branches missed.">        if (envelope == null || envelope.eventId() == null || envelope.eventId().isBlank()) {</span>
+<span class="nc" id="L353">            log.warn(&quot;Skipping Kafka event without eventId&quot;);</span>
+<span class="nc" id="L354">            return null;</span>
+        }
+<span class="fc" id="L356">        return envelope;</span>
+    }
+
+    private boolean isDuplicate(String eventId) {
+<span class="fc bfc" id="L360" title="All 2 branches covered.">        if (processedEventRepo.existsById(new ProcessedEventId(eventId, CONSUMER_NAME))) {</span>
+<span class="fc" id="L361">            log.debug(&quot;Duplicate event {} ignored&quot;, eventId);</span>
+<span class="fc" id="L362">            return true;</span>
+        }
+<span class="fc" id="L364">        return false;</span>
+    }
+
+    private void markProcessed(String eventId) {
+<span class="fc" id="L368">        processedEventRepo.save(new ProcessedEventEntity(eventId, CONSUMER_NAME, clock.instant()));</span>
+<span class="fc" id="L369">    }</span>
+
+    private Instant resolveEventTime(EventEnvelope&lt;?&gt; envelope, OffsetDateTime payloadAt) {
+<span class="fc bfc" id="L372" title="All 2 branches covered.">        if (payloadAt != null) {</span>
+<span class="fc" id="L373">            return payloadAt.toInstant();</span>
+        }
+<span class="pc bpc" id="L375" title="1 of 2 branches missed.">        if (envelope.occurredAt() != null) {</span>
+<span class="fc" id="L376">            return envelope.occurredAt().toInstant();</span>
+        }
+<span class="nc" id="L378">        return clock.instant();</span>
+    }
+
+    private static int paymentStatusRank(String status) {
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        if (status == null) return 0;</span>
+<span class="pc bpc" id="L383" title="2 of 5 branches missed.">        return switch (status) {</span>
+<span class="fc" id="L384">            case &quot;UNPAID&quot; -&gt; 1;</span>
+<span class="fc" id="L385">            case &quot;PAID&quot; -&gt; 2;</span>
+<span class="fc" id="L386">            case &quot;PARTIALLY_REFUNDED&quot; -&gt; 3;</span>
+<span class="nc" id="L387">            case &quot;REFUNDED&quot; -&gt; 4;</span>
+<span class="nc" id="L388">            default -&gt; 1;</span>
+        };
+    }
+
+    private static String nullableText(JsonNode node, String field) {
+<span class="fc" id="L393">        JsonNode child = node.get(field);</span>
+<span class="pc bpc" id="L394" title="1 of 4 branches missed.">        return (child == null || child.isNull()) ? null : child.asText();</span>
+    }
+
+    private static Long nullableLong(JsonNode node, String field) {
+<span class="fc" id="L398">        JsonNode child = node.get(field);</span>
+<span class="pc bpc" id="L399" title="2 of 6 branches missed.">        return (child == null || child.isNull() || !child.isNumber()) ? null : child.asLong();</span>
+    }
+
+    private static long longOrZero(JsonNode node, String field) {
+<span class="fc" id="L403">        JsonNode child = node.get(field);</span>
+<span class="pc bpc" id="L404" title="2 of 4 branches missed.">        return (child == null || child.isNull()) ? 0L : child.asLong(0L);</span>
+    }
+
+    private static Instant parseInstant(JsonNode node) {
+<span class="pc bpc" id="L408" title="2 of 4 branches missed.">        if (node == null || node.isNull()) {</span>
+<span class="nc" id="L409">            return null;</span>
+        }
+<span class="fc" id="L411">        String text = node.asText();</span>
+<span class="pc bpc" id="L412" title="2 of 4 branches missed.">        if (text == null || text.isBlank()) {</span>
+<span class="nc" id="L413">            return null;</span>
+        }
+        try {
+<span class="fc" id="L416">            return OffsetDateTime.parse(text).toInstant();</span>
+<span class="nc" id="L417">        } catch (Exception ignored) {</span>
+            try {
+<span class="nc" id="L419">                return Instant.parse(text);</span>
+<span class="nc" id="L420">            } catch (Exception ignored2) {</span>
+<span class="nc" id="L421">                return null;</span>
+            }
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

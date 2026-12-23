@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RateLimiterConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">api-gateway</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.gateway.config</a> &gt; <span class="el_source">RateLimiterConfig.java</span></div><h1>RateLimiterConfig.java</h1><pre class="source lang-java linenums">package com.example.cafe.gateway.config;
+
+import com.example.cafe.gateway.filter.JwtAuthFilter;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
+import org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter;
+import org.springframework.cloud.gateway.support.ConfigurationService;
+import org.springframework.cloud.gateway.support.ipresolver.XForwardedRemoteAddressResolver;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+@Configuration
+public class RateLimiterConfig {
+
+<span class="fc" id="L31">    private static final Logger log = LoggerFactory.getLogger(RateLimiterConfig.class);</span>
+<span class="fc" id="L32">    private static final XForwardedRemoteAddressResolver XFF_RESOLVER =</span>
+<span class="fc" id="L33">            XForwardedRemoteAddressResolver.maxTrustedIndex(1);</span>
+
+    private final List&lt;CidrRange&gt; trustedProxies;
+    private final String trustedProxyHost;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RateLimiterConfig(
+            @Value(&quot;${gateway.trusted-proxies:}&quot;) String trustedProxiesCsv,
+<span class="fc" id="L41">            @Value(&quot;${gateway.trusted-proxy-host:frontend}&quot;) String trustedProxyHost) {</span>
+<span class="fc" id="L42">        this.trustedProxies = parseTrustedProxies(trustedProxiesCsv);</span>
+<span class="pc bpc" id="L43" title="1 of 2 branches missed.">        this.trustedProxyHost = trustedProxyHost == null ? &quot;&quot; : trustedProxyHost.trim();</span>
+<span class="fc" id="L44">    }</span>
+
+    public RateLimiterConfig(String trustedProxiesCsv) {
+<span class="fc" id="L47">        this(trustedProxiesCsv, &quot;&quot;);</span>
+<span class="fc" id="L48">    }</span>
+
+    @Bean
+    @Primary
+    public KeyResolver userOrIpKeyResolver() {
+<span class="fc" id="L53">        return exchange -&gt; {</span>
+<span class="nc" id="L54">            String userId = exchange.getAttribute(&quot;userId&quot;);</span>
+<span class="nc bnc" id="L55" title="All 4 branches missed.">            if (userId != null &amp;&amp; !userId.isBlank()) {</span>
+<span class="nc" id="L56">                return Mono.just(&quot;user:&quot; + userId);</span>
+            }
+<span class="nc" id="L58">            return Mono.just(&quot;ip:&quot; + extractClientIp(exchange));</span>
+        };
+    }
+
+    @Bean
+    public KeyResolver ipKeyResolver() {
+<span class="pc" id="L64">        return exchange -&gt; Mono.just(&quot;ip:&quot; + extractClientIp(exchange));</span>
+    }
+
+    @Bean
+    @Primary
+    public RedisRateLimiter failOpenRedisRateLimiter(
+            ReactiveStringRedisTemplate redisTemplate,
+            @Qualifier(RedisRateLimiter.REDIS_SCRIPT_NAME) RedisScript&lt;List&lt;Long&gt;&gt; script,
+            ConfigurationService configurationService,
+            MeterRegistry meterRegistry) {
+<span class="fc" id="L74">        Counter failOpenCounter = Counter.builder(JwtAuthFilter.REDIS_FAILOPEN_METRIC)</span>
+<span class="fc" id="L75">                .description(&quot;Number of times API Gateway failed open due to Redis errors&quot;)</span>
+<span class="fc" id="L76">                .register(meterRegistry);</span>
+
+<span class="fc" id="L78">        return new RedisRateLimiter(redisTemplate, script, configurationService) {</span>
+            @Override
+            public Mono&lt;Response&gt; isAllowed(String routeId, String id) {
+<span class="nc" id="L81">                return super.isAllowed(routeId, id)</span>
+<span class="nc" id="L82">                        .onErrorResume(ex -&gt; {</span>
+<span class="nc" id="L83">                            log.warn(&quot;Redis unavailable during rate limit check (fail-open) for route={}: {}&quot;,</span>
+<span class="nc" id="L84">                                    routeId, ex.getMessage());</span>
+<span class="nc" id="L85">                            failOpenCounter.increment();</span>
+<span class="nc" id="L86">                            return Mono.just(new Response(true, Map.of()));</span>
+                        });
+            }
+        };
+    }
+
+    /**
+     * Chỉ tin X-Forwarded-For khi địa chỉ kết nối trực tiếp thuộc danh sách proxy tin cậy (mạng Docker / Nginx).
+     * Mọi nguồn khác bỏ qua X-Forwarded-For để chống giả mạo IP vượt rate limit.
+     */
+    String extractClientIp(ServerWebExchange exchange) {
+<span class="fc" id="L97">        InetSocketAddress remote = exchange.getRequest().getRemoteAddress();</span>
+<span class="pc bpc" id="L98" title="2 of 4 branches missed.">        if (remote == null || remote.getAddress() == null) {</span>
+<span class="nc" id="L99">            return &quot;unknown&quot;;</span>
+        }
+<span class="fc" id="L101">        InetAddress remoteAddr = remote.getAddress();</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">        if (isTrustedProxy(remoteAddr)) {</span>
+<span class="fc" id="L103">            InetSocketAddress resolved = XFF_RESOLVER.resolve(exchange);</span>
+<span class="pc bpc" id="L104" title="2 of 4 branches missed.">            if (resolved != null &amp;&amp; resolved.getAddress() != null) {</span>
+<span class="fc" id="L105">                return resolved.getAddress().getHostAddress();</span>
+            }
+<span class="nc bnc" id="L107" title="All 6 branches missed.">            if (resolved != null &amp;&amp; resolved.getHostString() != null &amp;&amp; !resolved.getHostString().isBlank()) {</span>
+<span class="nc" id="L108">                return resolved.getHostString();</span>
+            }
+        }
+<span class="fc" id="L111">        return remoteAddr.getHostAddress();</span>
+    }
+
+    private boolean isTrustedProxy(InetAddress addr) {
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        for (CidrRange range : trustedProxies) {</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">            if (range.matches(addr)) {</span>
+<span class="fc" id="L117">                return true;</span>
+            }
+<span class="fc" id="L119">        }</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">        if (!trustedProxyHost.isEmpty()) {</span>
+            try {
+<span class="nc bnc" id="L122" title="All 2 branches missed.">                for (InetAddress resolved : InetAddress.getAllByName(trustedProxyHost)) {</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">                    if (resolved.equals(addr)) {</span>
+<span class="nc" id="L124">                        return true;</span>
+                    }
+                }
+<span class="nc" id="L127">            } catch (Exception ignored) {</span>
+                // Host not resolvable outside Docker
+<span class="nc" id="L129">            }</span>
+        }
+<span class="fc" id="L131">        return false;</span>
+    }
+
+    private static List&lt;CidrRange&gt; parseTrustedProxies(String csv) {
+<span class="pc bpc" id="L135" title="1 of 4 branches missed.">        if (csv == null || csv.isBlank()) {</span>
+<span class="fc" id="L136">            return List.of();</span>
+        }
+<span class="fc" id="L138">        return Arrays.stream(csv.split(&quot;,&quot;))</span>
+<span class="fc" id="L139">                .map(String::trim)</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">                .filter(s -&gt; !s.isEmpty())</span>
+<span class="fc" id="L141">                .map(CidrRange::parse)</span>
+<span class="fc" id="L142">                .toList();</span>
+    }
+
+<span class="fc" id="L145">    private record CidrRange(byte[] networkBytes, int prefixLength) {</span>
+        static CidrRange parse(String cidr) {
+            try {
+<span class="fc" id="L148">                String[] parts = cidr.split(&quot;/&quot;);</span>
+<span class="fc" id="L149">                InetAddress addr = InetAddress.getByName(parts[0].trim());</span>
+<span class="fc" id="L150">                byte[] bytes = addr.getAddress();</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">                int prefix = parts.length &gt; 1 ? Integer.parseInt(parts[1].trim()) : bytes.length * 8;</span>
+<span class="fc" id="L152">                return new CidrRange(bytes, prefix);</span>
+<span class="nc" id="L153">            } catch (Exception e) {</span>
+<span class="nc" id="L154">                throw new IllegalArgumentException(&quot;Invalid trusted proxy CIDR: &quot; + cidr, e);</span>
+            }
+        }
+
+        boolean matches(InetAddress candidate) {
+<span class="fc" id="L159">            byte[] cand = candidate.getAddress();</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">            if (cand.length != networkBytes.length) {</span>
+<span class="nc" id="L161">                return false;</span>
+            }
+<span class="fc" id="L163">            int fullBytes = prefixLength / 8;</span>
+<span class="fc" id="L164">            int remBits = prefixLength % 8;</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">            for (int i = 0; i &lt; fullBytes; i++) {</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">                if (cand[i] != networkBytes[i]) {</span>
+<span class="fc" id="L167">                    return false;</span>
+                }
+            }
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">            if (remBits &gt; 0) {</span>
+<span class="fc" id="L171">                int mask = (~0) &lt;&lt; (8 - remBits);</span>
+<span class="pc bpc" id="L172" title="1 of 2 branches missed.">                return (cand[fullBytes] &amp; mask) == (networkBytes[fullBytes] &amp; mask);</span>
+            }
+<span class="nc" id="L174">            return true;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

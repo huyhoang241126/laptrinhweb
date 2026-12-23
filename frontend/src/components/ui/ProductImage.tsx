@@ -11,6 +11,10 @@ interface ProductImageProps {
 export const ProductImage: React.FC<ProductImageProps> = ({ imageUrl, alt, className = '', categoryName = '' }) => {
   const [hasError, setHasError] = React.useState(false);
 
+  React.useEffect(() => {
+    setHasError(false);
+  }, [imageUrl]);
+
   if (!imageUrl || hasError) {
     return (
       <div className={`bg-roast/10 flex flex-col items-center justify-center text-roast/70 ${className}`} aria-label={alt}>

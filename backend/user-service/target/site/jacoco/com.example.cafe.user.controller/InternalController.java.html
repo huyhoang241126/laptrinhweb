@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InternalController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.controller</a> &gt; <span class="el_source">InternalController.java</span></div><h1>InternalController.java</h1><pre class="source lang-java linenums"><span class="nc" id="L1">package com.example.cafe.user.controller;</span>
+
+import com.cafe.common.error.ApiException;
+import com.example.cafe.user.dto.Dtos.ApprovalVerifyRequest;
+import com.example.cafe.user.entity.UserEntity;
+import com.example.cafe.user.repository.UserRepository;
+import com.example.cafe.user.security.Permissions;
+import com.example.cafe.user.service.ApprovalService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping(&quot;/internal&quot;)
+public class InternalController {
+    public record InternalUser(long id, String fullName, String email, String phone, String role, boolean active, long branchId) {}
+    public record InternalPhoneUser(long id, String fullName, String phone) {}
+    public record UserIdsResponse(List&lt;Long&gt; userIds) {}
+    public record StaffProfile(long id, String fullName, String email, String phone, String role, Long hourlyRate, boolean active, long branchId) {}
+
+    private final ApprovalService approvals;
+    private final UserRepository users;
+    private final JdbcTemplate jdbc;
+
+<span class="nc" id="L28">    public InternalController(ApprovalService approvals, UserRepository users, JdbcTemplate jdbc) {</span>
+<span class="nc" id="L29">        this.approvals = approvals;</span>
+<span class="nc" id="L30">        this.users = users;</span>
+<span class="nc" id="L31">        this.jdbc = jdbc;</span>
+<span class="nc" id="L32">    }</span>
+
+    @PostMapping(&quot;/approvals/consume&quot;)
+    public ResponseEntity&lt;Void&gt; consumeApproval(@Valid @RequestBody ApprovalVerifyRequest req) {
+<span class="nc" id="L36">        approvals.consume(req);</span>
+<span class="nc" id="L37">        return ResponseEntity.noContent().build();</span>
+    }
+
+    @GetMapping(&quot;/users/{id}&quot;)
+    public InternalUser getUser(@PathVariable long id) {
+<span class="nc" id="L42">        UserEntity u = users.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L43">        return new InternalUser(u.getId(), u.getFullName(), u.getEmail(), u.getPhone(), u.getRole(), u.isActive(), u.getBranchId());</span>
+    }
+
+    @GetMapping(&quot;/users/by-phone&quot;)
+    public InternalPhoneUser getUserByPhone(@RequestParam String phone) {
+<span class="nc" id="L48">        UserEntity u = users.findByPhone(phone.trim()).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L49">        return new InternalPhoneUser(u.getId(), u.getFullName(), u.getPhone());</span>
+    }
+
+    @GetMapping(&quot;/users/by-permission&quot;)
+    public UserIdsResponse getUserIdsByPermission(@RequestParam String perm) {
+<span class="nc" id="L54">        List&lt;Long&gt; ids = jdbc.queryForList(</span>
+<span class="nc" id="L55">                &quot;SELECT u.id FROM users u JOIN role_permissions rp ON u.role = rp.role &quot; +</span>
+                &quot;WHERE rp.permission = ? AND u.status = 'ACTIVE' ORDER BY u.id&quot;,
+<span class="nc" id="L57">                Long.class, perm);</span>
+<span class="nc" id="L58">        return new UserIdsResponse(ids);</span>
+    }
+
+    @GetMapping(&quot;/users/staff&quot;)
+    public List&lt;StaffProfile&gt; listStaff() {
+<span class="nc" id="L63">        return users.findByRoleInOrderByIdAsc(Permissions.STAFF_ROLES).stream()</span>
+<span class="nc" id="L64">                .map(u -&gt; new StaffProfile(</span>
+<span class="nc" id="L65">                        u.getId(), u.getFullName(), u.getEmail(), u.getPhone(),</span>
+<span class="nc" id="L66">                        u.getRole(), u.getHourlyRate(), u.isActive(), u.getBranchId()))</span>
+<span class="nc" id="L67">                .toList();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

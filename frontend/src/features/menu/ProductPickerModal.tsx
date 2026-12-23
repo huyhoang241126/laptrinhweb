@@ -7,6 +7,7 @@ import { Button, Field, Input, Modal } from '@/components/ui/kit';
 import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { OptionGroups, QtyStepper, toSelections, useOptionState } from '@/components/ui/OptionPicker';
 import { ProductImage } from '@/components/ui/ProductImage';
+import { ProductReviewsSection } from './ProductReviewsSection';
 
 interface Props {
   productId: number | null;
@@ -17,6 +18,7 @@ interface Props {
   initialQty?: number;
   initialNote?: string;
   initialSelections?: OptionSelection[];
+  showReviews?: boolean;
 }
 
 export function ProductPickerModal({
@@ -27,6 +29,7 @@ export function ProductPickerModal({
   submitLabel = 'Thêm vào giỏ',
   initialQty,
   initialNote,
+  showReviews,
 }: Props) {
   const q = useQuery({
     queryKey: ['product', productId],
@@ -45,6 +48,7 @@ export function ProductPickerModal({
             submitLabel={submitLabel}
             initialQty={initialQty}
             initialNote={initialNote}
+            showReviews={showReviews}
             onSubmit={onSubmit}
           />
         )}
@@ -59,6 +63,7 @@ function PickerBody({
   submitLabel,
   initialQty,
   initialNote,
+  showReviews,
   onSubmit,
 }: {
   product: Product;
@@ -66,6 +71,7 @@ function PickerBody({
   submitLabel: string;
   initialQty?: number;
   initialNote?: string;
+  showReviews?: boolean;
   onSubmit: (line: CartLineInput) => void;
 }) {
   const st = useOptionState(product);
@@ -120,6 +126,8 @@ function PickerBody({
           {product.available ? `${submitLabel} · ${formatVND(st.total)}` : 'Món đã hết hàng'}
         </Button>
       </div>
+
+      {showReviews && <ProductReviewsSection productId={product.id} />}
     </div>
   );
 }

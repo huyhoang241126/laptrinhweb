@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryAndReviewConsumer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.service</a> &gt; <span class="el_source">InventoryAndReviewConsumer.java</span></div><h1>InventoryAndReviewConsumer.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.service;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.product.config.CacheConfig;
+import com.example.cafe.product.entity.OptionGroup;
+import com.example.cafe.product.entity.OptionItem;
+import com.example.cafe.product.entity.ProcessedEventEntity;
+import com.example.cafe.product.entity.ProcessedEventId;
+import com.example.cafe.product.entity.Product;
+import com.example.cafe.product.entity.ProductOptionGroup;
+import com.example.cafe.product.repository.OptionGroupRepository;
+import com.example.cafe.product.repository.OptionItemRepository;
+import com.example.cafe.product.repository.ProcessedEventRepository;
+import com.example.cafe.product.repository.ProductOptionGroupRepository;
+import com.example.cafe.product.repository.ProductRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Kafka consumer Tầng 2 cho product-service (B6.1, H8.2, H8.4):
+ * - Nghe `inventory.events` (`AVAILABILITY_CHANGE`): cập nhật `product.outOfStock` &amp; `option.stockUnavailable`,
+ *   xoá cache `menu`/`product`, phát `menu.events` `PRODUCT_AVAILABILITY_CHANGED` cho mọi món bị ảnh hưởng.
+ * - Nghe `review.events` (`REVIEW_CREATED` / `REVIEW_UPDATED`): cập nhật `ratingAvg`/`ratingCount` trên sản phẩm,
+ *   xoá cache `product`/`menu`.
+ * - Idempotent qua bảng `processed_event`.
+ */
+@Component
+public class InventoryAndReviewConsumer {
+<span class="fc" id="L46">    private static final Logger log = LoggerFactory.getLogger(InventoryAndReviewConsumer.class);</span>
+
+    public static final String INVENTORY_CONSUMER_ID = &quot;product-inventory-consumer&quot;;
+    public static final String REVIEW_CONSUMER_ID = &quot;product-review-consumer&quot;;
+
+    private final ObjectMapper objectMapper;
+    private final ProductRepository productRepository;
+    private final OptionItemRepository optionItemRepository;
+    private final OptionGroupRepository optionGroupRepository;
+    private final ProductOptionGroupRepository pogRepository;
+    private final ProcessedEventRepository processedEventRepo;
+    private final MenuEventPublisher eventPublisher;
+    private final CacheManager cacheManager;
+    private final Clock clock;
+
+    @Autowired
+    public InventoryAndReviewConsumer(ObjectMapper objectMapper,
+                                      ProductRepository productRepository,
+                                      OptionItemRepository optionItemRepository,
+                                      OptionGroupRepository optionGroupRepository,
+                                      ProductOptionGroupRepository pogRepository,
+                                      ProcessedEventRepository processedEventRepo,
+                                      MenuEventPublisher eventPublisher,
+                                      @Autowired(required = false) CacheManager cacheManager,
+<span class="fc" id="L70">                                      Clock clock) {</span>
+<span class="fc" id="L71">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L72">        this.productRepository = productRepository;</span>
+<span class="fc" id="L73">        this.optionItemRepository = optionItemRepository;</span>
+<span class="fc" id="L74">        this.optionGroupRepository = optionGroupRepository;</span>
+<span class="fc" id="L75">        this.pogRepository = pogRepository;</span>
+<span class="fc" id="L76">        this.processedEventRepo = processedEventRepo;</span>
+<span class="fc" id="L77">        this.eventPublisher = eventPublisher;</span>
+<span class="fc" id="L78">        this.cacheManager = cacheManager;</span>
+<span class="fc" id="L79">        this.clock = clock;</span>
+<span class="fc" id="L80">    }</span>
+
+    @KafkaListener(
+            id = INVENTORY_CONSUMER_ID,
+            topics = Topics.INVENTORY_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:product-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onInventoryEvent(String message) throws Exception {
+<span class="fc" id="L90">        processEnvelope(message, INVENTORY_CONSUMER_ID, this::handleInventoryEvent);</span>
+<span class="fc" id="L91">    }</span>
+
+    @KafkaListener(
+            id = REVIEW_CONSUMER_ID,
+            topics = Topics.REVIEW_EVENTS,
+            groupId = &quot;${spring.kafka.consumer.group-id:product-service}&quot;,
+            containerFactory = &quot;kafkaListenerContainerFactory&quot;
+    )
+    @Transactional
+    public void onReviewEvent(String message) throws Exception {
+<span class="fc" id="L101">        processEnvelope(message, REVIEW_CONSUMER_ID, this::handleReviewEvent);</span>
+<span class="fc" id="L102">    }</span>
+
+    @FunctionalInterface
+    private interface EnvelopeHandler {
+        void handle(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception;
+    }
+
+    private void processEnvelope(String message, String consumerName, EnvelopeHandler handler) throws Exception {
+<span class="pc bpc" id="L110" title="2 of 4 branches missed.">        if (message == null || message.isBlank()) {</span>
+<span class="nc" id="L111">            throw new IllegalArgumentException(&quot;Empty Kafka message&quot;);</span>
+        }
+<span class="fc" id="L113">        EventEnvelope&lt;JsonNode&gt; envelope = objectMapper.readValue(</span>
+<span class="fc" id="L114">                message, new TypeReference&lt;EventEnvelope&lt;JsonNode&gt;&gt;() {}</span>
+        );
+<span class="pc bpc" id="L116" title="3 of 6 branches missed.">        if (envelope == null || envelope.eventId() == null || envelope.eventId().isBlank()) {</span>
+<span class="nc" id="L117">            throw new IllegalArgumentException(&quot;Missing eventId in EventEnvelope&quot;);</span>
+        }
+<span class="pc bpc" id="L119" title="2 of 4 branches missed.">        if (envelope.eventType() == null || envelope.eventType().isBlank()) {</span>
+<span class="nc" id="L120">            throw new IllegalArgumentException(&quot;Missing eventType in EventEnvelope&quot;);</span>
+        }
+
+<span class="fc" id="L123">        String previousTraceId = MDC.get(&quot;traceId&quot;);</span>
+        try {
+<span class="pc bpc" id="L125" title="2 of 4 branches missed.">            if (envelope.traceId() != null &amp;&amp; !envelope.traceId().isBlank()) {</span>
+<span class="fc" id="L126">                MDC.put(&quot;traceId&quot;, envelope.traceId());</span>
+            }
+
+<span class="fc" id="L129">            ProcessedEventId pk = new ProcessedEventId(envelope.eventId(), consumerName);</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">            if (processedEventRepo.existsById(pk)) {</span>
+<span class="fc" id="L131">                log.debug(&quot;Duplicate event {} for consumer {} ignored&quot;, envelope.eventId(), consumerName);</span>
+<span class="fc" id="L132">                return;</span>
+            }
+
+<span class="fc" id="L135">            handler.handle(envelope);</span>
+<span class="fc" id="L136">            processedEventRepo.save(new ProcessedEventEntity(envelope.eventId(), consumerName, clock.instant()));</span>
+        } finally {
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">            if (previousTraceId != null) {</span>
+<span class="nc" id="L139">                MDC.put(&quot;traceId&quot;, previousTraceId);</span>
+            } else {
+<span class="fc" id="L141">                MDC.remove(&quot;traceId&quot;);</span>
+            }
+        }
+<span class="fc" id="L144">    }</span>
+
+    private void handleInventoryEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        if (!EventPayloads.AVAILABILITY_CHANGE.equals(envelope.eventType())) {</span>
+<span class="nc" id="L148">            log.debug(&quot;Ignored inventory.events eventType={}&quot;, envelope.eventType());</span>
+<span class="nc" id="L149">            return;</span>
+        }
+<span class="fc" id="L151">        JsonNode raw = envelope.payload();</span>
+<span class="pc bpc" id="L152" title="2 of 4 branches missed.">        if (raw == null || raw.isNull()) return;</span>
+
+<span class="fc" id="L154">        EventPayloads.AvailabilityChangePayload payload = objectMapper.treeToValue(</span>
+                raw, EventPayloads.AvailabilityChangePayload.class);
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        if (payload == null) return;</span>
+
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        boolean stockUnavailable = !payload.available();</span>
+<span class="fc" id="L159">        Set&lt;Long&gt; affectedProductIds = new LinkedHashSet&lt;&gt;();</span>
+<span class="fc" id="L160">        Map&lt;Long, Product&gt; loadedProducts = new LinkedHashMap&lt;&gt;();</span>
+
+<span class="pc bpc" id="L162" title="2 of 4 branches missed.">        if (payload.productIds() != null &amp;&amp; !payload.productIds().isEmpty()) {</span>
+<span class="fc" id="L163">            List&lt;Long&gt; pids = payload.productIds().stream().filter(Objects::nonNull).distinct().toList();</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">            if (!pids.isEmpty()) {</span>
+<span class="fc" id="L165">                List&lt;Product&gt; products = productRepository.findAllById(pids);</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">                for (Product p : products) {</span>
+<span class="fc" id="L167">                    p.setOutOfStock(stockUnavailable);</span>
+<span class="fc" id="L168">                    Product saved = productRepository.save(p);</span>
+<span class="fc" id="L169">                    loadedProducts.put(saved.getId(), saved);</span>
+<span class="fc" id="L170">                    affectedProductIds.add(saved.getId());</span>
+<span class="fc" id="L171">                }</span>
+            }
+        }
+
+<span class="fc" id="L175">        Set&lt;Long&gt; affectedGroupIds = new LinkedHashSet&lt;&gt;();</span>
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">        if (payload.optionIds() != null &amp;&amp; !payload.optionIds().isEmpty()) {</span>
+<span class="fc" id="L177">            List&lt;Long&gt; oids = payload.optionIds().stream().filter(Objects::nonNull).distinct().toList();</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">            if (!oids.isEmpty()) {</span>
+<span class="fc" id="L179">                List&lt;OptionItem&gt; options = optionItemRepository.findAllById(oids);</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">                for (OptionItem opt : options) {</span>
+<span class="fc" id="L181">                    opt.setStockUnavailable(stockUnavailable);</span>
+<span class="fc" id="L182">                    OptionItem saved = optionItemRepository.save(opt);</span>
+<span class="pc bpc" id="L183" title="2 of 4 branches missed.">                    if (saved.getGroup() != null &amp;&amp; saved.getGroup().getId() != null) {</span>
+<span class="fc" id="L184">                        affectedGroupIds.add(saved.getGroup().getId());</span>
+                    }
+<span class="fc" id="L186">                }</span>
+            }
+        }
+
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        for (Long groupId : affectedGroupIds) {</span>
+<span class="fc" id="L191">            List&lt;ProductOptionGroup&gt; links = pogRepository.findByGroupId(groupId);</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">            for (ProductOptionGroup link : links) {</span>
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">                if (link.getProductId() != null) {</span>
+<span class="fc" id="L194">                    affectedProductIds.add(link.getProductId());</span>
+                }
+<span class="fc" id="L196">            }</span>
+<span class="fc" id="L197">        }</span>
+
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        if (affectedProductIds.isEmpty()) {</span>
+<span class="nc" id="L200">            return;</span>
+        }
+
+<span class="fc" id="L203">        List&lt;Long&gt; missingProductIds = affectedProductIds.stream()</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">                .filter(id -&gt; !loadedProducts.containsKey(id))</span>
+<span class="fc" id="L205">                .toList();</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        if (!missingProductIds.isEmpty()) {</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">            for (Product p : productRepository.findAllById(missingProductIds)) {</span>
+<span class="fc" id="L208">                loadedProducts.put(p.getId(), p);</span>
+<span class="fc" id="L209">            }</span>
+        }
+
+<span class="fc" id="L212">        evictCaches(affectedProductIds);</span>
+
+<span class="fc" id="L214">        List&lt;Long&gt; activeIds = affectedProductIds.stream()</span>
+<span class="fc" id="L215">                .map(loadedProducts::get)</span>
+<span class="pc bpc" id="L216" title="2 of 4 branches missed.">                .filter(p -&gt; p != null &amp;&amp; p.isActive())</span>
+<span class="fc" id="L217">                .map(Product::getId)</span>
+<span class="fc" id="L218">                .toList();</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">        if (activeIds.isEmpty()) {</span>
+<span class="nc" id="L220">            return;</span>
+        }
+
+<span class="fc" id="L223">        Map&lt;Long, List&lt;OptionGroup&gt;&gt; groupsByProduct = loadGroupsForProducts(activeIds);</span>
+<span class="fc bfc" id="L224" title="All 2 branches covered.">        for (Long pid : activeIds) {</span>
+<span class="fc" id="L225">            Product p = loadedProducts.get(pid);</span>
+<span class="fc" id="L226">            List&lt;OptionGroup&gt; groups = groupsByProduct.getOrDefault(pid, List.of());</span>
+<span class="fc" id="L227">            ProductService.Availability avail = ProductService.computeAvailability(p, groups);</span>
+<span class="fc" id="L228">            eventPublisher.publishAvailability(p.getId(), avail.available(), avail.unavailableReason());</span>
+<span class="fc" id="L229">        }</span>
+<span class="fc" id="L230">    }</span>
+
+    private void handleReviewEvent(EventEnvelope&lt;JsonNode&gt; envelope) throws Exception {
+<span class="fc" id="L233">        String eventType = envelope.eventType();</span>
+<span class="pc bpc" id="L234" title="3 of 4 branches missed.">        if (!EventPayloads.REVIEW_CREATED.equals(eventType) &amp;&amp; !EventPayloads.REVIEW_UPDATED.equals(eventType)) {</span>
+<span class="nc" id="L235">            log.debug(&quot;Ignored review.events eventType={}&quot;, eventType);</span>
+<span class="nc" id="L236">            return;</span>
+        }
+<span class="fc" id="L238">        JsonNode raw = envelope.payload();</span>
+<span class="pc bpc" id="L239" title="2 of 4 branches missed.">        if (raw == null || raw.isNull()) return;</span>
+
+<span class="fc" id="L241">        EventPayloads.ReviewEventPayload payload = objectMapper.treeToValue(</span>
+                raw, EventPayloads.ReviewEventPayload.class);
+<span class="pc bpc" id="L243" title="2 of 4 branches missed.">        if (payload == null || payload.productId() == null) {</span>
+<span class="nc" id="L244">            return;</span>
+        }
+
+<span class="fc" id="L247">        Product product = productRepository.findById(payload.productId()).orElse(null);</span>
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">        if (product == null) {</span>
+<span class="nc" id="L249">            return;</span>
+        }
+
+<span class="pc bpc" id="L252" title="1 of 2 branches missed.">        if (EventPayloads.REVIEW_CREATED.equals(eventType)) {</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">            if (payload.hidden()) {</span>
+<span class="nc" id="L254">                return;</span>
+            }
+<span class="fc" id="L256">            int oldCount = product.getRatingCount();</span>
+<span class="fc" id="L257">            double oldAvg = product.getRatingAvg();</span>
+<span class="fc" id="L258">            int newCount = oldCount + 1;</span>
+<span class="fc" id="L259">            double newAvg = round2((oldAvg * oldCount + payload.rating()) / newCount);</span>
+<span class="fc" id="L260">            product.setRatingCount(newCount);</span>
+<span class="fc" id="L261">            product.setRatingAvg(newAvg);</span>
+<span class="fc" id="L262">            productRepository.save(product);</span>
+<span class="fc" id="L263">            evictCaches(List.of(product.getId()));</span>
+<span class="fc" id="L264">        } else {</span>
+            // REVIEW_UPDATED
+<span class="nc bnc" id="L266" title="All 2 branches missed.">            if (!payload.hidden()) {</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">                if (product.getRatingCount() == 0) {</span>
+<span class="nc" id="L268">                    product.setRatingCount(1);</span>
+<span class="nc" id="L269">                    product.setRatingAvg(round2(payload.rating()));</span>
+<span class="nc" id="L270">                    productRepository.save(product);</span>
+                }
+<span class="nc" id="L272">                evictCaches(List.of(product.getId()));</span>
+<span class="nc bnc" id="L273" title="All 2 branches missed.">            } else if (product.getRatingCount() &gt; 0) {</span>
+<span class="nc" id="L274">                int oldCount = product.getRatingCount();</span>
+<span class="nc bnc" id="L275" title="All 2 branches missed.">                if (oldCount &lt;= 1) {</span>
+<span class="nc" id="L276">                    product.setRatingCount(0);</span>
+<span class="nc" id="L277">                    product.setRatingAvg(0.0);</span>
+                } else {
+<span class="nc" id="L279">                    int newCount = oldCount - 1;</span>
+<span class="nc" id="L280">                    double avg = (product.getRatingAvg() * oldCount - payload.rating()) / newCount;</span>
+<span class="nc" id="L281">                    product.setRatingCount(newCount);</span>
+<span class="nc" id="L282">                    product.setRatingAvg(Math.max(0.0, Math.min(5.0, round2(avg))));</span>
+                }
+<span class="nc" id="L284">                productRepository.save(product);</span>
+<span class="nc" id="L285">                evictCaches(List.of(product.getId()));</span>
+            }
+        }
+<span class="fc" id="L288">    }</span>
+
+    private Map&lt;Long, List&lt;OptionGroup&gt;&gt; loadGroupsForProducts(List&lt;Long&gt; productIds) {
+<span class="pc bpc" id="L291" title="1 of 2 branches missed.">        if (productIds.isEmpty()) return Map.of();</span>
+<span class="fc" id="L292">        List&lt;ProductOptionGroup&gt; allLinks = pogRepository.findByProductIdInOrderBySortOrderAsc(productIds);</span>
+<span class="pc bpc" id="L293" title="1 of 4 branches missed.">        if (allLinks == null || allLinks.isEmpty()) return Map.of();</span>
+<span class="fc" id="L294">        Set&lt;Long&gt; groupIds = allLinks.stream().map(ProductOptionGroup::getGroupId).collect(Collectors.toSet());</span>
+<span class="fc" id="L295">        Map&lt;Long, OptionGroup&gt; groupMap = optionGroupRepository.findAllById(groupIds).stream()</span>
+<span class="fc" id="L296">                .collect(Collectors.toMap(OptionGroup::getId, Function.identity()));</span>
+<span class="fc" id="L297">        Map&lt;Long, List&lt;OptionGroup&gt;&gt; result = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L298" title="All 2 branches covered.">        for (ProductOptionGroup link : allLinks) {</span>
+<span class="fc" id="L299">            OptionGroup g = groupMap.get(link.getGroupId());</span>
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">            if (g != null) {</span>
+<span class="fc" id="L301">                result.computeIfAbsent(link.getProductId(), k -&gt; new ArrayList&lt;&gt;()).add(g);</span>
+            }
+<span class="fc" id="L303">        }</span>
+<span class="fc" id="L304">        return result;</span>
+    }
+
+    private void evictCaches(Collection&lt;Long&gt; productIds) {
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">        if (cacheManager == null) return;</span>
+        try {
+<span class="fc" id="L310">            Cache menuCache = cacheManager.getCache(CacheConfig.MENU_CACHE);</span>
+<span class="pc bpc" id="L311" title="1 of 2 branches missed.">            if (menuCache != null) {</span>
+<span class="fc" id="L312">                menuCache.clear();</span>
+            }
+<span class="fc" id="L314">            Cache productCache = cacheManager.getCache(CacheConfig.PRODUCT_CACHE);</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">            if (productCache != null) {</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">                for (Long pid : productIds) {</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">                    if (pid != null) {</span>
+<span class="fc" id="L318">                        productCache.evict(pid);</span>
+                    }
+<span class="fc" id="L320">                }</span>
+            }
+<span class="nc" id="L322">        } catch (Exception e) {</span>
+<span class="nc" id="L323">            log.warn(&quot;Cache eviction failed (fail-open): {}&quot;, e.getMessage());</span>
+<span class="fc" id="L324">        }</span>
+<span class="fc" id="L325">    }</span>
+
+    private static double round2(double v) {
+<span class="fc" id="L328">        return Math.round(v * 100.0) / 100.0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -2,6 +2,7 @@
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/error/ErrorCode.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/error/ErrorResponse.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/error/GlobalExceptionHandler.java
+/home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/error/VoucherRejectReason.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/feign/CommonFeignConfig.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/kafka/DemoConsumerAdminController.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/redis/FailOpenCacheErrorHandler.java
@@ -11,6 +12,7 @@
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/security/RequirePerm.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/security/RequireRole.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/util/PhoneMasker.java
+/home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/util/SecretValidator.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/util/TimeUtil.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/web/AuthContext.java
 /home/hoangclt/Downloads/laptrinhweb/backend/cafe-common/src/main/java/com/cafe/common/web/AuthContextArgumentResolver.java

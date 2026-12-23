@@ -1,3 +1,6 @@
+/home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/GatewaySecurityAndTierIT.java
+/home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/PermissionMatrixTest.java
+/home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/config/RateLimiterConfigTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/controller/SystemFeaturesControllerTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/filter/FeatureUnavailableFilterTest.java
 /home/hoangclt/Downloads/laptrinhweb/backend/api-gateway/src/test/java/com/example/cafe/gateway/filter/JwtAuthFilterTest.java

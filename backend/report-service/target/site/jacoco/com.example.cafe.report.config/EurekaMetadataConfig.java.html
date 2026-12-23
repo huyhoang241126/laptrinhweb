@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EurekaMetadataConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">report-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.report.config</a> &gt; <span class="el_source">EurekaMetadataConfig.java</span></div><h1>EurekaMetadataConfig.java</h1><pre class="source lang-java linenums">package com.example.cafe.report.config;
+
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.netflix.eureka.EurekaInstanceConfigBean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Configuration
+public class EurekaMetadataConfig {
+
+    private final ObjectProvider&lt;EurekaInstanceConfigBean&gt; instanceConfigProvider;
+    private final int appTier;
+    private final String explicitFeatures;
+
+<span class="nc" id="L19">    public EurekaMetadataConfig(ObjectProvider&lt;EurekaInstanceConfigBean&gt; instanceConfigProvider,</span>
+                                @Value(&quot;${app.tier:1}&quot;) int appTier,
+                                @Value(&quot;${REPORT_FEATURES:}&quot;) String explicitFeatures) {
+<span class="nc" id="L22">        this.instanceConfigProvider = instanceConfigProvider;</span>
+<span class="nc" id="L23">        this.appTier = appTier;</span>
+<span class="nc" id="L24">        this.explicitFeatures = explicitFeatures;</span>
+<span class="nc" id="L25">    }</span>
+
+    @PostConstruct
+    void configureMetadata() {
+<span class="nc" id="L29">        EurekaInstanceConfigBean config = instanceConfigProvider.getIfAvailable();</span>
+<span class="nc bnc" id="L30" title="All 2 branches missed.">        if (config == null) {</span>
+<span class="nc" id="L31">            return;</span>
+        }
+<span class="nc bnc" id="L33" title="All 4 branches missed.">        String features = (explicitFeatures != null &amp;&amp; !explicitFeatures.isBlank())</span>
+<span class="nc" id="L34">                ? explicitFeatures.trim()</span>
+<span class="nc" id="L35">                : featuresForTier(appTier);</span>
+<span class="nc" id="L36">        config.getMetadataMap().put(&quot;features&quot;, features);</span>
+<span class="nc" id="L37">    }</span>
+
+    public static String featuresForTier(int tier) {
+<span class="fc" id="L40">        List&lt;String&gt; list = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L41">        list.add(&quot;reports&quot;);</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        if (tier &gt;= 2) {</span>
+<span class="fc" id="L43">            list.add(&quot;finance&quot;);</span>
+<span class="fc" id="L44">            list.add(&quot;audit&quot;);</span>
+        }
+<span class="fc" id="L46">        return String.join(&quot;,&quot;, list);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

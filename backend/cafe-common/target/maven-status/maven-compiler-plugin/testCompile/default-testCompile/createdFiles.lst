@@ -1,2 +1,4 @@
 com/cafe/common/CafeCommonTest.class
 com/cafe/common/CafeCommonTest$DummyController.class
+com/cafe/common/GlobalExceptionHandlerTest.class
+com/cafe/common/ErrorCodeCoverageTest.class

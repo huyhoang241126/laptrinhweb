@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>QuizController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">recommendation-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.recommendation.controller</a> &gt; <span class="el_source">QuizController.java</span></div><h1>QuizController.java</h1><pre class="source lang-java linenums">package com.example.cafe.recommendation.controller;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.web.AuthContextHolder;
+import com.example.cafe.recommendation.dto.QuizDtos.QuizResult;
+import com.example.cafe.recommendation.service.QuizService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/quiz&quot;)
+public class QuizController {
+
+    private final int appTier;
+    private final QuizService quizService;
+
+    public QuizController(@Value(&quot;${app.tier:1}&quot;) int appTier,
+<span class="fc" id="L25">                          QuizService quizService) {</span>
+<span class="fc" id="L26">        this.appTier = appTier;</span>
+<span class="fc" id="L27">        this.quizService = quizService;</span>
+<span class="fc" id="L28">    }</span>
+
+    @GetMapping
+    public Map&lt;String, Object&gt; getQuiz() {
+<span class="nc" id="L32">        requireTier3();</span>
+<span class="nc" id="L33">        return Map.of(&quot;questions&quot;, quizService.getQuestions());</span>
+    }
+
+    @PostMapping(&quot;/answers&quot;)
+    public QuizResult submitAnswers(@RequestBody(required = false) Map&lt;String, Object&gt; body) {
+<span class="nc" id="L38">        requireTier3();</span>
+<span class="nc" id="L39">        Map&lt;String, String&gt; answers = extractAnswers(body);</span>
+<span class="nc" id="L40">        return quizService.evaluateAndRecommend(answers, AuthContextHolder.get());</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private Map&lt;String, String&gt; extractAnswers(Map&lt;String, Object&gt; body) {
+<span class="nc bnc" id="L45" title="All 4 branches missed.">        if (body == null || body.isEmpty()) {</span>
+<span class="nc" id="L46">            return Map.of();</span>
+        }
+<span class="nc" id="L48">        Object nested = body.get(&quot;answers&quot;);</span>
+<span class="nc bnc" id="L49" title="All 2 branches missed.">        Map&lt;?, ?&gt; source = (nested instanceof Map&lt;?, ?&gt; m) ? m : body;</span>
+<span class="nc" id="L50">        Map&lt;String, String&gt; result = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L51" title="All 2 branches missed.">        for (Map.Entry&lt;?, ?&gt; e : source.entrySet()) {</span>
+<span class="nc bnc" id="L52" title="All 4 branches missed.">            if (e.getKey() != null &amp;&amp; e.getValue() != null) {</span>
+<span class="nc" id="L53">                result.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));</span>
+            }
+<span class="nc" id="L55">        }</span>
+<span class="nc" id="L56">        return result;</span>
+    }
+
+    private void requireTier3() {
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">        if (appTier &lt; 3) {</span>
+<span class="fc" id="L61">            throw ApiException.featureUnavailable(&quot;Tính năng quiz khẩu vị chưa được kích hoạt ở tầng hiện tại&quot;);</span>
+        }
+<span class="nc" id="L63">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

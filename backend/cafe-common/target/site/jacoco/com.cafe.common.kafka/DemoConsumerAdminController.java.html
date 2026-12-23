@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DemoConsumerAdminController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.kafka</a> &gt; <span class="el_source">DemoConsumerAdminController.java</span></div><h1>DemoConsumerAdminController.java</h1><pre class="source lang-java linenums">package com.cafe.common.kafka;
+
+import com.cafe.common.error.ApiException;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.MessageListenerContainer;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+/**
+ * Endpoint nội bộ phục vụ demo Lab 3 (B9): pause/resume Kafka consumer khi DEMO_ENDPOINTS=true.
+ */
+@RestController
+@RequestMapping(&quot;/internal/admin/consumers&quot;)
+@ConditionalOnProperty(name = &quot;app.demo-endpoints&quot;, havingValue = &quot;true&quot;)
+@ConditionalOnBean(KafkaListenerEndpointRegistry.class)
+public class DemoConsumerAdminController {
+
+    private final KafkaListenerEndpointRegistry registry;
+
+<span class="nc" id="L26">    public DemoConsumerAdminController(KafkaListenerEndpointRegistry registry) {</span>
+<span class="nc" id="L27">        this.registry = registry;</span>
+<span class="nc" id="L28">    }</span>
+
+    @PostMapping(&quot;/{listenerId}/pause&quot;)
+    public Map&lt;String, Object&gt; pause(@PathVariable String listenerId) {
+<span class="nc" id="L32">        MessageListenerContainer container = registry.getListenerContainer(listenerId);</span>
+<span class="nc bnc" id="L33" title="All 2 branches missed.">        if (container == null) {</span>
+<span class="nc" id="L34">            throw ApiException.notFound(&quot;Không tìm thấy listener: &quot; + listenerId);</span>
+        }
+<span class="nc" id="L36">        container.pause();</span>
+<span class="nc" id="L37">        return Map.of(&quot;listenerId&quot;, listenerId, &quot;paused&quot;, true);</span>
+    }
+
+    @PostMapping(&quot;/{listenerId}/resume&quot;)
+    public Map&lt;String, Object&gt; resume(@PathVariable String listenerId) {
+<span class="nc" id="L42">        MessageListenerContainer container = registry.getListenerContainer(listenerId);</span>
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        if (container == null) {</span>
+<span class="nc" id="L44">            throw ApiException.notFound(&quot;Không tìm thấy listener: &quot; + listenerId);</span>
+        }
+<span class="nc" id="L46">        container.resume();</span>
+<span class="nc" id="L47">        return Map.of(&quot;listenerId&quot;, listenerId, &quot;paused&quot;, false);</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

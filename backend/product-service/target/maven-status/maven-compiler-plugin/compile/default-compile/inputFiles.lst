@@ -1,6 +1,7 @@
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/ProductServiceApplication.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/config/AppConfig.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/config/CacheConfig.java
+/home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/config/KafkaConfig.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/config/ProductExceptionHandler.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/config/WebConfig.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/controller/CategoryController.java
@@ -11,15 +12,19 @@
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/entity/Category.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/entity/OptionGroup.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/entity/OptionItem.java
+/home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/entity/ProcessedEventEntity.java
+/home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/entity/ProcessedEventId.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/entity/Product.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/entity/ProductOptionGroup.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/repository/CategoryRepository.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/repository/OptionGroupRepository.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/repository/OptionItemRepository.java
+/home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/repository/ProcessedEventRepository.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/repository/ProductOptionGroupRepository.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/repository/ProductRepository.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/service/CategoryService.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/service/ImageStorageService.java
+/home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/service/InventoryAndReviewConsumer.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/service/MenuEventPublisher.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/service/OptionGroupService.java
 /home/hoangclt/Downloads/laptrinhweb/backend/product-service/src/main/java/com/example/cafe/product/service/PriceCheckService.java

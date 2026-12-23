@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderEventPublisher.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderEventPublisher.java</span></div><h1>OrderEventPublisher.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.Topics;
+import com.example.cafe.order.entity.OutboxEventEntity;
+import com.example.cafe.order.repository.OutboxEventRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.MDC;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+
+/**
+ * Lưu sự kiện dạng EventEnvelope vào bảng outbox_event trong CÙNG giao dịch DB (B5.6, B9).
+ * Tuyệt đối không gọi kafkaTemplate.send trực tiếp trong transaction.
+ */
+@Component
+public class OrderEventPublisher {
+    private static final String PRODUCER = &quot;order-service&quot;;
+
+    private final OutboxEventRepository outboxRepo;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+<span class="nc" id="L25">    public OrderEventPublisher(OutboxEventRepository outboxRepo, ObjectMapper objectMapper, Clock clock) {</span>
+<span class="nc" id="L26">        this.outboxRepo = outboxRepo;</span>
+<span class="nc" id="L27">        this.objectMapper = objectMapper;</span>
+<span class="nc" id="L28">        this.clock = clock;</span>
+<span class="nc" id="L29">    }</span>
+
+    public &lt;T&gt; void enqueueOrderEvent(String partitionKey, String eventType, T payload) {
+<span class="nc" id="L32">        enqueue(Topics.ORDER_EVENTS, partitionKey, eventType, payload);</span>
+<span class="nc" id="L33">    }</span>
+
+    public &lt;T&gt; void enqueue(String topic, String partitionKey, String eventType, T payload) {
+<span class="nc" id="L36">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="nc" id="L37">        EventEnvelope&lt;T&gt; envelope = EventEnvelope.of(eventType, PRODUCER, traceId, payload, clock);</span>
+        try {
+<span class="nc" id="L39">            String json = objectMapper.writeValueAsString(envelope);</span>
+<span class="nc" id="L40">            OutboxEventEntity row = new OutboxEventEntity();</span>
+<span class="nc" id="L41">            row.setEventId(envelope.eventId());</span>
+<span class="nc" id="L42">            row.setTopic(topic);</span>
+<span class="nc" id="L43">            row.setPartitionKey(partitionKey);</span>
+<span class="nc" id="L44">            row.setEventType(eventType);</span>
+<span class="nc" id="L45">            row.setPayloadJson(json);</span>
+<span class="nc" id="L46">            row.setCreatedAt(clock.instant());</span>
+<span class="nc" id="L47">            outboxRepo.save(row);</span>
+<span class="nc" id="L48">        } catch (Exception e) {</span>
+<span class="nc" id="L49">            throw new IllegalStateException(&quot;Failed to serialize outbox event &quot; + eventType, e);</span>
+<span class="nc" id="L50">        }</span>
+<span class="nc" id="L51">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

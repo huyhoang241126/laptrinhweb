@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ErrorCode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-common</a> &gt; <a href="index.source.html" class="el_package">com.cafe.common.error</a> &gt; <span class="el_source">ErrorCode.java</span></div><h1>ErrorCode.java</h1><pre class="source lang-java linenums">package com.cafe.common.error;
+
+/**
+ * Đủ 51 mã lỗi theo bảng H4 của Hợp đồng chung.
+ */
+<span class="fc" id="L6">public enum ErrorCode {</span>
+<span class="fc" id="L7">    VALIDATION_FAILED(400),</span>
+<span class="fc" id="L8">    UNAUTHORIZED(401),</span>
+<span class="fc" id="L9">    TOKEN_EXPIRED(401),</span>
+<span class="fc" id="L10">    TOKEN_INVALID(401),</span>
+<span class="fc" id="L11">    BAD_CREDENTIALS(401),</span>
+<span class="fc" id="L12">    PERMISSION_DENIED(403),</span>
+<span class="fc" id="L13">    ACCOUNT_DISABLED(403),</span>
+<span class="fc" id="L14">    APPROVAL_REQUIRED(403),</span>
+<span class="fc" id="L15">    APPROVAL_INVALID(403),</span>
+<span class="fc" id="L16">    NOT_FOUND(404),</span>
+<span class="fc" id="L17">    TABLE_TOKEN_INVALID(404),</span>
+<span class="fc" id="L18">    EMAIL_TAKEN(409),</span>
+<span class="fc" id="L19">    PHONE_TAKEN(409),</span>
+<span class="fc" id="L20">    CONFLICT(409),</span>
+<span class="fc" id="L21">    IDEMPOTENCY_KEY_REUSED(422),</span>
+<span class="fc" id="L22">    RATE_LIMITED(429),</span>
+<span class="fc" id="L23">    INTERNAL_ERROR(500),</span>
+<span class="fc" id="L24">    SERVICE_UNAVAILABLE(503),</span>
+<span class="fc" id="L25">    FEATURE_UNAVAILABLE(503),</span>
+<span class="fc" id="L26">    PRODUCT_UNAVAILABLE(409),</span>
+<span class="fc" id="L27">    OPTION_UNAVAILABLE(409),</span>
+<span class="fc" id="L28">    OPTION_INVALID(422),</span>
+<span class="fc" id="L29">    CART_EMPTY(422),</span>
+<span class="fc" id="L30">    STORE_CLOSED(409),</span>
+<span class="fc" id="L31">    SLOT_INVALID(422),</span>
+<span class="fc" id="L32">    SLOT_FULL(409),</span>
+<span class="fc" id="L33">    DELIVERY_DISABLED(409),</span>
+<span class="fc" id="L34">    OUT_OF_DELIVERY_RANGE(422),</span>
+<span class="fc" id="L35">    VOUCHER_INVALID(422),</span>
+<span class="fc" id="L36">    POINTS_INSUFFICIENT(422),</span>
+<span class="fc" id="L37">    INVALID_STATUS_TRANSITION(409),</span>
+<span class="fc" id="L38">    ORDER_CLOSED(409),</span>
+<span class="fc" id="L39">    ORDER_ALREADY_PAID(409),</span>
+<span class="fc" id="L40">    ORDER_NOT_PAID(409),</span>
+<span class="fc" id="L41">    ITEM_NOT_VOIDABLE(409),</span>
+<span class="fc" id="L42">    TABLE_BUSY(409),</span>
+<span class="fc" id="L43">    TABLE_HAS_OPEN_ORDERS(409),</span>
+<span class="fc" id="L44">    PAYMENT_AMOUNT_MISMATCH(422),</span>
+<span class="fc" id="L45">    TENDERED_TOO_LOW(422),</span>
+<span class="fc" id="L46">    SHIFT_NOT_OPEN(409),</span>
+<span class="fc" id="L47">    SHIFT_ALREADY_OPEN(409),</span>
+<span class="fc" id="L48">    REFUND_EXCEEDS_PAID(422),</span>
+<span class="fc" id="L49">    INSUFFICIENT_STOCK(409),</span>
+<span class="fc" id="L50">    GROUP_ORDER_LOCKED(409),</span>
+<span class="fc" id="L51">    GROUP_ORDER_EXPIRED(410),</span>
+<span class="fc" id="L52">    RESERVATION_UNAVAILABLE(409),</span>
+<span class="fc" id="L53">    REVIEW_NOT_ALLOWED(422),</span>
+<span class="fc" id="L54">    REVIEW_ALREADY_EXISTS(409),</span>
+<span class="fc" id="L55">    ALREADY_CHECKED_IN(409),</span>
+<span class="fc" id="L56">    NOT_CHECKED_IN(409),</span>
+<span class="fc" id="L57">    FILE_TOO_LARGE(413),</span>
+<span class="fc" id="L58">    UNSUPPORTED_MEDIA_TYPE(415);</span>
+
+    private final int defaultStatus;
+
+<span class="fc" id="L62">    ErrorCode(int defaultStatus) {</span>
+<span class="fc" id="L63">        this.defaultStatus = defaultStatus;</span>
+<span class="fc" id="L64">    }</span>
+
+    public int defaultStatus() {
+<span class="fc" id="L67">        return defaultStatus;</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

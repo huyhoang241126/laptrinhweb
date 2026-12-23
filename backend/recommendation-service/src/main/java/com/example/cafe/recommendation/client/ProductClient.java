@@ -11,6 +11,15 @@ public interface ProductClient {
 
     record SummariesRequest(List<Long> ids) {}
 
+    record ProductQueryRequest(
+            List<String> flavorTags,
+            List<String> dietaryTags,
+            String caffeine,
+            String sweetness,
+            String milk,
+            Integer limit
+    ) {}
+
     record ProductSummaryDto(
             Long id,
             String name,
@@ -30,4 +39,7 @@ public interface ProductClient {
 
     @PostMapping("/internal/products/summaries")
     List<ProductSummaryDto> summaries(@RequestBody SummariesRequest request);
+
+    @PostMapping("/internal/products/query")
+    List<ProductSummaryDto> query(@RequestBody ProductQueryRequest request);
 }

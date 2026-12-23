@@ -229,13 +229,15 @@ gateway:
     - "GET /api/store/pickup-slots"
     - "GET /api/store/delivery-quote"
     - "GET /api/store/tables/by-token/**"
+    - "GET /api/store/reservations/availability"
     - "POST /api/payments/ewallet/callback"
     - "POST /api/payments/mock/vietqr/**"
     - "POST /api/payments/mock/ewallet/**"
     - "GET /api/reviews"
-    - "GET /api/reviews/**"
+    - "GET /api/reviews/photos/**"
     - "GET /api/group-orders/*"
     - "POST /api/group-orders/*/join"
+    - "PUT /api/group-orders/*/items"
     - "POST /api/group-orders/*/items"
     - "PUT /api/group-orders/*/items/*"
     - "DELETE /api/group-orders/*/items/*"
@@ -249,16 +251,3 @@ management:
   endpoint:
     health:
       show-details: always
-
----
-spring:
-  config:
-    activate:
-      on-profile: test
-
-jwt:
-  secret: VGhpcy1pcy1hLXZlcnktc2VjdXJlLWFuZC1sb25nLXRlc3Qtc2VjcmV0LWtleS1mb3ItbW9jLWNhZmUtZ2F0ZXdheS0yMDI2
-
-eureka:
-  client:
-    enabled: false

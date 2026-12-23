@@ -2,7 +2,10 @@
 
 Hệ thống web quản lý và đặt món quán cà phê **Mộc Coffee** theo kiến trúc microservices (Spring Boot 3.3.5, Java 21, Spring Cloud, MySQL 8.4, Redis 7.4, Kafka KRaft 3.8.1, React + Vite + TypeScript), xây dựng phục vụ đồ án cuối môn **Chuyên đề Lập trình Web 2**.
 
-> **Phạm vi hiện tại**: Đã triển khai và kiểm chứng chạy thực tế hoàn chỉnh **Tầng 1 (10 service ứng dụng + Frontend + MySQL + Redis + Kafka, gồm 2 bản sao `product-service`)**. Tầng 2 (`inventory-service`, `marketing-service`) và Tầng 3 (`hr-service`) đã được thiết kế sẵn trong `docker-compose.yml` và tài liệu kiến trúc, hiện chưa triển khai mã nguồn — các đường dẫn thuộc tầng 2/3 trả `503 FEATURE_UNAVAILABLE` đúng hợp đồng.
+> **Phạm vi hiện tại**: Đã triển khai đầy đủ mã nguồn và unit test cho cả **3 tầng (13 microservices + `cafe-common` + `cafe-events` + Frontend React)**:
+> - **Tầng 1 (`./scripts/up.sh 1`)**: 10 service cốt lõi + 2 bản `product-service` + Frontend — đã chạy thật và kiểm chứng trên Docker Compose (`smoke.sh 1` 9/9 PASS).
+> - **Tầng 2 (`./scripts/up.sh 2`, profile `extended`)**: thêm `inventory-service` (8817), `marketing-service` (8818), hoàn tiền, ca tiền mặt, giao hàng, `fact_cogs` — đã hoàn thiện mã nguồn & unit test (chưa chạy Compose do Docker daemon đang tắt).
+> - **Tầng 3 (`./scripts/up.sh 3`, profile `full`)**: thêm `hr-service` (8820), đơn nhóm SSE `rt:group`, đặt bàn & đa chi nhánh, tách bill Largest Remainder, quiz khẩu vị, chiến dịch — đã hoàn thiện mã nguồn & unit test (chưa chạy Compose do Docker daemon đang tắt).
 
 ---
 

@@ -25,6 +25,13 @@ command -v jq >/dev/null || fail "Thiếu jq"
 
 echo "=== Mộc Coffee Smoke Test (Tier ${TIER}, Gateway=${BASE_URL}) ==="
 
+# 0. Verify Frontend Nginx serves real React app (id="root") & /healthz
+FRONTEND_URL="${FRONTEND_URL:-http://localhost:8080}"
+FE_HTML=$(curl -fsS "${FRONTEND_URL}/") || fail "0. Frontend ${FRONTEND_URL} không phản hồi"
+echo "${FE_HTML}" | grep -q 'id="root"' || fail "0. Frontend ${FRONTEND_URL} không có id=\"root\" (đang dùng trang tạm?)"
+curl -fsS "${FRONTEND_URL}/healthz" | grep -q "ok" || fail "0. Frontend /healthz thất bại"
+pass "0. Frontend Nginx (${FRONTEND_URL}) phục vụ React app thật (có id=\"root\" và /healthz)"
+
 # 1. Wait for /api/system/features and verify tier flags
 FEATURES_JSON=""
 for i in $(seq 1 30); do
@@ -202,12 +209,37 @@ done
   || fail "7. Báo cáo doanh thu chưa cập nhật (trước=${REV_BEFORE}, sau=${REV_AFTER}, kỳ vọng>=${EXPECTED_REV})"
 pass "7. Báo cáo tổng quan tăng doanh thu (${REV_BEFORE} -> ${REV_AFTER} VND)"
 
-# 8. Tier 1/2/3 feature gating check
+# 8. Tier 1/2/3 feature checks
 if [[ "${TIER}" == "1" ]]; then
   HTTP_T2=$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}/api/inventory/ingredients" \
     -H "Authorization: Bearer ${OWNER_TOKEN}")
   [[ "${HTTP_T2}" == "503" ]] || fail "8. Tier 1 gọi /api/inventory phải trả 503, thực tế=${HTTP_T2}"
   pass "8. Gating tầng 2 trả 503 FEATURE_UNAVAILABLE khi APP_TIER=1"
+fi
+
+if [[ "${TIER}" -ge 2 ]]; then
+  curl -fsS "${BASE_URL}/api/inventory/ingredients" -H "Authorization: Bearer ${OWNER_TOKEN}" >/dev/null \
+    || fail "8a. Tier 2 GET /api/inventory/ingredients thất bại"
+  curl -fsS "${BASE_URL}/api/vouchers/mine" -H "Authorization: Bearer ${CUST_TOKEN}" >/dev/null \
+    || fail "8b. Tier 2 GET /api/vouchers/mine thất bại"
+  curl -fsS "${BASE_URL}/api/shifts" -H "Authorization: Bearer ${OWNER_TOKEN}" >/dev/null \
+    || fail "8c. Tier 2 GET /api/shifts thất bại"
+  pass "8. Các API Tầng 2 (inventory, vouchers, shifts) phản hồi OK"
+fi
+
+if [[ "${TIER}" -ge 3 ]]; then
+  GROUP_RES=$(curl -fsS -X POST "${BASE_URL}/api/group-orders" \
+    -H "Authorization: Bearer ${CUST_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{"channel":"PICKUP","tableToken":null}') || fail "8d. Tier 3 POST /api/group-orders thất bại"
+  GROUP_CODE=$(echo "${GROUP_RES}" | jq -r '.code')
+  curl -fsS "${BASE_URL}/api/group-orders/${GROUP_CODE}" >/dev/null || fail "8e. Tier 3 GET group-order thất bại"
+  curl -fsS "${BASE_URL}/api/store/reservations/availability?date=${TODAY}&partySize=2" >/dev/null \
+    || fail "8f. Tier 3 GET reservations/availability thất bại"
+  curl -fsS "${BASE_URL}/api/hr/staff" -H "Authorization: Bearer ${OWNER_TOKEN}" >/dev/null \
+    || fail "8g. Tier 3 GET /api/hr/staff thất bại"
+  curl -fsS "${BASE_URL}/api/quiz" >/dev/null || fail "8h. Tier 3 GET /api/quiz thất bại"
+  pass "8. Các API Tầng 3 (group-orders, reservations, hr, quiz) phản hồi OK"
 fi
 
 # 9. Compare Kafka topics with Topics.java

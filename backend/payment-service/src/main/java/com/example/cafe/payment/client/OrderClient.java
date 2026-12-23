@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @FeignClient(name = "order-service", url = "${clients.order-service.url:}", configuration = FeignConfig.class)
@@ -49,8 +50,22 @@ public interface OrderClient {
             long pointsDiscount,
             long deliveryFee,
             long total,
-            long refundedTotal
-    ) {}
+            long refundedTotal,
+            OffsetDateTime createdAt
+    ) {
+        public OrderInfo(
+                Long id, String code, Long branchId, String channel, String serviceType,
+                String status, String paymentStatus, String paymentMethod,
+                Long customerId, String customerName, String customerPhone,
+                String sessionId, Long tableId, String tableName, List<OrderItem> items,
+                long subtotal, long voucherDiscount, long pointsDiscount,
+                long deliveryFee, long total, long refundedTotal
+        ) {
+            this(id, code, branchId, channel, serviceType, status, paymentStatus, paymentMethod,
+                    customerId, customerName, customerPhone, sessionId, tableId, tableName, items,
+                    subtotal, voucherDiscount, pointsDiscount, deliveryFee, total, refundedTotal, null);
+        }
+    }
 
     record UpdatePaymentStatusRequest(
             String paymentStatus,

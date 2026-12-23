@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FefoCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.domain</a> &gt; <span class="el_source">FefoCalculator.java</span></div><h1>FefoCalculator.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.domain;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.example.cafe.inventory.dto.InventoryDtos.IngredientStatus;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Lớp nghiệp vụ thuần (không phụ thuộc Spring/JPA) cho tính toán FEFO, định lượng công thức,
+ * trạng thái tồn kho, giá vốn bình quân và báo cáo hao hụt (U9, H8.2).
+ */
+public final class FefoCalculator {
+
+<span class="fc" id="L24">    private static final Comparator&lt;BatchSlice&gt; FEFO_COMPARATOR = Comparator</span>
+<span class="fc" id="L25">            .comparing(BatchSlice::expiryDate, Comparator.nullsLast(Comparator.naturalOrder()))</span>
+<span class="fc" id="L26">            .thenComparing(BatchSlice::batchId, Comparator.nullsLast(Comparator.naturalOrder()));</span>
+
+    private FefoCalculator() {}
+
+<span class="fc" id="L30">    public record BatchSlice(</span>
+            Long batchId,
+            BigDecimal quantityRemaining,
+            BigDecimal unitCost,
+            LocalDate expiryDate
+    ) {}
+
+<span class="fc" id="L37">    public record BatchDeduction(</span>
+            Long batchId,
+            BigDecimal deducted,
+            BigDecimal remaining,
+            BigDecimal unitCost,
+            BigDecimal cost
+    ) {}
+
+<span class="fc" id="L45">    public record FefoResult(</span>
+            List&lt;BatchDeduction&gt; deductions,
+            BigDecimal shortfall,
+            BigDecimal totalCost
+    ) {
+        public long roundedTotalCost() {
+<span class="fc" id="L51">            return totalCost.setScale(0, RoundingMode.HALF_UP).longValue();</span>
+        }
+    }
+
+<span class="fc" id="L55">    public record RecipeLineSpec(Long ingredientId, BigDecimal quantity) {}</span>
+
+<span class="fc" id="L57">    public record OptionAdjustmentSpec(Long optionId, Long ingredientId, BigDecimal deltaQuantity) {}</span>
+
+<span class="fc" id="L59">    public record VarianceResult(</span>
+            BigDecimal theoretical,
+            BigDecimal actual,
+            BigDecimal variance,
+            long varianceValue
+    ) {}
+
+    /**
+     * Trừ kho theo thứ tự FEFO (expiryDate tăng dần, NULL sau cùng, id tăng dần).
+     * Không chặn khi thiếu kho: trừ hết các lô hiện có, phần thiếu (shortfall) tính theo fallbackAvgCost.
+     */
+    public static FefoResult deduct(List&lt;BatchSlice&gt; batches,
+                                    BigDecimal requiredQty,
+                                    BigDecimal fallbackAvgCost) {
+<span class="pc bpc" id="L73" title="2 of 4 branches missed.">        if (requiredQty == null || requiredQty.compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="nc" id="L74">            return new FefoResult(List.of(), BigDecimal.ZERO, BigDecimal.ZERO);</span>
+        }
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">        BigDecimal safeFallback = fallbackAvgCost == null ? BigDecimal.ZERO : fallbackAvgCost;</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">        List&lt;BatchSlice&gt; sorted = batches == null</span>
+<span class="nc" id="L78">                ? List.of()</span>
+<span class="fc" id="L79">                : batches.stream().sorted(FEFO_COMPARATOR).toList();</span>
+
+<span class="fc" id="L81">        BigDecimal remainingNeed = requiredQty;</span>
+<span class="fc" id="L82">        BigDecimal totalCost = BigDecimal.ZERO;</span>
+<span class="fc" id="L83">        List&lt;BatchDeduction&gt; deductions = new ArrayList&lt;&gt;();</span>
+
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        for (BatchSlice batch : sorted) {</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">            if (remainingNeed.compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="nc" id="L87">                break;</span>
+            }
+<span class="pc bpc" id="L89" title="2 of 4 branches missed.">            if (batch.quantityRemaining() == null || batch.quantityRemaining().compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="nc" id="L90">                continue;</span>
+            }
+<span class="fc" id="L92">            BigDecimal take = batch.quantityRemaining().min(remainingNeed);</span>
+<span class="fc" id="L93">            BigDecimal after = batch.quantityRemaining().subtract(take);</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">            BigDecimal unitCost = batch.unitCost() == null ? safeFallback : batch.unitCost();</span>
+<span class="fc" id="L95">            BigDecimal lineCost = take.multiply(unitCost);</span>
+<span class="fc" id="L96">            deductions.add(new BatchDeduction(batch.batchId(), take, after, unitCost, lineCost));</span>
+<span class="fc" id="L97">            totalCost = totalCost.add(lineCost);</span>
+<span class="fc" id="L98">            remainingNeed = remainingNeed.subtract(take);</span>
+<span class="fc" id="L99">        }</span>
+
+<span class="fc" id="L101">        BigDecimal shortfall = remainingNeed.max(BigDecimal.ZERO);</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">        if (shortfall.compareTo(BigDecimal.ZERO) &gt; 0) {</span>
+<span class="fc" id="L103">            totalCost = totalCost.add(shortfall.multiply(safeFallback));</span>
+        }
+
+<span class="fc" id="L106">        return new FefoResult(deductions, shortfall, totalCost);</span>
+    }
+
+    /**
+     * Trừ kho chặt cho nghiệp vụ xuất huỷ (WASTE): vượt tồn -&gt; 409 INSUFFICIENT_STOCK.
+     */
+    public static FefoResult deductStrict(List&lt;BatchSlice&gt; batches,
+                                          BigDecimal requiredQty,
+                                          BigDecimal currentOnHand,
+                                          BigDecimal fallbackAvgCost) {
+<span class="pc bpc" id="L116" title="2 of 4 branches missed.">        if (requiredQty == null || requiredQty.compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="nc" id="L117">            throw ApiException.validation(&quot;Số lượng xuất huỷ phải lớn hơn 0&quot;);</span>
+        }
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        BigDecimal available = currentOnHand == null ? BigDecimal.ZERO : currentOnHand;</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (requiredQty.compareTo(available) &gt; 0) {</span>
+<span class="fc" id="L121">            throw new ApiException(</span>
+                    ErrorCode.INSUFFICIENT_STOCK,
+<span class="fc" id="L123">                    &quot;Số lượng xuất huỷ vượt quá tồn kho hiện tại (&quot; + available.stripTrailingZeros().toPlainString() + &quot;)&quot;</span>
+            );
+        }
+<span class="fc" id="L126">        return deduct(batches, requiredQty, fallbackAvgCost);</span>
+    }
+
+    /**
+     * Tính nhu cầu nguyên liệu cho 1 dòng đơn hàng: (recipe_line + deltaQuantity(option_adjustment)) * itemQuantity.
+     * Mỗi nguyên liệu trên 1 đơn vị sản phẩm được chặn dưới ở 0 để không âm khi option giảm lượng (vd: 0% đường).
+     */
+    public static Map&lt;Long, BigDecimal&gt; calculateIngredientNeeds(
+            List&lt;RecipeLineSpec&gt; lines,
+            List&lt;OptionAdjustmentSpec&gt; adjustments,
+            Collection&lt;Long&gt; chosenOptionIds,
+            int itemQuantity) {
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        if (itemQuantity &lt;= 0) {</span>
+<span class="nc" id="L139">            return Map.of();</span>
+        }
+<span class="fc" id="L141">        Map&lt;Long, BigDecimal&gt; perUnit = new LinkedHashMap&lt;&gt;();</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        if (lines != null) {</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">            for (RecipeLineSpec line : lines) {</span>
+<span class="pc bpc" id="L144" title="2 of 4 branches missed.">                if (line.ingredientId() != null &amp;&amp; line.quantity() != null) {</span>
+<span class="fc" id="L145">                    perUnit.merge(line.ingredientId(), line.quantity(), BigDecimal::add);</span>
+                }
+<span class="fc" id="L147">            }</span>
+        }
+<span class="pc bpc" id="L149" title="2 of 6 branches missed.">        if (adjustments != null &amp;&amp; chosenOptionIds != null &amp;&amp; !chosenOptionIds.isEmpty()) {</span>
+<span class="fc" id="L150">            Set&lt;Long&gt; selected = Set.copyOf(chosenOptionIds);</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">            for (OptionAdjustmentSpec adj : adjustments) {</span>
+<span class="pc bpc" id="L152" title="2 of 4 branches missed.">                if (adj.optionId() != null &amp;&amp; selected.contains(adj.optionId())</span>
+<span class="pc bpc" id="L153" title="2 of 4 branches missed.">                        &amp;&amp; adj.ingredientId() != null &amp;&amp; adj.deltaQuantity() != null) {</span>
+<span class="fc" id="L154">                    perUnit.merge(adj.ingredientId(), adj.deltaQuantity(), BigDecimal::add);</span>
+                }
+<span class="fc" id="L156">            }</span>
+        }
+
+<span class="fc" id="L159">        BigDecimal qtyMultiplier = BigDecimal.valueOf(itemQuantity);</span>
+<span class="fc" id="L160">        Map&lt;Long, BigDecimal&gt; totalNeeds = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        for (Map.Entry&lt;Long, BigDecimal&gt; entry : perUnit.entrySet()) {</span>
+<span class="fc" id="L162">            BigDecimal clamped = entry.getValue().max(BigDecimal.ZERO);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">            if (clamped.compareTo(BigDecimal.ZERO) &gt; 0) {</span>
+<span class="fc" id="L164">                totalNeeds.put(entry.getKey(), clamped.multiply(qtyMultiplier).setScale(3, RoundingMode.HALF_UP));</span>
+            }
+<span class="fc" id="L166">        }</span>
+<span class="fc" id="L167">        return totalNeeds;</span>
+    }
+
+    /**
+     * H8.2: OUT khi onHand &lt;= 0, LOW khi onHand &lt;= minLevel, còn lại OK.
+     */
+    public static IngredientStatus computeStatus(BigDecimal onHand, BigDecimal minLevel) {
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">        BigDecimal qty = onHand == null ? BigDecimal.ZERO : onHand;</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">        BigDecimal min = minLevel == null ? BigDecimal.ZERO : minLevel;</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        if (qty.compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="fc" id="L177">            return IngredientStatus.OUT;</span>
+        }
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        if (qty.compareTo(min) &lt;= 0) {</span>
+<span class="fc" id="L180">            return IngredientStatus.LOW;</span>
+        }
+<span class="fc" id="L182">        return IngredientStatus.OK;</span>
+    }
+
+    /**
+     * Cập nhật giá vốn bình quân gia quyền khi nhập kho.
+     * Nếu tồn trước nhập &lt;= 0, lấy luôn đơn giá lô mới để tránh méo giá vốn.
+     */
+    public static BigDecimal computeWeightedAvgCost(BigDecimal currentOnHand,
+                                                    BigDecimal currentAvgCost,
+                                                    BigDecimal addedQty,
+                                                    BigDecimal addedUnitCost) {
+<span class="pc bpc" id="L193" title="2 of 4 branches missed.">        if (addedQty == null || addedQty.compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">            return currentAvgCost == null ? BigDecimal.ZERO : currentAvgCost;</span>
+        }
+<span class="pc bpc" id="L196" title="1 of 2 branches missed.">        BigDecimal newCost = addedUnitCost == null ? BigDecimal.ZERO : addedUnitCost;</span>
+<span class="pc bpc" id="L197" title="1 of 4 branches missed.">        if (currentOnHand == null || currentOnHand.compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="fc" id="L198">            return newCost.setScale(2, RoundingMode.HALF_UP);</span>
+        }
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">        BigDecimal oldCost = currentAvgCost == null ? BigDecimal.ZERO : currentAvgCost;</span>
+<span class="fc" id="L201">        BigDecimal totalValue = currentOnHand.multiply(oldCost).add(addedQty.multiply(newCost));</span>
+<span class="fc" id="L202">        BigDecimal totalQty = currentOnHand.add(addedQty);</span>
+<span class="fc" id="L203">        return totalValue.divide(totalQty, 2, RoundingMode.HALF_UP);</span>
+    }
+
+    /**
+     * H8.2 Báo cáo hao hụt:
+     * theoretical = CONSUME
+     * actual = CONSUME + WASTE + negative(ADJUST)
+     * variance = actual - theoretical
+     * varianceValue = round(variance * avgCost)
+     */
+    public static VarianceResult computeVariance(BigDecimal consumed,
+                                                 BigDecimal wasted,
+                                                 BigDecimal negativeAdjustMagnitude,
+                                                 BigDecimal avgCost) {
+<span class="fc" id="L217">        BigDecimal theo = safeZero(consumed);</span>
+<span class="fc" id="L218">        BigDecimal waste = safeZero(wasted);</span>
+<span class="fc" id="L219">        BigDecimal negAdj = safeZero(negativeAdjustMagnitude);</span>
+<span class="fc" id="L220">        BigDecimal cost = safeZero(avgCost);</span>
+
+<span class="fc" id="L222">        BigDecimal actual = theo.add(waste).add(negAdj);</span>
+<span class="fc" id="L223">        BigDecimal variance = actual.subtract(theo);</span>
+<span class="fc" id="L224">        long varianceValue = variance.multiply(cost).setScale(0, RoundingMode.HALF_UP).longValue();</span>
+<span class="fc" id="L225">        return new VarianceResult(</span>
+<span class="fc" id="L226">                theo.setScale(3, RoundingMode.HALF_UP),</span>
+<span class="fc" id="L227">                actual.setScale(3, RoundingMode.HALF_UP),</span>
+<span class="fc" id="L228">                variance.setScale(3, RoundingMode.HALF_UP),</span>
+                varianceValue
+        );
+    }
+
+    private static BigDecimal safeZero(BigDecimal v) {
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">        return v == null ? BigDecimal.ZERO : v;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

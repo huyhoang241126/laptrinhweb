@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HrController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.controller</a> &gt; <span class="el_source">HrController.java</span></div><h1>HrController.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.controller;
+
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.hr.dto.HrDtos.*;
+import com.example.cafe.hr.service.HrService;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping(&quot;/api/hr&quot;)
+public class HrController {
+
+    private final HrService hrService;
+
+<span class="fc" id="L22">    public HrController(HrService hrService) {</span>
+<span class="fc" id="L23">        this.hrService = hrService;</span>
+<span class="fc" id="L24">    }</span>
+
+    // ---- Staff ----
+
+    @GetMapping(&quot;/staff&quot;)
+    @RequirePerm(&quot;HR_MANAGE&quot;)
+    public List&lt;StaffProfileDto&gt; listStaff() {
+<span class="nc" id="L31">        return hrService.listStaff();</span>
+    }
+
+    @PutMapping(&quot;/staff/{userId}&quot;)
+    @RequirePerm(&quot;HR_MANAGE&quot;)
+    public StaffProfileDto updateStaff(@PathVariable long userId,
+                                       @Valid @RequestBody UpdateStaffProfileRequest req) {
+<span class="nc" id="L38">        return hrService.updateStaff(userId, req);</span>
+    }
+
+    // ---- Schedule ----
+
+    @GetMapping(&quot;/schedule&quot;)
+    @RequirePerm({&quot;HR_SELF&quot;, &quot;SCHEDULE_MANAGE&quot;})
+    public List&lt;ScheduleSlotDto&gt; listSchedule(
+            AuthContext ctx,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long userId) {
+<span class="nc" id="L50">        return hrService.listSchedule(ctx, from, to, userId);</span>
+    }
+
+    @PostMapping(&quot;/schedule&quot;)
+    @RequirePerm(&quot;SCHEDULE_MANAGE&quot;)
+    public ResponseEntity&lt;ScheduleSlotDto&gt; createScheduleSlot(@Valid @RequestBody CreateScheduleSlotRequest req) {
+<span class="nc" id="L56">        return ResponseEntity.status(HttpStatus.CREATED).body(hrService.createScheduleSlot(req));</span>
+    }
+
+    @PutMapping(&quot;/schedule/{id}&quot;)
+    @RequirePerm(&quot;SCHEDULE_MANAGE&quot;)
+    public ScheduleSlotDto updateScheduleSlot(@PathVariable long id,
+                                              @Valid @RequestBody UpdateScheduleSlotRequest req) {
+<span class="nc" id="L63">        return hrService.updateScheduleSlot(id, req);</span>
+    }
+
+    @DeleteMapping(&quot;/schedule/{id}&quot;)
+    @RequirePerm(&quot;SCHEDULE_MANAGE&quot;)
+    public ResponseEntity&lt;Void&gt; deleteScheduleSlot(@PathVariable long id) {
+<span class="nc" id="L69">        hrService.deleteScheduleSlot(id);</span>
+<span class="nc" id="L70">        return ResponseEntity.noContent().build();</span>
+    }
+
+    // ---- Swap Requests ----
+
+    @GetMapping(&quot;/swap-requests&quot;)
+    @RequirePerm({&quot;HR_SELF&quot;, &quot;SCHEDULE_MANAGE&quot;})
+    public List&lt;SwapRequestDto&gt; listSwapRequests(AuthContext ctx) {
+<span class="nc" id="L78">        return hrService.listSwapRequests(ctx);</span>
+    }
+
+    @PostMapping(&quot;/swap-requests&quot;)
+    @RequirePerm({&quot;HR_SELF&quot;, &quot;SCHEDULE_MANAGE&quot;})
+    public ResponseEntity&lt;SwapRequestDto&gt; createSwapRequest(AuthContext ctx,
+                                                            @Valid @RequestBody CreateSwapRequest req) {
+<span class="nc" id="L85">        return ResponseEntity.status(HttpStatus.CREATED).body(hrService.createSwapRequest(ctx, req));</span>
+    }
+
+    @PostMapping(&quot;/swap-requests/{id}/respond&quot;)
+    @RequirePerm(&quot;HR_SELF&quot;)
+    public SwapRequestDto respondSwapRequest(AuthContext ctx,
+                                             @PathVariable long id,
+                                             @Valid @RequestBody RespondSwapRequest req) {
+<span class="nc" id="L93">        return hrService.respondSwapRequest(ctx, id, req);</span>
+    }
+
+    @PostMapping(&quot;/swap-requests/{id}/decide&quot;)
+    @RequirePerm(&quot;SCHEDULE_MANAGE&quot;)
+    public SwapRequestDto decideSwapRequest(AuthContext ctx,
+                                            @PathVariable long id,
+                                            @Valid @RequestBody DecideSwapRequest req) {
+<span class="nc" id="L101">        return hrService.decideSwapRequest(ctx, id, req);</span>
+    }
+
+    // ---- Attendance ----
+
+    @PostMapping(&quot;/attendance/check-in&quot;)
+    @RequirePerm(&quot;HR_SELF&quot;)
+    public ResponseEntity&lt;AttendanceDto&gt; checkIn(AuthContext ctx) {
+<span class="nc" id="L109">        return ResponseEntity.status(HttpStatus.CREATED).body(hrService.checkIn(ctx));</span>
+    }
+
+    @PostMapping(&quot;/attendance/check-out&quot;)
+    @RequirePerm(&quot;HR_SELF&quot;)
+    public AttendanceDto checkOut(AuthContext ctx) {
+<span class="nc" id="L115">        return hrService.checkOut(ctx);</span>
+    }
+
+    @GetMapping(&quot;/attendance&quot;)
+    @RequirePerm({&quot;HR_SELF&quot;, &quot;HR_MANAGE&quot;, &quot;SCHEDULE_MANAGE&quot;})
+    public List&lt;AttendanceDto&gt; listAttendance(
+            AuthContext ctx,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+<span class="nc" id="L125">        return hrService.listAttendance(ctx, userId, from, to);</span>
+    }
+
+    // ---- Payroll ----
+
+    @GetMapping(&quot;/payroll&quot;)
+    @RequirePerm(&quot;HR_MANAGE&quot;)
+    public List&lt;PayrollLineDto&gt; getPayroll(@RequestParam(required = false) String month) {
+<span class="nc" id="L133">        return hrService.getPayroll(month);</span>
+    }
+
+    @PostMapping(&quot;/payroll/{month}/finalize&quot;)
+    @RequirePerm(&quot;HR_MANAGE&quot;)
+    public List&lt;PayrollLineDto&gt; finalizePayroll(@PathVariable String month) {
+<span class="nc" id="L139">        return hrService.finalizePayroll(month);</span>
+    }
+
+    @GetMapping(&quot;/payroll/mine&quot;)
+    @RequirePerm(&quot;HR_SELF&quot;)
+    public PayrollLineDto getMyPayroll(AuthContext ctx, @RequestParam(required = false) String month) {
+<span class="nc" id="L145">        return hrService.getMyPayroll(ctx, month);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

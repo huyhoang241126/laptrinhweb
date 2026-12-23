@@ -2,6 +2,7 @@ package com.example.cafe.payment.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.SecretValidator;
 import com.cafe.common.util.TimeUtil;
 import com.cafe.common.web.AuthContext;
 import com.cafe.events.EventPayloads;
@@ -10,14 +11,18 @@ import com.example.cafe.payment.client.OrderClient;
 import com.example.cafe.payment.client.StoreClient.BranchPaymentConfig;
 import com.example.cafe.payment.client.UserClient;
 import com.example.cafe.payment.dto.PaymentDtos.*;
+import com.example.cafe.payment.entity.BillEntity;
+import com.example.cafe.payment.entity.CashShiftEntity;
 import com.example.cafe.payment.entity.EwalletSessionEntity;
 import com.example.cafe.payment.entity.PaymentEntity;
+import com.example.cafe.payment.repository.BillRepository;
 import com.example.cafe.payment.repository.EwalletSessionRepository;
 import com.example.cafe.payment.repository.PaymentRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,14 +46,17 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepo;
     private final EwalletSessionRepository ewalletSessionRepo;
+    private final BillRepository billRepo;
     private final InvoiceNumberGenerator invoiceGen;
     private final OutboxRelay outboxRelay;
     private final BranchPaymentConfigCache branchConfigCache;
     private final OrderClient orderClient;
     private final UserClient userClient;
+    private final CashShiftService cashShiftService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final String mockSecret;
+    private final int appTier;
 
     public PaymentService(PaymentRepository paymentRepo,
                           EwalletSessionRepository ewalletSessionRepo,
@@ -59,17 +67,54 @@ public class PaymentService {
                           UserClient userClient,
                           ObjectMapper objectMapper,
                           Clock clock,
-                          @Value("${payment.mock.secret:dev-payment-mock-secret}") String mockSecret) {
+                          String mockSecret) {
+        this(paymentRepo, ewalletSessionRepo, null, invoiceGen, outboxRelay, branchConfigCache,
+                orderClient, userClient, null, objectMapper, clock, mockSecret, 1);
+    }
+
+    public PaymentService(PaymentRepository paymentRepo,
+                          EwalletSessionRepository ewalletSessionRepo,
+                          InvoiceNumberGenerator invoiceGen,
+                          OutboxRelay outboxRelay,
+                          BranchPaymentConfigCache branchConfigCache,
+                          OrderClient orderClient,
+                          UserClient userClient,
+                          CashShiftService cashShiftService,
+                          ObjectMapper objectMapper,
+                          Clock clock,
+                          String mockSecret,
+                          int appTier) {
+        this(paymentRepo, ewalletSessionRepo, null, invoiceGen, outboxRelay, branchConfigCache,
+                orderClient, userClient, cashShiftService, objectMapper, clock, mockSecret, appTier);
+    }
+
+    @Autowired
+    public PaymentService(PaymentRepository paymentRepo,
+                          EwalletSessionRepository ewalletSessionRepo,
+                          BillRepository billRepo,
+                          InvoiceNumberGenerator invoiceGen,
+                          OutboxRelay outboxRelay,
+                          BranchPaymentConfigCache branchConfigCache,
+                          OrderClient orderClient,
+                          UserClient userClient,
+                          CashShiftService cashShiftService,
+                          ObjectMapper objectMapper,
+                          Clock clock,
+                          @Value("${payment.mock.secret:}") String mockSecret,
+                          @Value("${app.tier:1}") int appTier) {
         this.paymentRepo = paymentRepo;
         this.ewalletSessionRepo = ewalletSessionRepo;
+        this.billRepo = billRepo;
         this.invoiceGen = invoiceGen;
         this.outboxRelay = outboxRelay;
         this.branchConfigCache = branchConfigCache;
         this.orderClient = orderClient;
         this.userClient = userClient;
+        this.cashShiftService = cashShiftService;
         this.objectMapper = objectMapper;
         this.clock = clock;
-        this.mockSecret = mockSecret;
+        this.mockSecret = SecretValidator.requireStrongSecret("PAYMENT_MOCK_SECRET", mockSecret);
+        this.appTier = appTier;
     }
 
     @Transactional
@@ -83,18 +128,60 @@ public class PaymentService {
         validateOrderPayable(order);
 
         long amount = order.total();
+        BillEntity targetBill = null;
+        boolean markOrderPaid = true;
+
+        if (req.billId() != null) {
+            if (appTier < 3) {
+                throw ApiException.featureUnavailable("Tính năng tách bill chỉ khả dụng từ Tầng 3 (APP_TIER >= 3)");
+            }
+            if (billRepo == null) {
+                throw ApiException.serviceUnavailable("Dịch vụ tách bill chưa sẵn sàng");
+            }
+            targetBill = billRepo.findByIdAndOrderId(req.billId(), orderId)
+                    .orElseThrow(() -> ApiException.notFound("Không tìm thấy bill #" + req.billId()));
+            if (targetBill.isPaid()) {
+                throw new ApiException(ErrorCode.ORDER_ALREADY_PAID, "Bill này đã được thanh toán");
+            }
+            amount = targetBill.getAmount();
+        } else if (appTier >= 3 && billRepo != null) {
+            List<BillEntity> existingBills = billRepo.findByOrderIdOrderByIdAsc(orderId);
+            if (existingBills.stream().anyMatch(BillEntity::isPaid)) {
+                throw ApiException.validation("Đơn hàng đã tách bill và có bill đã thanh toán, vui lòng thu theo từng billId");
+            }
+        }
+
         Long tendered = null;
         Long change = null;
+        CashShiftEntity cashShift = null;
+        Long shiftId = null;
         if (req.method() == PaymentMethod.CASH) {
+            if (appTier >= 2 && cashShiftService != null) {
+                cashShift = cashShiftService.requireOpenShift(user.userId());
+                shiftId = cashShift.getId();
+            }
             if (req.tendered() == null || req.tendered() < amount) {
                 throw new ApiException(ErrorCode.TENDERED_TOO_LOW, "Tiền khách đưa nhỏ hơn số tiền cần thanh toán");
             }
             tendered = req.tendered();
             change = tendered - amount;
+        } else if (appTier >= 2 && cashShiftService != null) {
+            shiftId = cashShiftService.recordNonCashOrderIfShiftOpen(user.userId());
         }
 
-        return recordSucceededPayment(order, req.method(), req.billId(), amount, tendered, change,
-                req.reference(), user.userId(), user.role());
+        if (targetBill != null) {
+            targetBill.setPaid(true);
+            billRepo.save(targetBill);
+            List<BillEntity> allBills = billRepo.findByOrderIdOrderByIdAsc(orderId);
+            markOrderPaid = !allBills.isEmpty() && allBills.stream().allMatch(BillEntity::isPaid);
+        }
+
+        PaymentDto dto = recordSucceededPayment(order, req.method(), req.billId(), amount, tendered, change,
+                req.reference(), user.userId(), user.role(), shiftId, markOrderPaid);
+        if (cashShift != null) {
+            cashShiftService.recordCashIn(cashShift, amount);
+        }
+        return dto;
     }
 
     public List<PaymentDto> getOrderPayments(AuthContext user, Long orderId) {
@@ -129,8 +216,11 @@ public class PaymentService {
         user.requirePerm("PAYMENT_TAKE");
         OrderClient.OrderInfo order = orderClient.getOrder(orderId);
         validateOrderPayable(order);
+        Long shiftId = (appTier >= 2 && cashShiftService != null)
+                ? cashShiftService.recordNonCashOrderIfShiftOpen(user.userId())
+                : null;
         return recordSucceededPayment(order, PaymentMethod.VIETQR, null, order.total(), null, null,
-                reference, user.userId(), user.role());
+                reference, user.userId(), user.role(), shiftId);
     }
 
     @Transactional
@@ -138,7 +228,7 @@ public class PaymentService {
         OrderClient.OrderInfo order = orderClient.getOrder(orderId);
         validateOrderPayable(order);
         return recordSucceededPayment(order, PaymentMethod.VIETQR, null, order.total(), null, null,
-                "MOCK-VIETQR-" + order.code(), null, "SYSTEM");
+                "MOCK-VIETQR-" + order.code(), null, "SYSTEM", null);
     }
 
     @Transactional
@@ -334,7 +424,15 @@ public class PaymentService {
 
     private PaymentDto recordSucceededPayment(OrderClient.OrderInfo order, PaymentMethod method, Long billId,
                                               long amount, Long tendered, Long change, String reference,
-                                              Long cashierId, String actorRole) {
+                                              Long cashierId, String actorRole, Long shiftId) {
+        return recordSucceededPayment(order, method, billId, amount, tendered, change, reference,
+                cashierId, actorRole, shiftId, true);
+    }
+
+    private PaymentDto recordSucceededPayment(OrderClient.OrderInfo order, PaymentMethod method, Long billId,
+                                              long amount, Long tendered, Long change, String reference,
+                                              Long cashierId, String actorRole, Long shiftId,
+                                              boolean markOrderPaid) {
         String cashierName = null;
         if (cashierId != null) {
             try {
@@ -360,6 +458,7 @@ public class PaymentService {
         entity.setPaidAt(now);
         entity.setCashierId(cashierId);
         entity.setCashierName(cashierName);
+        entity.setShiftId(shiftId);
         entity.setInvoiceNumber(invoiceNumber);
         entity.setPaymentVersion(version);
         entity.setCreatedAt(now);
@@ -368,30 +467,44 @@ public class PaymentService {
         enqueuePaymentEvents(entity, order,
                 cashierId != null ? cashierId : 0L,
                 cashierName != null ? cashierName : "SYSTEM",
-                actorRole != null ? actorRole : "SYSTEM");
-        scheduleOrderPaymentStatusSync(order, entity);
+                actorRole != null ? actorRole : "SYSTEM",
+                markOrderPaid);
+        if (markOrderPaid) {
+            scheduleOrderPaymentStatusSync(order, entity);
+        }
 
         return toDto(entity);
     }
 
     private void enqueuePaymentEvents(PaymentEntity payment, OrderClient.OrderInfo order,
                                       long actorId, String actorName, String actorRole) {
+        enqueuePaymentEvents(payment, order, actorId, actorName, actorRole, true);
+    }
+
+    private void enqueuePaymentEvents(PaymentEntity payment, OrderClient.OrderInfo order,
+                                      long actorId, String actorName, String actorRole,
+                                      boolean markOrderPaid) {
         String key = String.valueOf(order.id());
-        EventPayloads.PaymentCompletedPayload completed = new EventPayloads.PaymentCompletedPayload(
-                payment.getId(),
-                order.id(),
-                payment.getAmount(),
-                payment.getMethod().name(),
-                payment.getCashierId(),
-                payment.getShiftId(),
-                payment.getPaymentVersion(),
-                TimeUtil.toVn(payment.getPaidAt())
-        );
-        outboxRelay.enqueue(Topics.PAYMENT_EVENTS, key, EventPayloads.PAYMENT_COMPLETED, completed);
+        if (markOrderPaid) {
+            EventPayloads.PaymentCompletedPayload completed = new EventPayloads.PaymentCompletedPayload(
+                    payment.getId(),
+                    order.id(),
+                    payment.getBillId() != null ? order.total() : payment.getAmount(),
+                    payment.getMethod().name(),
+                    payment.getCashierId(),
+                    payment.getShiftId(),
+                    payment.getPaymentVersion(),
+                    TimeUtil.toVn(payment.getPaidAt())
+            );
+            outboxRelay.enqueue(Topics.PAYMENT_EVENTS, key, EventPayloads.PAYMENT_COMPLETED, completed);
+        }
 
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("paymentId", payment.getId());
         after.put("orderId", order.id());
+        if (payment.getBillId() != null) {
+            after.put("billId", payment.getBillId());
+        }
         after.put("method", payment.getMethod().name());
         after.put("amount", payment.getAmount());
         after.put("invoiceNumber", payment.getInvoiceNumber());
@@ -417,7 +530,7 @@ public class PaymentService {
     private void scheduleOrderPaymentStatusSync(OrderClient.OrderInfo order, PaymentEntity payment) {
         OrderClient.UpdatePaymentStatusRequest req = new OrderClient.UpdatePaymentStatusRequest(
                 "PAID",
-                payment.getAmount(),
+                payment.getBillId() != null ? order.total() : payment.getAmount(),
                 order.refundedTotal(),
                 payment.getMethod().name(),
                 payment.getPaymentVersion()

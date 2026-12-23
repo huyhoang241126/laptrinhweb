@@ -2,6 +2,7 @@ package com.example.cafe.order.service;
 
 import com.cafe.common.error.ApiException;
 import com.cafe.common.error.ErrorCode;
+import com.example.cafe.order.dto.OrderDtos.OrderChannel;
 import com.example.cafe.order.dto.OrderDtos.OrderStatus;
 import com.example.cafe.order.dto.OrderDtos.PaymentStatus;
 import com.example.cafe.order.dto.OrderDtos.PrepStatus;
@@ -131,5 +132,26 @@ class OrderStatusMachineTest {
         ApiException closed = assertThrows(ApiException.class, () -> OrderStatusMachine.validatePrepTransition(
                 OrderStatus.COMPLETED, PrepStatus.DONE, PrepStatus.MAKING));
         assertEquals(ErrorCode.ORDER_CLOSED, closed.getCode());
+
+        // Null or same prep status rejected
+        assertEquals(ErrorCode.INVALID_STATUS_TRANSITION,
+                assertThrows(ApiException.class, () -> OrderStatusMachine.validatePrepTransition(
+                        OrderStatus.CONFIRMED, PrepStatus.QUEUED, PrepStatus.QUEUED)).getCode());
+        assertEquals(ErrorCode.INVALID_STATUS_TRANSITION,
+                assertThrows(ApiException.class, () -> OrderStatusMachine.validatePrepTransition(
+                        OrderStatus.CONFIRMED, null, PrepStatus.MAKING)).getCode());
+    }
+
+    @Test
+    void validateTransitionByChannelAndNullGuard() {
+        assertDoesNotThrow(() -> OrderStatusMachine.validateTransition(
+                OrderStatus.READY, OrderStatus.DELIVERING, OrderChannel.DELIVERY, PaymentStatus.PAID));
+        assertDoesNotThrow(() -> OrderStatusMachine.validateTransition(
+                OrderStatus.READY, OrderStatus.COMPLETED, OrderChannel.QR_TABLE, PaymentStatus.PAID));
+        assertDoesNotThrow(() -> OrderStatusMachine.validateTransition(
+                OrderStatus.READY, OrderStatus.COMPLETED, OrderChannel.PICKUP, PaymentStatus.PAID));
+        assertEquals(ErrorCode.INVALID_STATUS_TRANSITION,
+                assertThrows(ApiException.class, () -> OrderStatusMachine.validateTransition(
+                        null, OrderStatus.CONFIRMED, ServiceType.DINE_IN, PaymentStatus.UNPAID)).getCode());
     }
 }

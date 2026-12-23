@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Topics.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cafe-events</a> &gt; <a href="index.source.html" class="el_package">com.cafe.events</a> &gt; <span class="el_source">Topics.java</span></div><h1>Topics.java</h1><pre class="source lang-java linenums">package com.cafe.events;
+
+import java.util.List;
+
+/**
+ * Hằng số 10 topic nghiệp vụ Kafka (B9). Mọi topic đều có bản .DLT đi kèm.
+ */
+public final class Topics {
+
+    public static final String ORDER_EVENTS = &quot;order.events&quot;;
+    public static final String PAYMENT_EVENTS = &quot;payment.events&quot;;
+    public static final String INVENTORY_EVENTS = &quot;inventory.events&quot;;
+    public static final String TABLE_EVENTS = &quot;table.events&quot;;
+    public static final String MENU_EVENTS = &quot;menu.events&quot;;
+    public static final String USER_EVENTS = &quot;user.events&quot;;
+    public static final String REVIEW_EVENTS = &quot;review.events&quot;;
+    public static final String CAMPAIGN_EVENTS = &quot;campaign.events&quot;;
+    public static final String HR_EVENTS = &quot;hr.events&quot;;
+    public static final String AUDIT_EVENTS = &quot;audit.events&quot;;
+
+<span class="fc" id="L21">    public static final List&lt;String&gt; ALL_TOPICS = List.of(</span>
+<span class="fc" id="L22">            ORDER_EVENTS,</span>
+<span class="fc" id="L23">            PAYMENT_EVENTS,</span>
+<span class="fc" id="L24">            INVENTORY_EVENTS,</span>
+<span class="fc" id="L25">            TABLE_EVENTS,</span>
+<span class="fc" id="L26">            MENU_EVENTS,</span>
+<span class="fc" id="L27">            USER_EVENTS,</span>
+<span class="fc" id="L28">            REVIEW_EVENTS,</span>
+<span class="fc" id="L29">            CAMPAIGN_EVENTS,</span>
+<span class="fc" id="L30">            HR_EVENTS,</span>
+<span class="fc" id="L31">            AUDIT_EVENTS</span>
+<span class="fc" id="L32">    );</span>
+
+    private Topics() {}
+
+    public static String dlt(String topic) {
+<span class="fc" id="L37">        return topic + &quot;.DLT&quot;;</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

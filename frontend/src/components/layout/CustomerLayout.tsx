@@ -6,15 +6,18 @@ import { useAuthStore, isStaffRole, isGuest } from '@/store/authStore';
 import { authApi, cartApi } from '@/api/endpoints';
 import { BRAND_NAME } from '@/lib/constants';
 import { Badge } from '@/components/ui/kit';
+import { useFeatures } from '@/components/ui/FeatureGate';
 
 export function CustomerLayout() {
   const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const tableName = useAuthStore((s) => s.tableName);
   const logout = useAuthStore((s) => s.logout);
+  const features = useFeatures().data?.features;
   const nav = useNavigate();
 
   const canCart = !!user && (user.role === 'GUEST' || user.role === 'CUSTOMER');
+  const isCustomer = user?.role === 'CUSTOMER';
   const cartQ = useQuery({
     queryKey: ['cart'],
     queryFn: cartApi.get,
@@ -40,6 +43,15 @@ export function CustomerLayout() {
           <nav className="hidden sm:flex items-center gap-1 text-sm font-medium">
             <NavLink to="/" end className={({ isActive }) => clsx('px-3 py-1.5 rounded-xl', isActive ? 'bg-espresso text-foam' : 'text-roast hover:bg-roast/10')}>Trang chủ</NavLink>
             <NavLink to="/menu" className={({ isActive }) => clsx('px-3 py-1.5 rounded-xl', isActive ? 'bg-espresso text-foam' : 'text-roast hover:bg-roast/10')}>Thực đơn</NavLink>
+            {features?.quiz && (
+              <NavLink to="/quiz" className={({ isActive }) => clsx('px-3 py-1.5 rounded-xl', isActive ? 'bg-espresso text-foam' : 'text-roast hover:bg-roast/10')}>Tìm gu</NavLink>
+            )}
+            {isCustomer && features?.reservations && (
+              <NavLink to="/reservations" className={({ isActive }) => clsx('px-3 py-1.5 rounded-xl', isActive ? 'bg-espresso text-foam' : 'text-roast hover:bg-roast/10')}>Đặt bàn</NavLink>
+            )}
+            {isCustomer && features?.loyalty && (
+              <NavLink to="/account/loyalty" className={({ isActive }) => clsx('px-3 py-1.5 rounded-xl', isActive ? 'bg-espresso text-foam' : 'text-roast hover:bg-roast/10')}>Điểm &amp; Voucher</NavLink>
+            )}
             {canCart && (
               <NavLink to="/cart" className={({ isActive }) => clsx('px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5', isActive ? 'bg-espresso text-foam' : 'text-roast hover:bg-roast/10')}>
                 Giỏ hàng {count > 0 && <span className="bg-caramel text-white text-xs rounded-full px-1.5 py-0.5 tabular-nums">{count}</span>}
@@ -102,4 +114,3 @@ export function CustomerLayout() {
     </div>
   );
 }
-

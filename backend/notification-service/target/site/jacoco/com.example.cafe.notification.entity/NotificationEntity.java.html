@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NotificationEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.entity</a> &gt; <span class="el_source">NotificationEntity.java</span></div><h1>NotificationEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.notification.entity;
+
+import com.example.cafe.notification.dto.NotificationDtos.NotificationType;
+import jakarta.persistence.*;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = &quot;notifications&quot;)
+<span class="nc" id="L10">public class NotificationEntity {</span>
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = &quot;user_id&quot;, nullable = false)
+    private Long userId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private NotificationType type;
+
+    @Column(nullable = false, length = 200)
+    private String title;
+
+    @Column(nullable = false, columnDefinition = &quot;TEXT&quot;)
+    private String body;
+
+    @Column(length = 255)
+    private String link;
+
+    @Column(name = &quot;is_read&quot;, nullable = false)
+<span class="nc" id="L32">    private boolean read = false;</span>
+
+    @Column(name = &quot;created_at&quot;, nullable = false)
+    private Instant createdAt;
+
+<span class="nc" id="L37">    public Long getId() { return id; }</span>
+<span class="nc" id="L38">    public void setId(Long id) { this.id = id; }</span>
+<span class="nc" id="L39">    public Long getUserId() { return userId; }</span>
+<span class="nc" id="L40">    public void setUserId(Long userId) { this.userId = userId; }</span>
+<span class="nc" id="L41">    public NotificationType getType() { return type; }</span>
+<span class="nc" id="L42">    public void setType(NotificationType type) { this.type = type; }</span>
+<span class="nc" id="L43">    public String getTitle() { return title; }</span>
+<span class="nc" id="L44">    public void setTitle(String title) { this.title = title; }</span>
+<span class="nc" id="L45">    public String getBody() { return body; }</span>
+<span class="nc" id="L46">    public void setBody(String body) { this.body = body; }</span>
+<span class="nc" id="L47">    public String getLink() { return link; }</span>
+<span class="nc" id="L48">    public void setLink(String link) { this.link = link; }</span>
+<span class="nc" id="L49">    public boolean isRead() { return read; }</span>
+<span class="nc" id="L50">    public void setRead(boolean read) { this.read = read; }</span>
+<span class="nc" id="L51">    public Instant getCreatedAt() { return createdAt; }</span>
+<span class="nc" id="L52">    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

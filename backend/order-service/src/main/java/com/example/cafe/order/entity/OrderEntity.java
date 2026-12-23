@@ -64,6 +64,27 @@ public class OrderEntity {
     @Column(name = "delivery_json", columnDefinition = "TEXT")
     private String deliveryJson;
 
+    @Column(name = "delivery_recipient", length = 150)
+    private String deliveryRecipient;
+
+    @Column(name = "delivery_phone", length = 30)
+    private String deliveryPhone;
+
+    @Column(name = "delivery_address", length = 500)
+    private String deliveryAddress;
+
+    @Column(name = "delivery_lat")
+    private Double deliveryLat;
+
+    @Column(name = "delivery_lng")
+    private Double deliveryLng;
+
+    @Column(name = "delivery_distance_km")
+    private Double deliveryDistanceKm;
+
+    @Column(name = "promo_reservation_id", length = 64)
+    private String promoReservationId;
+
     @Column(nullable = false)
     private long subtotal;
 
@@ -172,6 +193,20 @@ public class OrderEntity {
     public void setPickupAt(Instant pickupAt) { this.pickupAt = pickupAt; }
     public String getDeliveryJson() { return deliveryJson; }
     public void setDeliveryJson(String deliveryJson) { this.deliveryJson = deliveryJson; }
+    public String getDeliveryRecipient() { return deliveryRecipient; }
+    public void setDeliveryRecipient(String deliveryRecipient) { this.deliveryRecipient = deliveryRecipient; }
+    public String getDeliveryPhone() { return deliveryPhone; }
+    public void setDeliveryPhone(String deliveryPhone) { this.deliveryPhone = deliveryPhone; }
+    public String getDeliveryAddress() { return deliveryAddress; }
+    public void setDeliveryAddress(String deliveryAddress) { this.deliveryAddress = deliveryAddress; }
+    public Double getDeliveryLat() { return deliveryLat; }
+    public void setDeliveryLat(Double deliveryLat) { this.deliveryLat = deliveryLat; }
+    public Double getDeliveryLng() { return deliveryLng; }
+    public void setDeliveryLng(Double deliveryLng) { this.deliveryLng = deliveryLng; }
+    public Double getDeliveryDistanceKm() { return deliveryDistanceKm; }
+    public void setDeliveryDistanceKm(Double deliveryDistanceKm) { this.deliveryDistanceKm = deliveryDistanceKm; }
+    public String getPromoReservationId() { return promoReservationId; }
+    public void setPromoReservationId(String promoReservationId) { this.promoReservationId = promoReservationId; }
     public long getSubtotal() { return subtotal; }
     public void setSubtotal(long subtotal) { this.subtotal = subtotal; }
     public String getVoucherCode() { return voucherCode; }

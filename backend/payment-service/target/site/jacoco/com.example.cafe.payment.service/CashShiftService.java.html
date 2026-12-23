@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CashShiftService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">CashShiftService.java</span></div><h1>CashShiftService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.PageResponse;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.payment.client.UserClient;
+import com.example.cafe.payment.dto.PaymentDtos.*;
+import com.example.cafe.payment.entity.CashShiftEntity;
+import com.example.cafe.payment.entity.PaymentEntity;
+import com.example.cafe.payment.repository.CashShiftRepository;
+import com.example.cafe.payment.repository.PaymentRepository;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+public class CashShiftService {
+    private final CashShiftRepository shiftRepo;
+    private final PaymentRepository paymentRepo;
+    private final UserClient userClient;
+    private final OutboxRelay outboxRelay;
+    private final Clock clock;
+    private final int appTier;
+
+    public CashShiftService(CashShiftRepository shiftRepo,
+                            PaymentRepository paymentRepo,
+                            UserClient userClient,
+                            OutboxRelay outboxRelay,
+                            Clock clock,
+<span class="fc" id="L47">                            @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+<span class="fc" id="L48">        this.shiftRepo = shiftRepo;</span>
+<span class="fc" id="L49">        this.paymentRepo = paymentRepo;</span>
+<span class="fc" id="L50">        this.userClient = userClient;</span>
+<span class="fc" id="L51">        this.outboxRelay = outboxRelay;</span>
+<span class="fc" id="L52">        this.clock = clock;</span>
+<span class="fc" id="L53">        this.appTier = appTier;</span>
+<span class="fc" id="L54">    }</span>
+
+    @Transactional
+    public CashShiftDto openShift(AuthContext user, OpenShiftRequest req) {
+<span class="fc" id="L58">        requireTier2();</span>
+<span class="fc" id="L59">        user.requirePerm(&quot;SHIFT_OPERATE&quot;);</span>
+<span class="pc bpc" id="L60" title="2 of 4 branches missed.">        if (req.openingFloat() == null || req.openingFloat() &lt; 0) {</span>
+<span class="nc" id="L61">            throw ApiException.validation(&quot;Tiền đầu ca không hợp lệ&quot;);</span>
+        }
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        if (shiftRepo.existsByCashierIdAndStatus(user.userId(), ShiftStatus.OPEN)) {</span>
+<span class="fc" id="L64">            throw new ApiException(ErrorCode.SHIFT_ALREADY_OPEN, &quot;Thu ngân đang có ca mở&quot;);</span>
+        }
+
+<span class="nc" id="L67">        Instant now = clock.instant();</span>
+<span class="nc" id="L68">        String cashierName = resolveUserName(user.userId());</span>
+
+<span class="nc" id="L70">        CashShiftEntity shift = new CashShiftEntity();</span>
+<span class="nc" id="L71">        shift.setBranchId(user.branchId());</span>
+<span class="nc" id="L72">        shift.setCashierId(user.userId());</span>
+<span class="nc" id="L73">        shift.setCashierName(cashierName);</span>
+<span class="nc" id="L74">        shift.setStatus(ShiftStatus.OPEN);</span>
+<span class="nc" id="L75">        shift.setOpenedAt(now);</span>
+<span class="nc" id="L76">        shift.setOpeningFloat(req.openingFloat());</span>
+<span class="nc" id="L77">        shift.setCashIn(0L);</span>
+<span class="nc" id="L78">        shift.setCashRefunded(0L);</span>
+<span class="nc" id="L79">        shift.setExpectedCash(req.openingFloat());</span>
+<span class="nc" id="L80">        shift.setOrderCount(0);</span>
+<span class="nc" id="L81">        shift = shiftRepo.save(shift);</span>
+
+<span class="nc" id="L83">        EventPayloads.ShiftEventPayload payload = new EventPayloads.ShiftEventPayload(</span>
+<span class="nc" id="L84">                shift.getId(),</span>
+<span class="nc" id="L85">                shift.getCashierId(),</span>
+<span class="nc" id="L86">                shift.getCashierName(),</span>
+<span class="nc" id="L87">                ShiftStatus.OPEN.name(),</span>
+                null,
+<span class="nc" id="L89">                TimeUtil.toVn(now)</span>
+        );
+<span class="nc" id="L91">        outboxRelay.enqueue(Topics.PAYMENT_EVENTS, String.valueOf(shift.getId()), EventPayloads.SHIFT_OPENED, payload);</span>
+
+<span class="nc" id="L93">        return toDto(shift);</span>
+    }
+
+    public CashShiftDto getCurrentShift(AuthContext user) {
+<span class="nc" id="L97">        requireTier2();</span>
+<span class="nc" id="L98">        user.requirePerm(&quot;SHIFT_OPERATE&quot;);</span>
+<span class="nc" id="L99">        CashShiftEntity shift = shiftRepo.findFirstByCashierIdAndStatusOrderByOpenedAtDesc(user.userId(), ShiftStatus.OPEN)</span>
+<span class="nc" id="L100">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Chưa có ca tiền mặt đang mở&quot;));</span>
+<span class="nc" id="L101">        return toDto(shift);</span>
+    }
+
+    @Transactional
+    public CashShiftDto closeCurrentShift(AuthContext user, CloseShiftRequest req) {
+<span class="fc" id="L106">        requireTier2();</span>
+<span class="fc" id="L107">        user.requirePerm(&quot;SHIFT_OPERATE&quot;);</span>
+<span class="pc bpc" id="L108" title="2 of 4 branches missed.">        if (req.countedCash() == null || req.countedCash() &lt; 0) {</span>
+<span class="nc" id="L109">            throw ApiException.validation(&quot;Tiền kiểm đếm không hợp lệ&quot;);</span>
+        }
+
+<span class="fc" id="L112">        CashShiftEntity shift = shiftRepo.findFirstByCashierIdAndStatusOrderByOpenedAtDesc(user.userId(), ShiftStatus.OPEN)</span>
+<span class="pc" id="L113">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Chưa có ca tiền mặt đang mở&quot;));</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        if (shift.getStatus() == ShiftStatus.CLOSED) {</span>
+<span class="nc" id="L115">            throw new ApiException(ErrorCode.CONFLICT, &quot;Ca tiền mặt đã đóng, không thể chỉnh sửa&quot;);</span>
+        }
+
+<span class="fc" id="L118">        CashShiftCalculator.CloseResult calc = CashShiftCalculator.calculateClose(</span>
+<span class="fc" id="L119">                shift.getOpeningFloat(),</span>
+<span class="fc" id="L120">                shift.getCashIn(),</span>
+<span class="fc" id="L121">                shift.getCashRefunded(),</span>
+<span class="fc" id="L122">                req.countedCash(),</span>
+<span class="fc" id="L123">                req.note()</span>
+        );
+
+<span class="fc" id="L126">        Instant now = clock.instant();</span>
+<span class="pc bpc" id="L127" title="2 of 4 branches missed.">        String trimmedNote = req.note() == null || req.note().isBlank() ? null : req.note().trim();</span>
+
+<span class="fc" id="L129">        shift.setStatus(ShiftStatus.CLOSED);</span>
+<span class="fc" id="L130">        shift.setClosedAt(now);</span>
+<span class="fc" id="L131">        shift.setExpectedCash(calc.expectedCash());</span>
+<span class="fc" id="L132">        shift.setCountedCash(req.countedCash());</span>
+<span class="fc" id="L133">        shift.setVariance(calc.variance());</span>
+<span class="fc" id="L134">        shift.setNote(trimmedNote);</span>
+<span class="fc" id="L135">        shift = shiftRepo.save(shift);</span>
+
+<span class="fc" id="L137">        String key = String.valueOf(shift.getId());</span>
+<span class="fc" id="L138">        EventPayloads.ShiftEventPayload closedPayload = new EventPayloads.ShiftEventPayload(</span>
+<span class="fc" id="L139">                shift.getId(),</span>
+<span class="fc" id="L140">                shift.getCashierId(),</span>
+<span class="fc" id="L141">                shift.getCashierName(),</span>
+<span class="fc" id="L142">                ShiftStatus.CLOSED.name(),</span>
+<span class="fc" id="L143">                calc.variance(),</span>
+<span class="fc" id="L144">                TimeUtil.toVn(now)</span>
+        );
+<span class="fc" id="L146">        outboxRelay.enqueue(Topics.PAYMENT_EVENTS, key, EventPayloads.SHIFT_CLOSED, closedPayload);</span>
+
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">        if (calc.significantVariance()) {</span>
+<span class="fc" id="L149">            Map&lt;String, Object&gt; after = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L150">            after.put(&quot;shiftId&quot;, shift.getId());</span>
+<span class="fc" id="L151">            after.put(&quot;expectedCash&quot;, calc.expectedCash());</span>
+<span class="fc" id="L152">            after.put(&quot;countedCash&quot;, req.countedCash());</span>
+<span class="fc" id="L153">            after.put(&quot;variance&quot;, calc.variance());</span>
+<span class="fc" id="L154">            after.put(&quot;note&quot;, trimmedNote);</span>
+
+<span class="fc" id="L156">            String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="fc" id="L157">            EventPayloads.AuditEventPayload audit = new EventPayloads.AuditEventPayload(</span>
+<span class="fc" id="L158">                    user.userId(),</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">                    shift.getCashierName() != null ? shift.getCashierName() : resolveUserName(user.userId()),</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">                    user.role() != null ? user.role() : &quot;CASHIER&quot;,</span>
+                    &quot;SHIFT_VARIANCE&quot;,
+                    &quot;CASH_SHIFT&quot;,
+                    key,
+                    null,
+                    after,
+                    trimmedNote,
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">                    traceId == null ? &quot;&quot; : traceId,</span>
+<span class="fc" id="L168">                    TimeUtil.toVn(now)</span>
+            );
+<span class="fc" id="L170">            outboxRelay.enqueue(Topics.AUDIT_EVENTS, key, EventPayloads.AUDIT_RECORDED, audit);</span>
+        }
+
+<span class="fc" id="L173">        return toDto(shift);</span>
+    }
+
+    @Transactional
+    public void openDrawer(AuthContext user, DrawerOpenRequest req) {
+<span class="nc" id="L178">        requireTier2();</span>
+<span class="nc" id="L179">        user.requirePerm(&quot;CASH_DRAWER_OPEN&quot;);</span>
+<span class="nc bnc" id="L180" title="All 6 branches missed.">        if (req == null || req.reason() == null || req.reason().isBlank()) {</span>
+<span class="nc" id="L181">            throw ApiException.validation(&quot;Bắt buộc nhập lý do mở két tiền&quot;);</span>
+        }
+
+<span class="nc" id="L184">        CashShiftEntity shift = shiftRepo.findFirstByCashierIdAndStatusOrderByOpenedAtDesc(user.userId(), ShiftStatus.OPEN)</span>
+<span class="nc" id="L185">                .orElseThrow(() -&gt; new ApiException(ErrorCode.SHIFT_NOT_OPEN, &quot;Chưa mở ca tiền mặt&quot;));</span>
+
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        String actorName = shift.getCashierName() != null ? shift.getCashierName() : resolveUserName(user.userId());</span>
+<span class="nc" id="L188">        String key = String.valueOf(shift.getId());</span>
+<span class="nc" id="L189">        Map&lt;String, Object&gt; after = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc" id="L190">        after.put(&quot;shiftId&quot;, shift.getId());</span>
+<span class="nc" id="L191">        after.put(&quot;reason&quot;, req.reason().trim());</span>
+
+<span class="nc" id="L193">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="nc" id="L194">        EventPayloads.AuditEventPayload audit = new EventPayloads.AuditEventPayload(</span>
+<span class="nc" id="L195">                user.userId(),</span>
+                actorName,
+<span class="nc bnc" id="L197" title="All 2 branches missed.">                user.role() != null ? user.role() : &quot;CASHIER&quot;,</span>
+                &quot;CASH_DRAWER_OPEN&quot;,
+                &quot;CASH_SHIFT&quot;,
+                key,
+                null,
+                after,
+<span class="nc" id="L203">                req.reason().trim(),</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
+<span class="nc" id="L205">                TimeUtil.nowVn(clock)</span>
+        );
+<span class="nc" id="L207">        outboxRelay.enqueue(Topics.AUDIT_EVENTS, key, EventPayloads.AUDIT_RECORDED, audit);</span>
+<span class="nc" id="L208">    }</span>
+
+    public PageResponse&lt;CashShiftDto&gt; listShifts(AuthContext user, Long cashierId, String from, String to, int page, int size) {
+<span class="nc" id="L211">        requireTier2();</span>
+<span class="nc" id="L212">        user.requireAuthenticated();</span>
+<span class="nc" id="L213">        boolean canViewAll = user.hasPerm(&quot;SHIFT_VIEW_ALL&quot;);</span>
+<span class="nc bnc" id="L214" title="All 4 branches missed.">        if (!canViewAll &amp;&amp; !user.hasPerm(&quot;SHIFT_OPERATE&quot;)) {</span>
+<span class="nc" id="L215">            throw ApiException.forbidden(&quot;Thiếu quyền xem ca tiền mặt&quot;);</span>
+        }
+
+<span class="nc bnc" id="L218" title="All 2 branches missed.">        Long effectiveCashierId = canViewAll ? cashierId : user.userId();</span>
+<span class="nc" id="L219">        Instant fromInstant = parseRangeStart(from);</span>
+<span class="nc" id="L220">        Instant toInstant = parseRangeEnd(to);</span>
+
+<span class="nc" id="L222">        int safePage = Math.max(0, page);</span>
+<span class="nc" id="L223">        int safeSize = Math.min(100, Math.max(1, size));</span>
+<span class="nc" id="L224">        Page&lt;CashShiftEntity&gt; result = shiftRepo.findFiltered(</span>
+<span class="nc" id="L225">                effectiveCashierId, fromInstant, toInstant, PageRequest.of(safePage, safeSize)</span>
+        );
+<span class="nc" id="L227">        List&lt;CashShiftDto&gt; content = result.getContent().stream().map(this::toDto).toList();</span>
+<span class="nc" id="L228">        return PageResponse.of(content, safePage, safeSize, result.getTotalElements());</span>
+    }
+
+    public CashShiftDto getShift(AuthContext user, Long id) {
+<span class="nc" id="L232">        requireTier2();</span>
+<span class="nc" id="L233">        user.requireAuthenticated();</span>
+<span class="nc" id="L234">        boolean canViewAll = user.hasPerm(&quot;SHIFT_VIEW_ALL&quot;);</span>
+<span class="nc bnc" id="L235" title="All 4 branches missed.">        if (!canViewAll &amp;&amp; !user.hasPerm(&quot;SHIFT_OPERATE&quot;)) {</span>
+<span class="nc" id="L236">            throw ApiException.forbidden(&quot;Thiếu quyền xem ca tiền mặt&quot;);</span>
+        }
+<span class="nc" id="L238">        CashShiftEntity shift = shiftRepo.findById(id)</span>
+<span class="nc" id="L239">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy ca tiền mặt&quot;));</span>
+<span class="nc bnc" id="L240" title="All 4 branches missed.">        if (!canViewAll &amp;&amp; !shift.getCashierId().equals(user.userId())) {</span>
+<span class="nc" id="L241">            throw ApiException.forbidden(&quot;Không có quyền xem ca của thu ngân khác&quot;);</span>
+        }
+<span class="nc" id="L243">        return toDto(shift);</span>
+    }
+
+    public CashShiftEntity requireOpenShift(Long cashierId) {
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">        if (cashierId == null) {</span>
+<span class="nc" id="L248">            throw new ApiException(ErrorCode.SHIFT_NOT_OPEN, &quot;Chưa mở ca tiền mặt&quot;);</span>
+        }
+<span class="fc" id="L250">        return shiftRepo.findFirstByCashierIdAndStatusOrderByOpenedAtDesc(cashierId, ShiftStatus.OPEN)</span>
+<span class="fc" id="L251">                .orElseThrow(() -&gt; new ApiException(ErrorCode.SHIFT_NOT_OPEN, &quot;Chưa mở ca tiền mặt&quot;));</span>
+    }
+
+    public Optional&lt;CashShiftEntity&gt; findOpenShift(Long cashierId) {
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">        if (cashierId == null) {</span>
+<span class="nc" id="L256">            return Optional.empty();</span>
+        }
+<span class="fc" id="L258">        return shiftRepo.findFirstByCashierIdAndStatusOrderByOpenedAtDesc(cashierId, ShiftStatus.OPEN);</span>
+    }
+
+    @Transactional
+    public void recordCashIn(CashShiftEntity shift, long amount) {
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (shift.getStatus() != ShiftStatus.OPEN) {</span>
+<span class="nc" id="L264">            throw new ApiException(ErrorCode.CONFLICT, &quot;Ca tiền mặt đã đóng, không thể ghi nhận giao dịch&quot;);</span>
+        }
+<span class="fc" id="L266">        shift.setCashIn(shift.getCashIn() + amount);</span>
+<span class="fc" id="L267">        shift.setOrderCount(shift.getOrderCount() + 1);</span>
+<span class="fc" id="L268">        shift.setExpectedCash(CashShiftCalculator.expectedCash(</span>
+<span class="fc" id="L269">                shift.getOpeningFloat(), shift.getCashIn(), shift.getCashRefunded()</span>
+        ));
+<span class="fc" id="L271">        shiftRepo.save(shift);</span>
+<span class="fc" id="L272">    }</span>
+
+    @Transactional
+    public Long recordNonCashOrderIfShiftOpen(Long cashierId) {
+<span class="nc" id="L276">        Optional&lt;CashShiftEntity&gt; open = findOpenShift(cashierId);</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">        if (open.isEmpty()) {</span>
+<span class="nc" id="L278">            return null;</span>
+        }
+<span class="nc" id="L280">        CashShiftEntity shift = open.get();</span>
+<span class="nc" id="L281">        shift.setOrderCount(shift.getOrderCount() + 1);</span>
+<span class="nc" id="L282">        shiftRepo.save(shift);</span>
+<span class="nc" id="L283">        return shift.getId();</span>
+    }
+
+    @Transactional
+    public void recordCashRefundIfShiftOpen(Long cashierId, long amount) {
+<span class="pc bpc" id="L288" title="2 of 4 branches missed.">        if (cashierId == null || amount &lt;= 0) {</span>
+<span class="nc" id="L289">            return;</span>
+        }
+<span class="fc" id="L291">        Optional&lt;CashShiftEntity&gt; open = findOpenShift(cashierId);</span>
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">        if (open.isEmpty()) {</span>
+<span class="nc" id="L293">            return;</span>
+        }
+<span class="fc" id="L295">        CashShiftEntity shift = open.get();</span>
+<span class="fc" id="L296">        shift.setCashRefunded(shift.getCashRefunded() + amount);</span>
+<span class="fc" id="L297">        shift.setExpectedCash(CashShiftCalculator.expectedCash(</span>
+<span class="fc" id="L298">                shift.getOpeningFloat(), shift.getCashIn(), shift.getCashRefunded()</span>
+        ));
+<span class="fc" id="L300">        shiftRepo.save(shift);</span>
+<span class="fc" id="L301">    }</span>
+
+    private void requireTier2() {
+<span class="fc bfc" id="L304" title="All 2 branches covered.">        if (appTier &lt; 2) {</span>
+<span class="fc" id="L305">            throw ApiException.featureUnavailable(&quot;Tính năng ca tiền mặt chỉ khả dụng từ Tầng 2&quot;);</span>
+        }
+<span class="fc" id="L307">    }</span>
+
+    private String resolveUserName(Long userId) {
+<span class="nc bnc" id="L310" title="All 2 branches missed.">        if (userId == null) return &quot;SYSTEM&quot;;</span>
+        try {
+<span class="nc" id="L312">            UserClient.UserInfo u = userClient.getUser(userId);</span>
+<span class="nc bnc" id="L313" title="All 4 branches missed.">            if (u != null &amp;&amp; u.fullName() != null) {</span>
+<span class="nc" id="L314">                return u.fullName();</span>
+            }
+<span class="nc" id="L316">        } catch (Exception ignored) {</span>
+<span class="nc" id="L317">        }</span>
+<span class="nc" id="L318">        return &quot;User #&quot; + userId;</span>
+    }
+
+    private Instant parseRangeStart(String raw) {
+<span class="nc bnc" id="L322" title="All 4 branches missed.">        if (raw == null || raw.isBlank()) return null;</span>
+        try {
+<span class="nc" id="L324">            return LocalDate.parse(raw.trim()).atStartOfDay(TimeUtil.VN_ZONE).toInstant();</span>
+<span class="nc" id="L325">        } catch (Exception ignored) {</span>
+        }
+        try {
+<span class="nc" id="L328">            return OffsetDateTime.parse(raw.trim()).toInstant();</span>
+<span class="nc" id="L329">        } catch (Exception ignored) {</span>
+        }
+        try {
+<span class="nc" id="L332">            return Instant.parse(raw.trim());</span>
+<span class="nc" id="L333">        } catch (Exception e) {</span>
+<span class="nc" id="L334">            throw ApiException.validation(&quot;Tham số from không đúng định dạng ngày giờ&quot;);</span>
+        }
+    }
+
+    private Instant parseRangeEnd(String raw) {
+<span class="nc bnc" id="L339" title="All 4 branches missed.">        if (raw == null || raw.isBlank()) return null;</span>
+        try {
+<span class="nc" id="L341">            return LocalDate.parse(raw.trim()).plusDays(1).atStartOfDay(TimeUtil.VN_ZONE).toInstant();</span>
+<span class="nc" id="L342">        } catch (Exception ignored) {</span>
+        }
+        try {
+<span class="nc" id="L345">            return OffsetDateTime.parse(raw.trim()).toInstant();</span>
+<span class="nc" id="L346">        } catch (Exception ignored) {</span>
+        }
+        try {
+<span class="nc" id="L349">            return Instant.parse(raw.trim());</span>
+<span class="nc" id="L350">        } catch (Exception e) {</span>
+<span class="nc" id="L351">            throw ApiException.validation(&quot;Tham số to không đúng định dạng ngày giờ&quot;);</span>
+        }
+    }
+
+    private CashShiftDto toDto(CashShiftEntity s) {
+<span class="fc" id="L356">        Map&lt;PaymentMethod, Long&gt; totalsByMethod = new EnumMap&lt;&gt;(PaymentMethod.class);</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">        for (PaymentMethod m : PaymentMethod.values()) {</span>
+<span class="fc" id="L358">            totalsByMethod.put(m, 0L);</span>
+        }
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        if (s.getId() != null) {</span>
+<span class="fc" id="L361">            List&lt;PaymentEntity&gt; payments = paymentRepo.findByShiftIdAndStatus(s.getId(), PaymentState.SUCCEEDED);</span>
+<span class="pc bpc" id="L362" title="1 of 2 branches missed.">            if (payments != null) {</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">                for (PaymentEntity p : payments) {</span>
+<span class="nc" id="L364">                    totalsByMethod.merge(p.getMethod(), p.getAmount(), Long::sum);</span>
+<span class="nc" id="L365">                }</span>
+            }
+        }
+<span class="pc bpc" id="L368" title="2 of 4 branches missed.">        if (totalsByMethod.get(PaymentMethod.CASH) == 0L &amp;&amp; s.getCashIn() &gt; 0L) {</span>
+<span class="fc" id="L369">            totalsByMethod.put(PaymentMethod.CASH, s.getCashIn());</span>
+        }
+
+<span class="fc" id="L372">        long expected = CashShiftCalculator.expectedCash(s.getOpeningFloat(), s.getCashIn(), s.getCashRefunded());</span>
+<span class="fc" id="L373">        return new CashShiftDto(</span>
+<span class="fc" id="L374">                s.getId(),</span>
+<span class="fc" id="L375">                s.getCashierId(),</span>
+<span class="fc" id="L376">                s.getCashierName(),</span>
+<span class="fc" id="L377">                s.getStatus(),</span>
+<span class="fc" id="L378">                TimeUtil.toVn(s.getOpenedAt()),</span>
+<span class="fc" id="L379">                TimeUtil.toVn(s.getClosedAt()),</span>
+<span class="fc" id="L380">                s.getOpeningFloat(),</span>
+<span class="fc" id="L381">                s.getCashIn(),</span>
+<span class="fc" id="L382">                s.getCashRefunded(),</span>
+                expected,
+<span class="fc" id="L384">                s.getCountedCash(),</span>
+<span class="fc" id="L385">                s.getVariance(),</span>
+                totalsByMethod,
+<span class="fc" id="L387">                s.getOrderCount(),</span>
+<span class="fc" id="L388">                s.getNote()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

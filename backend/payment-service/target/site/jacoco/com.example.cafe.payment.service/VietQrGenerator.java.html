@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VietQrGenerator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">VietQrGenerator.java</span></div><h1>VietQrGenerator.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+
+/**
+ * Dựng chuỗi EMVCo/NAPAS VietQR (H8.1 &amp; B5.7):
+ * 00(01), 01(12), 38(GUI A000000727 + bankBin + accountNo + QRIBFTTA),
+ * 53(704), 54(amount), 58(VN), 62-&gt;08(orderCode đã bỏ dấu), 63(CRC16/CCITT-FALSE).
+ */
+public final class VietQrGenerator {
+    private static final String NAPAS_GUID = &quot;A000000727&quot;;
+    private static final String SERVICE_ACCOUNT = &quot;QRIBFTTA&quot;;
+
+    private VietQrGenerator() {}
+
+    public static String tlv(String tag, String value) {
+<span class="fc bfc" id="L18" title="All 2 branches covered.">        if (value == null) value = &quot;&quot;;</span>
+<span class="fc" id="L19">        int len = value.getBytes(StandardCharsets.UTF_8).length;</span>
+<span class="fc" id="L20">        return tag + String.format(&quot;%02d&quot;, len) + value;</span>
+    }
+
+    /**
+     * Bỏ dấu tiếng Việt và ký tự ngoài ASCII cho nội dung chuyển khoản chuẩn EMVCo.
+     */
+    public static String stripDiacritics(String input) {
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (input == null) {</span>
+<span class="fc" id="L28">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L30">        String normalized = Normalizer.normalize(input, Normalizer.Form.NFD)</span>
+<span class="fc" id="L31">                .replaceAll(&quot;\\p{M}+&quot;, &quot;&quot;)</span>
+<span class="fc" id="L32">                .replace('Đ', 'D')</span>
+<span class="fc" id="L33">                .replace('đ', 'd');</span>
+<span class="fc" id="L34">        StringBuilder sb = new StringBuilder(normalized.length());</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        for (int i = 0; i &lt; normalized.length(); i++) {</span>
+<span class="fc" id="L36">            char c = normalized.charAt(i);</span>
+<span class="pc bpc" id="L37" title="2 of 4 branches missed.">            if (c &gt;= 0x20 &amp;&amp; c &lt;= 0x7E) {</span>
+<span class="fc" id="L38">                sb.append(c);</span>
+            }
+        }
+<span class="fc" id="L41">        return sb.toString().trim();</span>
+    }
+
+    /**
+     * CRC16/CCITT-FALSE (poly 0x1021, init 0xFFFF, no reflect, xorout 0x0000).
+     * Test vector: crc16(&quot;123456789&quot;) == &quot;29B1&quot;.
+     */
+    public static String crc16(String input) {
+<span class="fc" id="L49">        byte[] bytes = input.getBytes(StandardCharsets.UTF_8);</span>
+<span class="fc" id="L50">        int crc = 0xFFFF;</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        for (byte b : bytes) {</span>
+<span class="fc" id="L52">            crc ^= (b &amp; 0xFF) &lt;&lt; 8;</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">            for (int i = 0; i &lt; 8; i++) {</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">                if ((crc &amp; 0x8000) != 0) {</span>
+<span class="fc" id="L55">                    crc = ((crc &lt;&lt; 1) ^ 0x1021) &amp; 0xFFFF;</span>
+                } else {
+<span class="fc" id="L57">                    crc = (crc &lt;&lt; 1) &amp; 0xFFFF;</span>
+                }
+            }
+        }
+<span class="fc" id="L61">        return String.format(&quot;%04X&quot;, crc &amp; 0xFFFF);</span>
+    }
+
+    public static String generate(String bankBin, String accountNo, long amount, String orderCode) {
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        String cleanBin = bankBin == null ? &quot;&quot; : bankBin.trim();</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        String cleanAcc = accountNo == null ? &quot;&quot; : accountNo.trim();</span>
+<span class="fc" id="L67">        String bankAndAccount = tlv(&quot;00&quot;, cleanBin) + tlv(&quot;01&quot;, cleanAcc);</span>
+<span class="fc" id="L68">        String merchantAccountInfo = tlv(&quot;00&quot;, NAPAS_GUID)</span>
+<span class="fc" id="L69">                + tlv(&quot;01&quot;, bankAndAccount)</span>
+<span class="fc" id="L70">                + tlv(&quot;02&quot;, SERVICE_ACCOUNT);</span>
+
+<span class="fc" id="L72">        StringBuilder payload = new StringBuilder();</span>
+<span class="fc" id="L73">        payload.append(tlv(&quot;00&quot;, &quot;01&quot;));</span>
+<span class="fc" id="L74">        payload.append(tlv(&quot;01&quot;, &quot;12&quot;));</span>
+<span class="fc" id="L75">        payload.append(tlv(&quot;38&quot;, merchantAccountInfo));</span>
+<span class="fc" id="L76">        payload.append(tlv(&quot;53&quot;, &quot;704&quot;));</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (amount &gt; 0) {</span>
+<span class="fc" id="L78">            payload.append(tlv(&quot;54&quot;, String.valueOf(amount)));</span>
+        }
+<span class="fc" id="L80">        payload.append(tlv(&quot;58&quot;, &quot;VN&quot;));</span>
+<span class="fc" id="L81">        String cleanContent = stripDiacritics(orderCode);</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (!cleanContent.isBlank()) {</span>
+<span class="fc" id="L83">            payload.append(tlv(&quot;62&quot;, tlv(&quot;08&quot;, cleanContent)));</span>
+        }
+<span class="fc" id="L85">        payload.append(&quot;6304&quot;);</span>
+<span class="fc" id="L86">        payload.append(crc16(payload.toString()));</span>
+<span class="fc" id="L87">        return payload.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

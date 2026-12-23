@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, Plus, QrCode as QrIcon, RotateCw, Trash2 } from 'lucide-react';
+import { Building2, Edit3, Plus, QrCode as QrIcon, RotateCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { storeApi } from '@/api/endpoints';
 import { errMsg } from '@/api/errors';
 import { TABLE_STATUS_COLOR, TABLE_STATUS_LABEL } from '@/lib/labels';
-import type { BranchInput, DiningTable } from '@/types/api';
+import type { BranchInput, DiningTable, OpeningHours } from '@/types/api';
 import { Badge, Button, Card, Field, Input, Modal, Tabs } from '@/components/ui/kit';
+import { useFeatures } from '@/components/ui/FeatureGate';
 import { QueryBoundary } from '@/components/ui/QueryBoundary';
 import { QrCode } from '@/components/ui/QrCanvas';
+import { useBranchStore } from '@/store/branchStore';
 
 const WEEKDAYS = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+
+const DEFAULT_HOURS: OpeningHours[] = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+  weekday,
+  open: '07:00',
+  close: '22:00',
+  closed: false,
+}));
 
 export function AdminStorePage() {
   const [tab, setTab] = useState<'branch' | 'tables'>('branch');
@@ -32,8 +41,20 @@ export function AdminStorePage() {
 
 function BranchConfigTab() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['branch', 1], queryFn: () => storeApi.branch(1) });
+  const branchId = useBranchStore((s) => s.branchId);
+  const setBranchId = useBranchStore((s) => s.setBranchId);
+  const featuresQ = useFeatures();
+  const multiBranchEnabled = featuresQ.data?.features.multiBranch === true;
+
+  const q = useQuery({ queryKey: ['branch', branchId], queryFn: () => storeApi.branch(branchId) });
+  const branchesQ = useQuery({
+    queryKey: ['branches'],
+    queryFn: storeApi.branches,
+    enabled: multiBranchEnabled,
+  });
   const [form, setForm] = useState<BranchInput | null>(null);
+  const [newBranchOpen, setNewBranchOpen] = useState(false);
+  const [newBranch, setNewBranch] = useState({ name: '', address: '', phone: '', lat: 10.7769, lng: 106.7009 });
 
   useEffect(() => {
     if (q.data) {
@@ -43,25 +64,76 @@ function BranchConfigTab() {
   }, [q.data]);
 
   const saveMut = useMutation({
-    mutationFn: (b: BranchInput) => storeApi.updateBranch(1, b),
+    mutationFn: (b: BranchInput) => storeApi.updateBranch(branchId, b),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['branch', 1] });
+      qc.invalidateQueries({ queryKey: ['branch', branchId] });
+      qc.invalidateQueries({ queryKey: ['branches'] });
       toast.success('Đã lưu cấu hình chi nhánh');
     },
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const createBranchMut = useMutation({
+    mutationFn: () =>
+      storeApi.createBranch({
+        name: newBranch.name.trim(),
+        address: newBranch.address.trim(),
+        phone: newBranch.phone.trim(),
+        lat: Number(newBranch.lat) || 10.7769,
+        lng: Number(newBranch.lng) || 106.7009,
+        openingHours: DEFAULT_HOURS,
+        vietQr: null,
+        shipping: {
+          enabled: false,
+          maxRadiusKm: 5,
+          tiers: [{ uptoKm: 3, fee: 15000 }],
+          freeShipThreshold: null,
+          etaBaseMinutes: 15,
+          etaPerKmMinutes: 5,
+        },
+        pickup: { slotMinutes: 15, maxOrdersPerSlot: 10, leadMinutes: 15 },
+        acceptTimeoutMinutes: 10,
+      }),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ['branches'] });
+      setBranchId(created.id);
+      setNewBranchOpen(false);
+      setNewBranch({ name: '', address: '', phone: '', lat: 10.7769, lng: 106.7009 });
+      toast.success(`Đã tạo chi nhánh "${created.name}"`);
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
   return (
-    <QueryBoundary q={q}>
-      {() =>
-        form && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveMut.mutate(form);
-            }}
-            className="space-y-5 max-w-3xl"
-          >
+    <div className="space-y-5 max-w-3xl">
+      {multiBranchEnabled && (
+        <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-caramel" />
+            <div>
+              <p className="font-medium text-sm text-espresso">Quản lý đa chi nhánh</p>
+              <p className="text-xs text-roast">
+                Hiện có {(branchesQ.data ?? []).length} chi nhánh. Đang cấu hình chi nhánh #{branchId}.
+              </p>
+            </div>
+          </div>
+          <Button size="sm" onClick={() => setNewBranchOpen(true)}>
+            <Plus className="w-4 h-4" />
+            Thêm chi nhánh mới
+          </Button>
+        </Card>
+      )}
+
+      <QueryBoundary q={q}>
+        {() =>
+          form && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveMut.mutate(form);
+              }}
+              className="space-y-5"
+            >
             <Card className="p-5 space-y-3">
               <h2 className="font-heading font-semibold text-lg">Thông tin chung</h2>
               <div className="grid sm:grid-cols-2 gap-3">
@@ -235,7 +307,65 @@ function BranchConfigTab() {
           </form>
         )
       }
-    </QueryBoundary>
+      </QueryBoundary>
+
+      <Modal open={newBranchOpen} onClose={() => setNewBranchOpen(false)} title="Thêm chi nhánh mới">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createBranchMut.mutate();
+          }}
+          className="space-y-3"
+        >
+          <Field label="Tên chi nhánh">
+            <Input
+              value={newBranch.name}
+              onChange={(e) => setNewBranch({ ...newBranch, name: e.target.value })}
+              placeholder="VD: Mộc Coffee - Quận 3"
+              required
+            />
+          </Field>
+          <Field label="Địa chỉ">
+            <Input
+              value={newBranch.address}
+              onChange={(e) => setNewBranch({ ...newBranch, address: e.target.value })}
+              placeholder="Số nhà, đường, quận/huyện"
+              required
+            />
+          </Field>
+          <Field label="Số điện thoại">
+            <Input
+              value={newBranch.phone}
+              onChange={(e) => setNewBranch({ ...newBranch, phone: e.target.value })}
+              placeholder="0901234567"
+              required
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Vĩ độ (lat)">
+              <Input
+                type="number"
+                step="any"
+                value={newBranch.lat}
+                onChange={(e) => setNewBranch({ ...newBranch, lat: Number(e.target.value) })}
+              />
+            </Field>
+            <Field label="Kinh độ (lng)">
+              <Input
+                type="number"
+                step="any"
+                value={newBranch.lng}
+                onChange={(e) => setNewBranch({ ...newBranch, lng: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setNewBranchOpen(false)}>Huỷ</Button>
+            <Button type="submit" loading={createBranchMut.isPending}>Tạo chi nhánh</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
   );
 }
 

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.controller</a> &gt; <span class="el_source">ProductController.java</span></div><h1>ProductController.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.controller;
+
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.product.dto.ProductDtos.*;
+import com.example.cafe.product.service.ImageStorageService;
+import com.example.cafe.product.service.ProductService;
+import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.Duration;
+
+@RestController
+@RequestMapping(&quot;/api/products&quot;)
+public class ProductController {
+    private final ProductService productService;
+    private final ImageStorageService imageStorageService;
+
+<span class="nc" id="L25">    public ProductController(ProductService productService, ImageStorageService imageStorageService) {</span>
+<span class="nc" id="L26">        this.productService = productService;</span>
+<span class="nc" id="L27">        this.imageStorageService = imageStorageService;</span>
+<span class="nc" id="L28">    }</span>
+
+    @GetMapping
+    public PageResponse&lt;ProductSummaryDto&gt; search(
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Long minPrice,
+            @RequestParam(required = false) Long maxPrice,
+            @RequestParam(required = false) String tags,
+            @RequestParam(required = false) String flavors,
+            @RequestParam(required = false) Boolean availableOnly,
+            @RequestParam(required = false) String sort,
+            @RequestParam(defaultValue = &quot;0&quot;) int page,
+            @RequestParam(defaultValue = &quot;20&quot;) int size
+    ) {
+<span class="nc" id="L43">        return productService.search(categoryId, q, minPrice, maxPrice, tags, flavors, availableOnly, sort, page, size);</span>
+    }
+
+    @GetMapping(&quot;/{id}&quot;)
+    public ProductDto getById(@PathVariable Long id, AuthContext auth) {
+<span class="nc bnc" id="L48" title="All 6 branches missed.">        boolean canSeeInactive = auth != null &amp;&amp; auth.isAuthenticated() &amp;&amp; auth.hasPerm(&quot;MENU_MANAGE&quot;);</span>
+<span class="nc bnc" id="L49" title="All 2 branches missed.">        return canSeeInactive ? productService.getByIdForAdmin(id) : productService.getById(id);</span>
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @RequirePerm(&quot;MENU_MANAGE&quot;)
+    public ProductDto create(@Valid @RequestBody ProductInput input) {
+<span class="nc" id="L56">        return productService.create(input);</span>
+    }
+
+    @PutMapping(&quot;/{id}&quot;)
+    @RequirePerm(&quot;MENU_MANAGE&quot;)
+    public ProductDto update(@PathVariable Long id, @Valid @RequestBody ProductInput input, AuthContext auth) {
+<span class="nc" id="L62">        return productService.update(id, input, auth);</span>
+    }
+
+    @DeleteMapping(&quot;/{id}&quot;)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequirePerm(&quot;MENU_MANAGE&quot;)
+    public void delete(@PathVariable Long id, AuthContext auth) {
+<span class="nc" id="L69">        productService.softDelete(id, auth);</span>
+<span class="nc" id="L70">    }</span>
+
+    @PostMapping(&quot;/{id}/image&quot;)
+    @RequirePerm(&quot;MENU_MANAGE&quot;)
+    public ImageUploadResponse uploadImage(@PathVariable Long id, @RequestParam(&quot;file&quot;) MultipartFile file) {
+<span class="nc" id="L75">        return productService.uploadImage(id, file);</span>
+    }
+
+    @GetMapping(&quot;/images/{filename:.+}&quot;)
+    public ResponseEntity&lt;Resource&gt; serveImage(@PathVariable String filename) {
+<span class="nc" id="L80">        ImageStorageService.StoredImage img = imageStorageService.loadImage(filename);</span>
+<span class="nc" id="L81">        return ResponseEntity.ok()</span>
+<span class="nc" id="L82">                .contentType(img.mediaType())</span>
+<span class="nc" id="L83">                .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())</span>
+<span class="nc" id="L84">                .body(img.resource());</span>
+    }
+
+    @PatchMapping(&quot;/{id}/availability&quot;)
+    @RequirePerm(&quot;MENU_TOGGLE&quot;)
+    public ProductSummaryDto toggleAvailability(@PathVariable Long id,
+                                                @Valid @RequestBody AvailabilityRequest body) {
+<span class="nc" id="L91">        return productService.toggleAvailability(id, body.available());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

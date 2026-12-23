@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PayrollLineEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hr-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.hr.entity</a> &gt; <span class="el_source">PayrollLineEntity.java</span></div><h1>PayrollLineEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.hr.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+
+import java.time.Instant;
+
+@Entity
+@Table(
+        name = &quot;payroll_line&quot;,
+        uniqueConstraints = @UniqueConstraint(name = &quot;uk_payroll_user_month&quot;, columnNames = {&quot;user_id&quot;, &quot;month&quot;})
+)
+<span class="fc" id="L18">public class PayrollLineEntity {</span>
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = &quot;user_id&quot;, nullable = false)
+    private Long userId;
+
+    @Column(nullable = false, length = 7)
+    private String month;
+
+    @Column(name = &quot;regular_minutes&quot;, nullable = false)
+    private int regularMinutes;
+
+    @Column(name = &quot;overtime_minutes&quot;, nullable = false)
+    private int overtimeMinutes;
+
+    @Column(name = &quot;hourly_rate&quot;, nullable = false)
+    private long hourlyRate;
+
+    @Column(nullable = false)
+    private long gross;
+
+    @Column(nullable = false)
+    private long net;
+
+    @Column(nullable = false)
+    private boolean finalized;
+
+    @Column(name = &quot;finalized_at&quot;)
+    private Instant finalizedAt;
+
+    @Column(name = &quot;updated_at&quot;, nullable = false)
+    private Instant updatedAt;
+
+<span class="nc" id="L54">    public Long getId() { return id; }</span>
+<span class="nc" id="L55">    public void setId(Long id) { this.id = id; }</span>
+
+<span class="fc" id="L57">    public Long getUserId() { return userId; }</span>
+<span class="fc" id="L58">    public void setUserId(Long userId) { this.userId = userId; }</span>
+
+<span class="fc" id="L60">    public String getMonth() { return month; }</span>
+<span class="fc" id="L61">    public void setMonth(String month) { this.month = month; }</span>
+
+<span class="fc" id="L63">    public int getRegularMinutes() { return regularMinutes; }</span>
+<span class="fc" id="L64">    public void setRegularMinutes(int regularMinutes) { this.regularMinutes = regularMinutes; }</span>
+
+<span class="fc" id="L66">    public int getOvertimeMinutes() { return overtimeMinutes; }</span>
+<span class="fc" id="L67">    public void setOvertimeMinutes(int overtimeMinutes) { this.overtimeMinutes = overtimeMinutes; }</span>
+
+<span class="fc" id="L69">    public long getHourlyRate() { return hourlyRate; }</span>
+<span class="fc" id="L70">    public void setHourlyRate(long hourlyRate) { this.hourlyRate = hourlyRate; }</span>
+
+<span class="fc" id="L72">    public long getGross() { return gross; }</span>
+<span class="fc" id="L73">    public void setGross(long gross) { this.gross = gross; }</span>
+
+<span class="fc" id="L75">    public long getNet() { return net; }</span>
+<span class="fc" id="L76">    public void setNet(long net) { this.net = net; }</span>
+
+<span class="fc" id="L78">    public boolean isFinalized() { return finalized; }</span>
+<span class="fc" id="L79">    public void setFinalized(boolean finalized) { this.finalized = finalized; }</span>
+
+<span class="nc" id="L81">    public Instant getFinalizedAt() { return finalizedAt; }</span>
+<span class="fc" id="L82">    public void setFinalizedAt(Instant finalizedAt) { this.finalizedAt = finalizedAt; }</span>
+
+<span class="nc" id="L84">    public Instant getUpdatedAt() { return updatedAt; }</span>
+<span class="fc" id="L85">    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

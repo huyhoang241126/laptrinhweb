@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuditLogService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">report-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.report.service</a> &gt; <span class="el_source">AuditLogService.java</span></div><h1>AuditLogService.java</h1><pre class="source lang-java linenums">package com.example.cafe.report.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.report.dto.ReportDtos.AuditLogDto;
+import com.example.cafe.report.entity.AuditLogEntity;
+import com.example.cafe.report.repository.AuditLogRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+@Transactional(readOnly = true)
+public class AuditLogService {
+
+    private final AuditLogRepository auditLogRepo;
+    private final ObjectMapper objectMapper;
+    private final int appTier;
+
+<span class="fc" id="L32">    public AuditLogService(AuditLogRepository auditLogRepo,</span>
+                           ObjectMapper objectMapper,
+                           @Value(&quot;${app.tier:1}&quot;) int appTier) {
+<span class="fc" id="L35">        this.auditLogRepo = auditLogRepo;</span>
+<span class="fc" id="L36">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L37">        this.appTier = appTier;</span>
+<span class="fc" id="L38">    }</span>
+
+    public PageResponse&lt;AuditLogDto&gt; search(String action,
+                                            Long actorId,
+                                            String entityType,
+                                            Instant from,
+                                            Instant to,
+                                            int page,
+                                            int size) {
+<span class="fc" id="L47">        requireTier2();</span>
+<span class="fc" id="L48">        int safePage = Math.max(0, page);</span>
+<span class="fc" id="L49">        int safeSize = Math.max(1, Math.min(size, 100));</span>
+
+<span class="fc" id="L51">        Specification&lt;AuditLogEntity&gt; spec = (root, query, cb) -&gt; {</span>
+<span class="fc" id="L52">            List&lt;Predicate&gt; predicates = new ArrayList&lt;&gt;();</span>
+<span class="pc bpc" id="L53" title="2 of 4 branches missed.">            if (action != null &amp;&amp; !action.isBlank()) {</span>
+<span class="fc" id="L54">                predicates.add(cb.equal(root.get(&quot;action&quot;), action.trim()));</span>
+            }
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">            if (actorId != null) {</span>
+<span class="fc" id="L57">                predicates.add(cb.equal(root.get(&quot;actorId&quot;), actorId));</span>
+            }
+<span class="pc bpc" id="L59" title="2 of 4 branches missed.">            if (entityType != null &amp;&amp; !entityType.isBlank()) {</span>
+<span class="fc" id="L60">                predicates.add(cb.equal(root.get(&quot;entityType&quot;), entityType.trim()));</span>
+            }
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">            if (from != null) {</span>
+<span class="nc" id="L63">                predicates.add(cb.greaterThanOrEqualTo(root.get(&quot;at&quot;), from));</span>
+            }
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">            if (to != null) {</span>
+<span class="nc" id="L66">                predicates.add(cb.lessThanOrEqualTo(root.get(&quot;at&quot;), to));</span>
+            }
+<span class="fc" id="L68">            return cb.and(predicates.toArray(new Predicate[0]));</span>
+        };
+
+<span class="fc" id="L71">        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Order.desc(&quot;at&quot;), Sort.Order.desc(&quot;id&quot;)));</span>
+<span class="fc" id="L72">        Page&lt;AuditLogEntity&gt; result = auditLogRepo.findAll(spec, pageable);</span>
+<span class="fc" id="L73">        List&lt;AuditLogDto&gt; content = result.getContent().stream().map(this::toDto).toList();</span>
+<span class="fc" id="L74">        return PageResponse.of(content, safePage, safeSize, result.getTotalElements());</span>
+    }
+
+    public AuditLogDto getById(Long id) {
+<span class="nc" id="L78">        requireTier2();</span>
+<span class="nc" id="L79">        AuditLogEntity entity = auditLogRepo.findById(id)</span>
+<span class="nc" id="L80">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy bản ghi nhật ký kiểm toán&quot;));</span>
+<span class="nc" id="L81">        return toDto(entity);</span>
+    }
+
+    private void requireTier2() {
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        if (appTier &lt; 2) {</span>
+<span class="fc" id="L86">            throw ApiException.featureUnavailable(&quot;Nhật ký kiểm toán yêu cầu tầng 2 trở lên&quot;);</span>
+        }
+<span class="fc" id="L88">    }</span>
+
+    private AuditLogDto toDto(AuditLogEntity entity) {
+<span class="fc" id="L91">        return new AuditLogDto(</span>
+<span class="fc" id="L92">                entity.getId(),</span>
+<span class="fc" id="L93">                TimeUtil.toVn(entity.getAt()),</span>
+<span class="fc" id="L94">                entity.getActorId(),</span>
+<span class="fc" id="L95">                entity.getActorName(),</span>
+<span class="fc" id="L96">                entity.getActorRole(),</span>
+<span class="fc" id="L97">                entity.getAction(),</span>
+<span class="fc" id="L98">                entity.getEntityType(),</span>
+<span class="fc" id="L99">                entity.getEntityId(),</span>
+<span class="fc" id="L100">                parseJson(entity.getBeforeJson()),</span>
+<span class="fc" id="L101">                parseJson(entity.getAfterJson()),</span>
+<span class="fc" id="L102">                entity.getReason(),</span>
+<span class="fc" id="L103">                entity.getTraceId()</span>
+        );
+    }
+
+    private JsonNode parseJson(String raw) {
+<span class="pc bpc" id="L108" title="2 of 4 branches missed.">        if (raw == null || raw.isBlank()) {</span>
+<span class="nc" id="L109">            return null;</span>
+        }
+        try {
+<span class="fc" id="L112">            return objectMapper.readTree(raw);</span>
+<span class="nc" id="L113">        } catch (Exception e) {</span>
+<span class="nc" id="L114">            return null;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

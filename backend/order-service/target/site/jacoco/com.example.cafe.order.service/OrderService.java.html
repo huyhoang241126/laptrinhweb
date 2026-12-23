@@ -1,0 +1,1475 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">OrderService.java</span></div><h1>OrderService.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.PageResponse;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.order.client.MarketingClient;
+import com.example.cafe.order.client.ProductClient;
+import com.example.cafe.order.client.StoreClient;
+import com.example.cafe.order.client.UserClient;
+import com.example.cafe.order.dto.CartDtos;
+import com.example.cafe.order.dto.OrderDtos.*;
+import com.example.cafe.order.entity.OrderEntity;
+import com.example.cafe.order.entity.OrderItemEntity;
+import com.example.cafe.order.entity.OrderStatusHistoryEntity;
+import com.example.cafe.order.repository.OrderRepository;
+import com.example.cafe.order.repository.OrderStatusHistoryRepository;
+import jakarta.persistence.criteria.Predicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+@Service
+public class OrderService {
+<span class="fc" id="L40">    private static final Logger log = LoggerFactory.getLogger(OrderService.class);</span>
+<span class="fc" id="L41">    private static final Set&lt;OrderStatus&gt; TERMINAL_STATUSES = Set.of(</span>
+            OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED
+    );
+<span class="fc" id="L44">    private static final Set&lt;OrderStatus&gt; CANCELLED_OR_REJECTED = Set.of(</span>
+            OrderStatus.CANCELLED, OrderStatus.REJECTED
+    );
+
+    private final OrderRepository orderRepo;
+    private final OrderStatusHistoryRepository historyRepo;
+    private final OrderCodeGenerator codeGenerator;
+    private final CartService cartService;
+    private final PickupSlotService pickupSlotService;
+    private final ProductClient productClient;
+    private final StoreClient storeClient;
+    private final UserClient userClient;
+    private final MarketingClient marketingClient;
+    private final OrderMapper mapper;
+    private final OrderEventPublisher eventPublisher;
+    private final Clock clock;
+    private final int appTier;
+
+    public OrderService(OrderRepository orderRepo,
+                        OrderStatusHistoryRepository historyRepo,
+                        OrderCodeGenerator codeGenerator,
+                        CartService cartService,
+                        PickupSlotService pickupSlotService,
+                        ProductClient productClient,
+                        StoreClient storeClient,
+                        UserClient userClient,
+                        OrderMapper mapper,
+                        OrderEventPublisher eventPublisher,
+                        Clock clock) {
+<span class="fc" id="L73">        this(orderRepo, historyRepo, codeGenerator, cartService, pickupSlotService,</span>
+                productClient, storeClient, userClient, null, mapper, eventPublisher, clock, 1);
+<span class="fc" id="L75">    }</span>
+
+    @Autowired
+    public OrderService(OrderRepository orderRepo,
+                        OrderStatusHistoryRepository historyRepo,
+                        OrderCodeGenerator codeGenerator,
+                        CartService cartService,
+                        PickupSlotService pickupSlotService,
+                        ProductClient productClient,
+                        StoreClient storeClient,
+                        UserClient userClient,
+                        MarketingClient marketingClient,
+                        OrderMapper mapper,
+                        OrderEventPublisher eventPublisher,
+                        Clock clock,
+<span class="fc" id="L90">                        @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+<span class="fc" id="L91">        this.orderRepo = orderRepo;</span>
+<span class="fc" id="L92">        this.historyRepo = historyRepo;</span>
+<span class="fc" id="L93">        this.codeGenerator = codeGenerator;</span>
+<span class="fc" id="L94">        this.cartService = cartService;</span>
+<span class="fc" id="L95">        this.pickupSlotService = pickupSlotService;</span>
+<span class="fc" id="L96">        this.productClient = productClient;</span>
+<span class="fc" id="L97">        this.storeClient = storeClient;</span>
+<span class="fc" id="L98">        this.userClient = userClient;</span>
+<span class="fc" id="L99">        this.marketingClient = marketingClient;</span>
+<span class="fc" id="L100">        this.mapper = mapper;</span>
+<span class="fc" id="L101">        this.eventPublisher = eventPublisher;</span>
+<span class="fc" id="L102">        this.clock = clock;</span>
+<span class="fc" id="L103">        this.appTier = appTier;</span>
+<span class="fc" id="L104">    }</span>
+
+    // ==================== QUOTE ====================
+
+    public PriceQuote quote(AuthContext user, CreateOrderRequest req) {
+<span class="fc" id="L109">        user.requireAuthenticated();</span>
+<span class="pc bpc" id="L110" title="3 of 4 branches missed.">        if (req.channel() == OrderChannel.POS &amp;&amp; !user.hasPerm(&quot;ORDER_POS_CREATE&quot;)) {</span>
+<span class="nc" id="L111">            throw ApiException.forbidden(&quot;Thiếu quyền ORDER_POS_CREATE&quot;);</span>
+        }
+<span class="fc" id="L113">        List&lt;QuoteProblem&gt; problems = new ArrayList&lt;&gt;();</span>
+
+        List&lt;CartDtos.CartLineInput&gt; inputs;
+<span class="pc bpc" id="L116" title="3 of 4 branches missed.">        if (req.items() != null &amp;&amp; !req.items().isEmpty()) {</span>
+<span class="nc" id="L117">            inputs = req.items();</span>
+<span class="pc bpc" id="L118" title="3 of 4 branches missed.">        } else if (user.isCustomer() || user.isGuest()) {</span>
+<span class="fc" id="L119">            inputs = cartService.loadStored(user).stream()</span>
+<span class="fc" id="L120">                    .map(s -&gt; new CartDtos.CartLineInput(s.productId(), s.quantity(), s.selections(), s.note()))</span>
+<span class="fc" id="L121">                    .toList();</span>
+        } else {
+<span class="nc" id="L123">            inputs = List.of();</span>
+        }
+
+<span class="fc" id="L126">        long subtotal = 0L;</span>
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">        if (inputs.isEmpty()) {</span>
+<span class="nc" id="L128">            problems.add(new QuoteProblem(ErrorCode.CART_EMPTY.name(), &quot;Giỏ hàng trống&quot;));</span>
+        } else {
+            try {
+<span class="fc" id="L131">                ProductClient.ResolveResponse resolved = resolveLines(inputs);</span>
+<span class="fc" id="L132">                Map&lt;Integer, ProductClient.ResolvedLine&gt; lineByRef = indexLines(resolved);</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">                for (int i = 0; i &lt; inputs.size(); i++) {</span>
+<span class="fc" id="L134">                    ProductClient.ResolvedLine rl = lineByRef.get(i);</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">                    if (rl != null) {</span>
+<span class="fc" id="L136">                        subtotal += rl.unitPrice() * inputs.get(i).quantity();</span>
+                    }
+                }
+<span class="pc bpc" id="L139" title="2 of 4 branches missed.">                if (resolved != null &amp;&amp; resolved.problems() != null) {</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">                    for (ProductClient.ResolveProblem p : resolved.problems()) {</span>
+<span class="nc" id="L141">                        ProductClient.ResolvedLine rl = lineByRef.get(p.ref());</span>
+<span class="nc bnc" id="L142" title="All 2 branches missed.">                        String name = rl != null ? rl.productName() : (&quot;#&quot; + p.productId());</span>
+<span class="nc bnc" id="L143" title="All 2 branches missed.">                        String code = p.code() != null ? p.code() : ErrorCode.PRODUCT_UNAVAILABLE.name();</span>
+<span class="nc" id="L144">                        problems.add(new QuoteProblem(code, &quot;Món \&quot;&quot; + name + &quot;\&quot; hiện không khả dụng&quot;));</span>
+<span class="nc" id="L145">                    }</span>
+                }
+<span class="nc" id="L147">            } catch (ApiException e) {</span>
+<span class="nc" id="L148">                problems.add(new QuoteProblem(e.getCode().name(), e.getMessage()));</span>
+<span class="nc" id="L149">            } catch (Exception e) {</span>
+<span class="nc" id="L150">                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), &quot;Không thể kiểm tra giá sản phẩm&quot;));</span>
+<span class="pc" id="L151">            }</span>
+        }
+
+<span class="fc" id="L154">        long deliveryFee = 0L;</span>
+<span class="fc" id="L155">        long voucherDiscount = 0L;</span>
+<span class="fc" id="L156">        long pointsDiscount = 0L;</span>
+<span class="fc" id="L157">        Object voucherObj = null;</span>
+<span class="fc" id="L158">        Long previewPointsToEarn = null;</span>
+
+<span class="pc bpc" id="L160" title="1 of 4 branches missed.">        boolean hasVoucher = req.voucherCode() != null &amp;&amp; !req.voucherCode().isBlank();</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        boolean hasPoints = req.usePoints() &gt; 0;</span>
+
+<span class="pc bpc" id="L163" title="2 of 4 branches missed.">        if (req.channel() == OrderChannel.DELIVERY &amp;&amp; appTier &lt; 2) {</span>
+<span class="nc" id="L164">            problems.add(new QuoteProblem(ErrorCode.FEATURE_UNAVAILABLE.name(), &quot;Tính năng giao hàng chưa khả dụng&quot;));</span>
+        }
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        if (appTier &lt; 2) {</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">            if (hasVoucher) {</span>
+<span class="nc" id="L168">                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), &quot;Dịch vụ voucher chưa khả dụng&quot;));</span>
+            }
+<span class="nc bnc" id="L170" title="All 2 branches missed.">            if (hasPoints) {</span>
+<span class="nc" id="L171">                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), &quot;Dịch vụ điểm thưởng chưa khả dụng&quot;));</span>
+            }
+        }
+<span class="pc bpc" id="L174" title="3 of 4 branches missed.">        if (user.isGuest() &amp;&amp; req.channel() != OrderChannel.QR_TABLE) {</span>
+<span class="nc" id="L175">            problems.add(new QuoteProblem(ErrorCode.PERMISSION_DENIED.name(), &quot;Khách tại bàn chỉ được đặt kênh QR_TABLE&quot;));</span>
+        }
+
+<span class="pc bpc" id="L178" title="2 of 4 branches missed.">        if (req.channel() == OrderChannel.QR_TABLE || req.channel() == OrderChannel.PICKUP</span>
+<span class="pc bpc" id="L179" title="2 of 4 branches missed.">                || (req.channel() == OrderChannel.DELIVERY &amp;&amp; appTier &gt;= 2)) {</span>
+            try {
+<span class="fc" id="L181">                StoreClient.BranchOrderContext branch = storeClient.getBranchOrderContext(user.branchId());</span>
+<span class="pc bpc" id="L182" title="1 of 2 branches missed.">                if (req.channel() == OrderChannel.QR_TABLE) {</span>
+<span class="nc bnc" id="L183" title="All 2 branches missed.">                    if (!branch.isOpenNow()) {</span>
+<span class="nc" id="L184">                        problems.add(new QuoteProblem(ErrorCode.STORE_CLOSED.name(), &quot;Quán hiện đang đóng cửa&quot;));</span>
+                    }
+<span class="nc bnc" id="L186" title="All 4 branches missed.">                    if (req.tableToken() == null || req.tableToken().isBlank()) {</span>
+<span class="nc" id="L187">                        problems.add(new QuoteProblem(ErrorCode.TABLE_TOKEN_INVALID.name(), &quot;Thiếu mã bàn QR&quot;));</span>
+                    } else {
+                        try {
+<span class="nc" id="L190">                            StoreClient.TableTokenInfo t = storeClient.byToken(req.tableToken());</span>
+<span class="nc bnc" id="L191" title="All 6 branches missed.">                            if (user.isGuest() &amp;&amp; user.tableId() != null &amp;&amp; !user.tableId().equals(t.tableId())) {</span>
+<span class="nc" id="L192">                                problems.add(new QuoteProblem(ErrorCode.PERMISSION_DENIED.name(), &quot;Bạn chỉ có thể đặt cho bàn của mình&quot;));</span>
+                            }
+<span class="nc" id="L194">                        } catch (ApiException e) {</span>
+<span class="nc" id="L195">                            problems.add(new QuoteProblem(e.getCode().name(), e.getMessage()));</span>
+<span class="nc" id="L196">                        }</span>
+                    }
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">                } else if (req.channel() == OrderChannel.PICKUP) {</span>
+<span class="nc" id="L199">                    String slotErr = validatePickupSlot(branch, req.pickupSlotStart());</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">                    if (slotErr != null) {</span>
+<span class="nc bnc" id="L201" title="All 2 branches missed.">                        problems.add(new QuoteProblem(slotErr, ErrorCode.SLOT_FULL.name().equals(slotErr)</span>
+<span class="nc" id="L202">                                ? &quot;Khung giờ nhận đã đầy&quot; : &quot;Khung giờ nhận không hợp lệ&quot;));</span>
+                    }
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">                } else if (req.channel() == OrderChannel.DELIVERY) {</span>
+<span class="pc bpc" id="L205" title="1 of 4 branches missed.">                    if (branch.shipping() == null || !branch.shipping().enabled()) {</span>
+<span class="fc" id="L206">                        problems.add(new QuoteProblem(ErrorCode.DELIVERY_DISABLED.name(), &quot;Cửa hàng tạm tắt giao hàng&quot;));</span>
+<span class="pc bpc" id="L207" title="3 of 6 branches missed.">                    } else if (req.delivery() == null || req.delivery().lat() == null || req.delivery().lng() == null) {</span>
+<span class="nc" id="L208">                        problems.add(new QuoteProblem(ErrorCode.VALIDATION_FAILED.name(), &quot;Thiếu thông tin toạ độ giao hàng&quot;));</span>
+                    } else {
+<span class="fc" id="L210">                        StoreClient.DeliveryQuote dq = storeClient.getDeliveryQuote(</span>
+<span class="fc" id="L211">                                user.branchId(), req.delivery().lat(), req.delivery().lng(), subtotal);</span>
+<span class="pc bpc" id="L212" title="1 of 2 branches missed.">                        if (dq == null) {</span>
+<span class="nc" id="L213">                            problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), &quot;Không thể tính phí giao hàng&quot;));</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">                        } else if (!dq.deliverable()) {</span>
+<span class="fc" id="L215">                            ErrorCode code = mapDeliveryQuoteError(dq);</span>
+<span class="fc" id="L216">                            problems.add(new QuoteProblem(code.name(), deliveryErrorMessage(code)));</span>
+<span class="fc" id="L217">                        } else {</span>
+<span class="fc" id="L218">                            deliveryFee = dq.fee();</span>
+                        }
+                    }
+                }
+<span class="nc" id="L222">            } catch (Exception e) {</span>
+<span class="nc" id="L223">                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), &quot;Không thể kiểm tra thông tin cửa hàng&quot;));</span>
+<span class="fc" id="L224">            }</span>
+        }
+
+<span class="pc bpc" id="L227" title="2 of 6 branches missed.">        if (appTier &gt;= 2 &amp;&amp; (hasVoucher || hasPoints)) {</span>
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">            if (marketingClient == null) {</span>
+<span class="nc" id="L229">                problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), &quot;Dịch vụ khuyến mãi tạm không khả dụng&quot;));</span>
+            } else {
+                try {
+<span class="fc" id="L232">                    MarketingClient.PromotionPreviewResponse preview = marketingClient.preview(</span>
+                            new MarketingClient.PromotionPreviewRequest(
+<span class="fc" id="L234">                                    user.userId(), subtotal, req.channel().name(), req.voucherCode(), req.usePoints()</span>
+                            )
+                    );
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">                    if (preview != null) {</span>
+<span class="fc" id="L238">                        voucherDiscount = preview.voucherDiscount();</span>
+<span class="fc" id="L239">                        pointsDiscount = preview.pointsDiscount();</span>
+<span class="fc" id="L240">                        previewPointsToEarn = preview.pointsToEarn();</span>
+<span class="fc" id="L241">                        voucherObj = preview.voucherValidation();</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">                        if (preview.problems() != null) {</span>
+<span class="pc bpc" id="L243" title="1 of 2 branches missed.">                            for (MarketingClient.PromotionProblem p : preview.problems()) {</span>
+<span class="nc" id="L244">                                problems.add(new QuoteProblem(p.code(), p.message()));</span>
+<span class="nc" id="L245">                            }</span>
+                        }
+                    }
+<span class="nc" id="L248">                } catch (ApiException e) {</span>
+<span class="nc" id="L249">                    problems.add(new QuoteProblem(e.getCode().name(), e.getMessage()));</span>
+<span class="nc" id="L250">                } catch (Exception e) {</span>
+<span class="nc" id="L251">                    problems.add(new QuoteProblem(ErrorCode.SERVICE_UNAVAILABLE.name(), &quot;Dịch vụ khuyến mãi tạm không khả dụng&quot;));</span>
+<span class="pc" id="L252">                }</span>
+            }
+        }
+
+<span class="fc" id="L256">        long total = Math.max(0L, subtotal - voucherDiscount - pointsDiscount + deliveryFee);</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        long pointsToEarn = previewPointsToEarn != null</span>
+<span class="fc" id="L258">                ? previewPointsToEarn</span>
+<span class="pc bpc" id="L259" title="1 of 2 branches missed.">                : (user.isCustomer()</span>
+<span class="fc" id="L260">                ? PricingCalculator.pointsToEarn(subtotal, voucherDiscount, pointsDiscount, PricingCalculator.DEFAULT_POINTS_PER_AMOUNT, 1.0)</span>
+<span class="pc" id="L261">                : 0L);</span>
+
+<span class="fc" id="L263">        return new PriceQuote(subtotal, voucherDiscount, pointsDiscount, deliveryFee, total, pointsToEarn, voucherObj, problems);</span>
+    }
+
+    // ==================== CREATE CUSTOMER ORDER ====================
+
+    @Transactional
+    public OrderDto createCustomerOrder(AuthContext user, CreateOrderRequest req) {
+<span class="fc" id="L270">        return createCustomerOrderInternal(user, req, null, true);</span>
+    }
+
+    @Transactional
+    public OrderDto createCustomerOrderFromItems(AuthContext user,
+                                                 CreateOrderRequest req,
+                                                 List&lt;CartDtos.CartLineInput&gt; explicitItems) {
+<span class="nc" id="L277">        return createCustomerOrderInternal(user, req, explicitItems, false);</span>
+    }
+
+    private OrderDto createCustomerOrderInternal(AuthContext user,
+                                                 CreateOrderRequest req,
+                                                 List&lt;CartDtos.CartLineInput&gt; explicitItems,
+                                                 boolean clearCart) {
+<span class="fc" id="L284">        user.requireAnyRole(&quot;CUSTOMER&quot;, &quot;GUEST&quot;);</span>
+
+<span class="fc bfc" id="L286" title="All 4 branches covered.">        if (req.channel() == OrderChannel.DELIVERY &amp;&amp; appTier &lt; 2) {</span>
+<span class="fc" id="L287">            throw new ApiException(ErrorCode.FEATURE_UNAVAILABLE, &quot;Tính năng giao hàng chưa khả dụng&quot;);</span>
+        }
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">        if (req.channel() == OrderChannel.POS) {</span>
+<span class="nc" id="L290">            throw ApiException.forbidden(&quot;Không được phép đặt kênh POS&quot;);</span>
+        }
+<span class="pc bpc" id="L292" title="3 of 4 branches missed.">        if (user.isGuest() &amp;&amp; req.channel() != OrderChannel.QR_TABLE) {</span>
+<span class="nc" id="L293">            throw ApiException.forbidden(&quot;Khách tại bàn chỉ được đặt kênh QR_TABLE&quot;);</span>
+        }
+<span class="pc bpc" id="L295" title="2 of 6 branches missed.">        boolean hasPromo = (req.voucherCode() != null &amp;&amp; !req.voucherCode().isBlank()) || req.usePoints() &gt; 0;</span>
+<span class="pc bpc" id="L296" title="1 of 4 branches missed.">        if (hasPromo &amp;&amp; appTier &lt; 2) {</span>
+<span class="nc" id="L297">            throw ApiException.serviceUnavailable(&quot;Dịch vụ voucher/điểm thưởng chưa khả dụng&quot;);</span>
+        }
+
+        List&lt;CartDtos.CartLineInput&gt; inputs;
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">        if (explicitItems != null) {</span>
+<span class="nc bnc" id="L302" title="All 2 branches missed.">            if (explicitItems.isEmpty()) {</span>
+<span class="nc" id="L303">                throw new ApiException(ErrorCode.CART_EMPTY, &quot;Giỏ hàng trống&quot;);</span>
+            }
+<span class="nc" id="L305">            inputs = explicitItems;</span>
+        } else {
+<span class="fc" id="L307">            List&lt;CartDtos.StoredCartItem&gt; stored = cartService.loadStored(user);</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">            if (stored.isEmpty()) {</span>
+<span class="nc" id="L309">                throw new ApiException(ErrorCode.CART_EMPTY, &quot;Giỏ hàng trống&quot;);</span>
+            }
+<span class="fc" id="L311">            inputs = stored.stream()</span>
+<span class="fc" id="L312">                    .map(s -&gt; new CartDtos.CartLineInput(s.productId(), s.quantity(), s.selections(), s.note()))</span>
+<span class="fc" id="L313">                    .toList();</span>
+        }
+
+<span class="fc" id="L316">        List&lt;ProductClient.ResolvedLine&gt; resolvedLines = resolveLinesStrict(inputs);</span>
+<span class="fc" id="L317">        long previewSubtotal = 0L;</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        for (int i = 0; i &lt; inputs.size(); i++) {</span>
+<span class="fc" id="L319">            previewSubtotal += resolvedLines.get(i).unitPrice() * inputs.get(i).quantity();</span>
+        }
+
+<span class="fc" id="L322">        Long branchId = user.branchId();</span>
+<span class="fc" id="L323">        StoreClient.BranchOrderContext branch = storeClient.getBranchOrderContext(branchId);</span>
+
+        ServiceType serviceType;
+<span class="fc" id="L326">        Long tableId = null;</span>
+<span class="fc" id="L327">        String tableName = null;</span>
+<span class="fc" id="L328">        String sessionId = null;</span>
+<span class="fc" id="L329">        Instant pickupAt = null;</span>
+<span class="fc" id="L330">        String reservedSlotKey = null;</span>
+<span class="fc" id="L331">        long deliveryFee = 0L;</span>
+<span class="fc" id="L332">        Double deliveryDistanceKm = null;</span>
+<span class="fc" id="L333">        Integer deliveryEtaMinutes = null;</span>
+
+<span class="pc bpc" id="L335" title="1 of 2 branches missed.">        if (req.channel() == OrderChannel.QR_TABLE) {</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">            if (!branch.isOpenNow()) {</span>
+<span class="nc" id="L337">                throw new ApiException(ErrorCode.STORE_CLOSED, &quot;Quán hiện đang đóng cửa&quot;);</span>
+            }
+<span class="nc bnc" id="L339" title="All 4 branches missed.">            if (req.tableToken() == null || req.tableToken().isBlank()) {</span>
+<span class="nc" id="L340">                throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Mã bàn QR không hợp lệ&quot;);</span>
+            }
+<span class="nc" id="L342">            StoreClient.TableTokenInfo tableInfo = storeClient.byToken(req.tableToken());</span>
+<span class="nc bnc" id="L343" title="All 6 branches missed.">            if (user.isGuest() &amp;&amp; (user.tableId() == null || !user.tableId().equals(tableInfo.tableId()))) {</span>
+<span class="nc" id="L344">                throw ApiException.forbidden(&quot;Bạn chỉ có thể đặt cho bàn của mình&quot;);</span>
+            }
+<span class="nc" id="L346">            serviceType = ServiceType.DINE_IN;</span>
+<span class="nc" id="L347">            tableId = tableInfo.tableId();</span>
+<span class="nc" id="L348">            tableName = tableInfo.tableName();</span>
+<span class="nc bnc" id="L349" title="All 4 branches missed.">            sessionId = user.isGuest() &amp;&amp; user.sessionId() != null ? user.sessionId() : tableInfo.sessionId();</span>
+<span class="nc bnc" id="L350" title="All 2 branches missed.">            if (tableInfo.branchId() != null) {</span>
+<span class="nc" id="L351">                branchId = tableInfo.branchId();</span>
+            }
+<span class="pc bfc" id="L353" title="All 2 branches covered.">        } else if (req.channel() == OrderChannel.DELIVERY) {</span>
+<span class="fc" id="L354">            serviceType = ServiceType.DELIVERY;</span>
+<span class="pc bpc" id="L355" title="1 of 4 branches missed.">            if (branch.shipping() == null || !branch.shipping().enabled()) {</span>
+<span class="fc" id="L356">                throw new ApiException(ErrorCode.DELIVERY_DISABLED, &quot;Cửa hàng tạm tắt giao hàng&quot;);</span>
+            }
+<span class="pc bpc" id="L358" title="3 of 6 branches missed.">            if (req.delivery() == null || req.delivery().lat() == null || req.delivery().lng() == null) {</span>
+<span class="nc" id="L359">                throw ApiException.validation(&quot;Thiếu thông tin giao hàng&quot;);</span>
+            }
+<span class="fc" id="L361">            StoreClient.DeliveryQuote dq = storeClient.getDeliveryQuote(</span>
+<span class="fc" id="L362">                    branchId, req.delivery().lat(), req.delivery().lng(), previewSubtotal);</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">            if (dq == null) {</span>
+<span class="nc" id="L364">                throw ApiException.serviceUnavailable(&quot;Không thể tính phí giao hàng&quot;);</span>
+            }
+<span class="fc bfc" id="L366" title="All 2 branches covered.">            if (!dq.deliverable()) {</span>
+<span class="fc" id="L367">                ErrorCode errCode = mapDeliveryQuoteError(dq);</span>
+<span class="fc" id="L368">                throw new ApiException(errCode, deliveryErrorMessage(errCode));</span>
+            }
+<span class="fc" id="L370">            deliveryFee = dq.fee();</span>
+<span class="fc" id="L371">            deliveryDistanceKm = dq.distanceKm();</span>
+<span class="pc bpc" id="L372" title="1 of 2 branches missed.">            if (dq.etaMinutes() &gt; 0) {</span>
+<span class="fc" id="L373">                deliveryEtaMinutes = dq.etaMinutes();</span>
+            }
+<span class="fc" id="L375">        } else {</span>
+<span class="fc" id="L376">            serviceType = ServiceType.TAKE_AWAY;</span>
+<span class="fc" id="L377">            String err = validatePickupSlot(branch, req.pickupSlotStart());</span>
+<span class="pc bpc" id="L378" title="1 of 2 branches missed.">            if (ErrorCode.SLOT_INVALID.name().equals(err)) {</span>
+<span class="nc" id="L379">                throw new ApiException(ErrorCode.SLOT_INVALID, &quot;Khung giờ nhận không hợp lệ&quot;);</span>
+            }
+<span class="pc bpc" id="L381" title="1 of 2 branches missed.">            if (ErrorCode.STORE_CLOSED.name().equals(err)) {</span>
+<span class="nc" id="L382">                throw new ApiException(ErrorCode.STORE_CLOSED, &quot;Quán không mở cửa hôm nay&quot;);</span>
+            }
+<span class="fc" id="L384">            reservedSlotKey = pickupSlotService.reserve(</span>
+<span class="fc" id="L385">                    branchId,</span>
+<span class="fc" id="L386">                    req.pickupSlotStart(),</span>
+<span class="fc" id="L387">                    branch.pickup().slotMinutes(),</span>
+<span class="fc" id="L388">                    branch.pickup().maxOrdersPerSlot()</span>
+            );
+<span class="fc" id="L390">            pickupAt = req.pickupSlotStart().toInstant();</span>
+        }
+
+<span class="fc" id="L393">        String reservedPromoId = null;</span>
+        try {
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">            Long customerId = user.isCustomer() ? user.userId() : null;</span>
+<span class="fc" id="L396">            String customerName = req.customerName();</span>
+<span class="fc" id="L397">            String customerPhone = req.customerPhone();</span>
+<span class="pc bpc" id="L398" title="1 of 2 branches missed.">            if (user.isCustomer()) {</span>
+<span class="pc bpc" id="L399" title="3 of 8 branches missed.">                if (customerName == null || customerName.isBlank() || customerPhone == null || customerPhone.isBlank()) {</span>
+                    try {
+<span class="fc" id="L401">                        UserClient.UserInfo u = userClient.getUser(user.userId());</span>
+<span class="pc bpc" id="L402" title="2 of 4 branches missed.">                        if (customerName == null || customerName.isBlank()) customerName = u.fullName();</span>
+<span class="pc bpc" id="L403" title="3 of 4 branches missed.">                        if (customerPhone == null || customerPhone.isBlank()) customerPhone = u.phone();</span>
+<span class="fc" id="L404">                    } catch (Exception ignored) {</span>
+<span class="nc" id="L405">                    }</span>
+                }
+<span class="pc bpc" id="L407" title="2 of 4 branches missed.">                if (customerName == null || customerName.isBlank()) customerName = &quot;Khách #&quot; + user.userId();</span>
+            } else {
+<span class="nc bnc" id="L409" title="All 4 branches missed.">                if (customerName == null || customerName.isBlank()) {</span>
+<span class="nc bnc" id="L410" title="All 2 branches missed.">                    customerName = &quot;Khách &quot; + (tableName != null ? tableName : &quot;tại bàn&quot;);</span>
+                }
+            }
+
+<span class="fc" id="L414">            String appliedVoucherCode = null;</span>
+<span class="fc" id="L415">            long voucherDiscount = 0L;</span>
+<span class="fc" id="L416">            int pointsUsed = 0;</span>
+<span class="fc" id="L417">            long pointsDiscount = 0L;</span>
+<span class="fc bfc" id="L418" title="All 4 branches covered.">            if (appTier &gt;= 2 &amp;&amp; hasPromo) {</span>
+<span class="pc bpc" id="L419" title="1 of 2 branches missed.">                if (marketingClient == null) {</span>
+<span class="nc" id="L420">                    throw ApiException.serviceUnavailable(&quot;Dịch vụ khuyến mãi tạm không khả dụng&quot;);</span>
+                }
+                MarketingClient.PromotionReserveResponse reserved;
+                try {
+<span class="fc" id="L424">                    reserved = marketingClient.reserve(new MarketingClient.PromotionReserveRequest(</span>
+<span class="fc" id="L425">                            customerId, previewSubtotal, req.channel().name(), req.voucherCode(), req.usePoints()</span>
+                    ));
+<span class="nc" id="L427">                } catch (ApiException e) {</span>
+<span class="nc" id="L428">                    throw e;</span>
+<span class="fc" id="L429">                } catch (Exception e) {</span>
+<span class="fc" id="L430">                    throw ApiException.serviceUnavailable(&quot;Dịch vụ khuyến mãi tạm không khả dụng&quot;);</span>
+<span class="fc" id="L431">                }</span>
+<span class="pc bpc" id="L432" title="3 of 6 branches missed.">                if (reserved == null || reserved.reservationId() == null || reserved.reservationId().isBlank()) {</span>
+<span class="nc" id="L433">                    throw ApiException.serviceUnavailable(&quot;Dịch vụ khuyến mãi tạm không khả dụng&quot;);</span>
+                }
+<span class="fc" id="L435">                reservedPromoId = reserved.reservationId();</span>
+<span class="fc" id="L436">                appliedVoucherCode = reserved.voucherCode();</span>
+<span class="fc" id="L437">                voucherDiscount = reserved.voucherDiscount();</span>
+<span class="fc" id="L438">                pointsUsed = reserved.pointsUsed();</span>
+<span class="fc" id="L439">                pointsDiscount = reserved.pointsDiscount();</span>
+            }
+
+<span class="fc" id="L442">            Instant now = clock.instant();</span>
+<span class="fc" id="L443">            OrderEntity order = new OrderEntity();</span>
+<span class="fc" id="L444">            order.setCode(codeGenerator.nextCode());</span>
+<span class="fc" id="L445">            order.setBranchId(branchId);</span>
+<span class="fc" id="L446">            order.setChannel(req.channel());</span>
+<span class="fc" id="L447">            order.setServiceType(serviceType);</span>
+<span class="fc" id="L448">            order.setStatus(OrderStatus.PENDING);</span>
+<span class="fc" id="L449">            order.setPaymentStatus(PaymentStatus.UNPAID);</span>
+<span class="fc" id="L450">            order.setPaymentMethod(req.paymentMethod());</span>
+<span class="fc" id="L451">            order.setCustomerId(customerId);</span>
+<span class="fc" id="L452">            order.setCustomerName(customerName);</span>
+<span class="fc" id="L453">            order.setCustomerPhone(customerPhone);</span>
+<span class="fc" id="L454">            order.setTableId(tableId);</span>
+<span class="fc" id="L455">            order.setTableName(tableName);</span>
+<span class="fc" id="L456">            order.setSessionId(sessionId);</span>
+<span class="fc" id="L457">            order.setPickupAt(pickupAt);</span>
+<span class="fc" id="L458">            order.setNote(req.note());</span>
+<span class="fc" id="L459">            order.setCreatedAt(now);</span>
+<span class="fc" id="L460">            order.setUpdatedAt(now);</span>
+
+<span class="pc bpc" id="L462" title="1 of 4 branches missed.">            if (req.channel() == OrderChannel.DELIVERY &amp;&amp; req.delivery() != null) {</span>
+<span class="pc bpc" id="L463" title="2 of 4 branches missed.">                String recipient = (req.delivery().recipient() != null &amp;&amp; !req.delivery().recipient().isBlank())</span>
+<span class="pc" id="L464">                        ? req.delivery().recipient().trim() : customerName;</span>
+<span class="pc bpc" id="L465" title="2 of 4 branches missed.">                String phone = (req.delivery().phone() != null &amp;&amp; !req.delivery().phone().isBlank())</span>
+<span class="pc" id="L466">                        ? req.delivery().phone().trim() : customerPhone;</span>
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">                String address = req.delivery().address() != null ? req.delivery().address().trim() : &quot;&quot;;</span>
+<span class="fc" id="L468">                double lat = req.delivery().lat();</span>
+<span class="fc" id="L469">                double lng = req.delivery().lng();</span>
+<span class="pc bpc" id="L470" title="1 of 2 branches missed.">                double dist = deliveryDistanceKm != null ? deliveryDistanceKm : 0.0;</span>
+<span class="fc" id="L471">                DeliveryInfo info = new DeliveryInfo(recipient, phone, address, lat, lng, dist, deliveryFee);</span>
+<span class="fc" id="L472">                order.setDeliveryJson(mapper.writeJson(info));</span>
+<span class="fc" id="L473">                order.setDeliveryRecipient(recipient);</span>
+<span class="fc" id="L474">                order.setDeliveryPhone(phone);</span>
+<span class="fc" id="L475">                order.setDeliveryAddress(address);</span>
+<span class="fc" id="L476">                order.setDeliveryLat(lat);</span>
+<span class="fc" id="L477">                order.setDeliveryLng(lng);</span>
+<span class="fc" id="L478">                order.setDeliveryDistanceKm(dist);</span>
+<span class="fc" id="L479">                order.setDeliveryFee(deliveryFee);</span>
+<span class="pc bpc" id="L480" title="1 of 2 branches missed.">                if (deliveryEtaMinutes != null) {</span>
+<span class="fc" id="L481">                    order.setEtaMinutes(deliveryEtaMinutes);</span>
+                }
+            }
+
+<span class="fc bfc" id="L485" title="All 2 branches covered.">            if (reservedPromoId != null) {</span>
+<span class="fc" id="L486">                order.setPromoReservationId(reservedPromoId);</span>
+<span class="fc" id="L487">                order.setVoucherCode(appliedVoucherCode);</span>
+<span class="fc" id="L488">                order.setVoucherDiscount(voucherDiscount);</span>
+<span class="fc" id="L489">                order.setPointsUsed(pointsUsed);</span>
+<span class="fc" id="L490">                order.setPointsDiscount(pointsDiscount);</span>
+            }
+
+<span class="fc" id="L493">            long subtotal = appendResolvedItems(order, inputs, resolvedLines);</span>
+<span class="fc" id="L494">            order.setSubtotal(subtotal);</span>
+<span class="fc" id="L495">            order.setTotal(Math.max(0L, subtotal - voucherDiscount - pointsDiscount + deliveryFee));</span>
+
+<span class="fc" id="L497">            order = orderRepo.save(order);</span>
+<span class="fc" id="L498">            recordHistory(order.getId(), null, OrderStatus.PENDING, null, user.userId(), now);</span>
+
+<span class="fc" id="L500">            final String slotToReleaseOnRollback = reservedSlotKey;</span>
+<span class="fc" id="L501">            final String promoReservation = reservedPromoId;</span>
+<span class="fc" id="L502">            final Long savedOrderId = order.getId();</span>
+<span class="pc bpc" id="L503" title="1 of 2 branches missed.">            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {</span>
+<span class="fc" id="L504">                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(</span>
+<span class="fc" id="L505">                        new org.springframework.transaction.support.TransactionSynchronization() {</span>
+                            @Override
+                            public void afterCommit() {
+<span class="pc bpc" id="L508" title="1 of 2 branches missed.">                                if (clearCart) {</span>
+<span class="fc" id="L509">                                    cartService.clear(user);</span>
+                                }
+<span class="pc bpc" id="L511" title="1 of 4 branches missed.">                                if (promoReservation != null &amp;&amp; marketingClient != null) {</span>
+                                    try {
+<span class="fc" id="L513">                                        marketingClient.commit(promoReservation,</span>
+                                                new MarketingClient.PromotionCommitRequest(savedOrderId));
+<span class="nc" id="L515">                                    } catch (Exception e) {</span>
+<span class="nc" id="L516">                                        log.error(&quot;Failed to commit promo reservation {} for order {}: {}&quot;,</span>
+<span class="nc" id="L517">                                                promoReservation, savedOrderId, e.getMessage());</span>
+<span class="fc" id="L518">                                    }</span>
+                                }
+<span class="fc" id="L520">                            }</span>
+
+                            @Override
+                            public void afterCompletion(int status) {
+<span class="fc bfc" id="L524" title="All 2 branches covered.">                                if (status != STATUS_COMMITTED) {</span>
+<span class="fc bfc" id="L525" title="All 2 branches covered.">                                    if (slotToReleaseOnRollback != null) {</span>
+<span class="fc" id="L526">                                        pickupSlotService.release(slotToReleaseOnRollback);</span>
+                                    }
+<span class="pc bpc" id="L528" title="1 of 4 branches missed.">                                    if (promoReservation != null &amp;&amp; marketingClient != null) {</span>
+                                        try {
+<span class="fc" id="L530">                                            marketingClient.release(promoReservation);</span>
+<span class="nc" id="L531">                                        } catch (Exception e) {</span>
+<span class="nc" id="L532">                                            log.warn(&quot;Failed to release promo reservation {}: {}&quot;,</span>
+<span class="nc" id="L533">                                                    promoReservation, e.getMessage());</span>
+<span class="fc" id="L534">                                        }</span>
+                                    }
+                                }
+<span class="fc" id="L537">                            }</span>
+                        }
+                );
+                // Ownership transferred to TransactionSynchronization
+<span class="fc" id="L541">                reservedSlotKey = null;</span>
+<span class="fc" id="L542">                reservedPromoId = null;</span>
+            } else {
+<span class="nc bnc" id="L544" title="All 2 branches missed.">                if (clearCart) {</span>
+<span class="nc" id="L545">                    cartService.clear(user);</span>
+                }
+<span class="nc bnc" id="L547" title="All 4 branches missed.">                if (promoReservation != null &amp;&amp; marketingClient != null) {</span>
+<span class="nc" id="L548">                    marketingClient.commit(promoReservation,</span>
+                            new MarketingClient.PromotionCommitRequest(savedOrderId));
+<span class="nc" id="L550">                    reservedPromoId = null;</span>
+                }
+            }
+
+<span class="pc bpc" id="L554" title="3 of 4 branches missed.">            if (req.channel() == OrderChannel.QR_TABLE &amp;&amp; tableId != null) {</span>
+                try {
+<span class="nc" id="L556">                    StoreClient.OrderAttachedResponse attached = storeClient.orderAttached(</span>
+<span class="nc" id="L557">                            tableId, new StoreClient.OrderAttachedRequest(order.getId(), sessionId, order.getTotal()));</span>
+<span class="nc bnc" id="L558" title="All 4 branches missed.">                    if (attached != null &amp;&amp; attached.sessionId() != null) {</span>
+<span class="nc" id="L559">                        order.setSessionId(attached.sessionId());</span>
+<span class="nc" id="L560">                        order = orderRepo.save(order);</span>
+                    }
+<span class="nc" id="L562">                } catch (Exception e) {</span>
+<span class="nc" id="L563">                    log.warn(&quot;Failed to notify store-service order-attached for order {}: {}&quot;, order.getId(), e.getMessage());</span>
+<span class="nc" id="L564">                }</span>
+            }
+
+<span class="fc" id="L567">            OrderDto dto = mapper.toDto(order);</span>
+<span class="fc" id="L568">            enqueueOrderCreated(order, dto);</span>
+<span class="fc" id="L569">            enqueueOrderStatusChanged(order, null);</span>
+<span class="fc" id="L570">            return dto;</span>
+<span class="fc" id="L571">        } catch (RuntimeException ex) {</span>
+<span class="pc bpc" id="L572" title="1 of 2 branches missed.">            if (reservedSlotKey != null) {</span>
+<span class="nc" id="L573">                pickupSlotService.release(reservedSlotKey);</span>
+            }
+<span class="pc bpc" id="L575" title="3 of 4 branches missed.">            if (reservedPromoId != null &amp;&amp; marketingClient != null) {</span>
+                try {
+<span class="nc" id="L577">                    marketingClient.release(reservedPromoId);</span>
+<span class="nc" id="L578">                } catch (Exception e) {</span>
+<span class="nc" id="L579">                    log.warn(&quot;Failed to release promo reservation {} after error: {}&quot;, reservedPromoId, e.getMessage());</span>
+<span class="nc" id="L580">                }</span>
+            }
+<span class="fc" id="L582">            throw ex;</span>
+        }
+    }
+
+    // ==================== CUSTOMER VIEW / CANCEL / REORDER ====================
+
+    public PageResponse&lt;OrderSummaryDto&gt; myOrders(AuthContext user, OrderStatus status, int page, int size) {
+<span class="nc" id="L589">        user.requireAnyRole(&quot;CUSTOMER&quot;, &quot;GUEST&quot;);</span>
+<span class="nc" id="L590">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L591">        PageRequest pr = PageRequest.of(Math.max(page, 0), safeSize);</span>
+        Page&lt;OrderEntity&gt; result;
+<span class="nc bnc" id="L593" title="All 2 branches missed.">        if (user.isGuest()) {</span>
+<span class="nc bnc" id="L594" title="All 4 branches missed.">            if (user.sessionId() == null || user.sessionId().isBlank()) {</span>
+<span class="nc" id="L595">                return new PageResponse&lt;&gt;(List.of(), page, safeSize, 0, 0);</span>
+            }
+<span class="nc bnc" id="L597" title="All 2 branches missed.">            result = status == null</span>
+<span class="nc" id="L598">                    ? orderRepo.findBySessionIdOrderByCreatedAtDesc(user.sessionId(), pr)</span>
+<span class="nc" id="L599">                    : orderRepo.findBySessionIdAndStatusOrderByCreatedAtDesc(user.sessionId(), status, pr);</span>
+        } else {
+<span class="nc bnc" id="L601" title="All 2 branches missed.">            result = status == null</span>
+<span class="nc" id="L602">                    ? orderRepo.findByCustomerIdOrderByCreatedAtDesc(user.userId(), pr)</span>
+<span class="nc" id="L603">                    : orderRepo.findByCustomerIdAndStatusOrderByCreatedAtDesc(user.userId(), status, pr);</span>
+        }
+<span class="nc" id="L605">        return new PageResponse&lt;&gt;(</span>
+<span class="nc" id="L606">                result.getContent().stream().map(mapper::toSummary).toList(),</span>
+<span class="nc" id="L607">                result.getNumber(),</span>
+<span class="nc" id="L608">                result.getSize(),</span>
+<span class="nc" id="L609">                result.getTotalElements(),</span>
+<span class="nc" id="L610">                result.getTotalPages()</span>
+        );
+    }
+
+    public OrderDto getOrder(AuthContext user, Long id) {
+<span class="nc" id="L615">        user.requireAuthenticated();</span>
+<span class="nc" id="L616">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L617" title="All 2 branches missed.">        if (!canViewOrder(user, order)) {</span>
+<span class="nc" id="L618">            throw ApiException.notFound();</span>
+        }
+<span class="nc" id="L620">        return mapper.toDto(order);</span>
+    }
+
+    @Transactional
+    public OrderDto customerCancel(AuthContext user, Long id, String reason) {
+<span class="nc" id="L625">        user.requireAnyRole(&quot;CUSTOMER&quot;, &quot;GUEST&quot;);</span>
+<span class="nc" id="L626">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L627" title="All 2 branches missed.">        if (!isOwner(user, order)) {</span>
+<span class="nc" id="L628">            throw ApiException.notFound();</span>
+        }
+<span class="nc" id="L630">        OrderStatus prevStatus = order.getStatus();</span>
+<span class="nc" id="L631">        OrderStatusMachine.validateCustomerCancel(prevStatus);</span>
+
+<span class="nc" id="L633">        Instant now = clock.instant();</span>
+<span class="nc bnc" id="L634" title="All 4 branches missed.">        String finalReason = reason != null &amp;&amp; !reason.isBlank() ? reason.trim() : &quot;Khách tự huỷ&quot;;</span>
+<span class="nc" id="L635">        order.setStatus(OrderStatus.CANCELLED);</span>
+<span class="nc" id="L636">        order.setReason(finalReason);</span>
+<span class="nc" id="L637">        order.setUpdatedAt(now);</span>
+<span class="nc" id="L638">        order = orderRepo.save(order);</span>
+
+<span class="nc" id="L640">        recordHistory(order.getId(), prevStatus, OrderStatus.CANCELLED, finalReason, user.userId(), now);</span>
+<span class="nc" id="L641">        releasePickupSlotIfApplicable(order);</span>
+<span class="nc" id="L642">        notifyTableUpdated(order, -order.getTotal(), true);</span>
+<span class="nc" id="L643">        enqueueOrderStatusChanged(order, prevStatus);</span>
+<span class="nc" id="L644">        return mapper.toDto(order);</span>
+    }
+
+    @Transactional
+    public void customerCancelRequest(AuthContext user, Long id, String reason) {
+<span class="nc" id="L649">        user.requireAnyRole(&quot;CUSTOMER&quot;, &quot;GUEST&quot;);</span>
+<span class="nc" id="L650">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L651" title="All 2 branches missed.">        if (!isOwner(user, order)) {</span>
+<span class="nc" id="L652">            throw ApiException.notFound();</span>
+        }
+<span class="nc" id="L654">        OrderStatusMachine.requireNotClosed(order.getStatus());</span>
+
+<span class="nc" id="L656">        EventPayloads.OrderCancelRequestedPayload payload = new EventPayloads.OrderCancelRequestedPayload(</span>
+<span class="nc" id="L657">                order.getId(),</span>
+<span class="nc" id="L658">                order.getCode(),</span>
+<span class="nc" id="L659">                order.getCustomerId(),</span>
+<span class="nc" id="L660">                order.getSessionId(),</span>
+<span class="nc bnc" id="L661" title="All 2 branches missed.">                reason != null ? reason.trim() : &quot;&quot;,</span>
+<span class="nc" id="L662">                TimeUtil.nowVn(clock)</span>
+        );
+<span class="nc" id="L664">        eventPublisher.enqueueOrderEvent(String.valueOf(order.getId()), EventPayloads.ORDER_CANCEL_REQUESTED, payload);</span>
+<span class="nc" id="L665">    }</span>
+
+    public ReorderResult reorder(AuthContext user, Long id) {
+<span class="nc" id="L668">        user.requireAnyRole(&quot;CUSTOMER&quot;);</span>
+<span class="nc" id="L669">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L670" title="All 2 branches missed.">        if (!isOwner(user, order)) {</span>
+<span class="nc" id="L671">            throw ApiException.notFound();</span>
+        }
+<span class="nc" id="L673">        List&lt;SkippedReorderItem&gt; skipped = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L674" title="All 2 branches missed.">        for (OrderItemEntity item : order.getItems()) {</span>
+<span class="nc" id="L675">            List&lt;CartDtos.ChosenOption&gt; chosen = mapper.parseChosen(item.getChosenJson());</span>
+<span class="nc" id="L676">            Map&lt;Long, List&lt;Long&gt;&gt; grouped = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L677" title="All 2 branches missed.">            for (CartDtos.ChosenOption co : chosen) {</span>
+<span class="nc" id="L678">                grouped.computeIfAbsent(co.groupId(), k -&gt; new ArrayList&lt;&gt;()).add(co.optionId());</span>
+<span class="nc" id="L679">            }</span>
+<span class="nc" id="L680">            List&lt;CartDtos.OptionSelection&gt; selections = grouped.entrySet().stream()</span>
+<span class="nc" id="L681">                    .map(e -&gt; new CartDtos.OptionSelection(e.getKey(), e.getValue()))</span>
+<span class="nc" id="L682">                    .toList();</span>
+<span class="nc" id="L683">            CartDtos.CartLineInput input = new CartDtos.CartLineInput(</span>
+<span class="nc" id="L684">                    item.getProductId(), item.getQuantity(), selections, item.getNote());</span>
+            try {
+<span class="nc" id="L686">                ProductClient.ResolveResponse res = productClient.resolve(</span>
+<span class="nc" id="L687">                        new ProductClient.ResolveRequest(List.of(new ProductClient.ResolveItem(0, input.productId(), selections)))</span>
+                );
+<span class="nc bnc" id="L689" title="All 6 branches missed.">                if (res == null || (res.problems() != null &amp;&amp; !res.problems().isEmpty())) {</span>
+<span class="nc bnc" id="L690" title="All 6 branches missed.">                    String code = (res != null &amp;&amp; res.problems() != null &amp;&amp; !res.problems().isEmpty())</span>
+<span class="nc" id="L691">                            ? res.problems().get(0).code() : &quot;PRODUCT_UNAVAILABLE&quot;;</span>
+<span class="nc" id="L692">                    String reason = mapReorderSkipReason(code);</span>
+<span class="nc" id="L693">                    skipped.add(new SkippedReorderItem(item.getProductId(), item.getProductName(), reason));</span>
+<span class="nc bnc" id="L694" title="All 4 branches missed.">                } else if (res.lines() == null || res.lines().isEmpty()) {</span>
+<span class="nc" id="L695">                    skipped.add(new SkippedReorderItem(item.getProductId(), item.getProductName(), &quot;PRODUCT_REMOVED&quot;));</span>
+                } else {
+<span class="nc" id="L697">                    cartService.addRawValidated(user, input);</span>
+                }
+<span class="nc" id="L699">            } catch (ApiException e) {</span>
+<span class="nc" id="L700">                skipped.add(new SkippedReorderItem(item.getProductId(), item.getProductName(),</span>
+<span class="nc" id="L701">                        mapReorderSkipReason(e.getCode().name())));</span>
+<span class="nc" id="L702">            }</span>
+<span class="nc" id="L703">        }</span>
+<span class="nc" id="L704">        CartDtos.Cart cart = cartService.getCart(user);</span>
+<span class="nc" id="L705">        return new ReorderResult(cart, skipped);</span>
+    }
+
+    private String mapReorderSkipReason(String code) {
+<span class="nc bnc" id="L709" title="All 2 branches missed.">        if (code == null) return &quot;PRODUCT_UNAVAILABLE&quot;;</span>
+<span class="nc bnc" id="L710" title="All 3 branches missed.">        return switch (code) {</span>
+<span class="nc" id="L711">            case &quot;NOT_FOUND&quot; -&gt; &quot;PRODUCT_REMOVED&quot;;</span>
+<span class="nc" id="L712">            case &quot;OPTION_UNAVAILABLE&quot;, &quot;OPTION_INVALID&quot; -&gt; &quot;OPTION_UNAVAILABLE&quot;;</span>
+<span class="nc" id="L713">            default -&gt; &quot;PRODUCT_UNAVAILABLE&quot;;</span>
+        };
+    }
+
+    // ==================== STAFF / POS ====================
+
+    public PageResponse&lt;OrderSummaryDto&gt; searchStaffOrders(
+            AuthContext user,
+            OrderStatus status,
+            OrderChannel channel,
+            PaymentStatus paymentStatus,
+            Long tableId,
+            OffsetDateTime from,
+            OffsetDateTime to,
+            String q,
+            int page,
+            int size
+    ) {
+<span class="nc" id="L731">        user.requirePerm(&quot;ORDER_VIEW_ALL&quot;);</span>
+<span class="nc" id="L732">        int safeSize = Math.min(Math.max(size, 1), 100);</span>
+<span class="nc" id="L733">        PageRequest pr = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, &quot;createdAt&quot;));</span>
+
+<span class="nc" id="L735">        Specification&lt;OrderEntity&gt; spec = (root, query, cb) -&gt; {</span>
+<span class="nc" id="L736">            List&lt;Predicate&gt; preds = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L737" title="All 2 branches missed.">            if (status != null) preds.add(cb.equal(root.get(&quot;status&quot;), status));</span>
+<span class="nc bnc" id="L738" title="All 2 branches missed.">            if (channel != null) preds.add(cb.equal(root.get(&quot;channel&quot;), channel));</span>
+<span class="nc bnc" id="L739" title="All 2 branches missed.">            if (paymentStatus != null) preds.add(cb.equal(root.get(&quot;paymentStatus&quot;), paymentStatus));</span>
+<span class="nc bnc" id="L740" title="All 2 branches missed.">            if (tableId != null) preds.add(cb.equal(root.get(&quot;tableId&quot;), tableId));</span>
+<span class="nc bnc" id="L741" title="All 2 branches missed.">            if (from != null) preds.add(cb.greaterThanOrEqualTo(root.get(&quot;createdAt&quot;), from.toInstant()));</span>
+<span class="nc bnc" id="L742" title="All 2 branches missed.">            if (to != null) preds.add(cb.lessThanOrEqualTo(root.get(&quot;createdAt&quot;), to.toInstant()));</span>
+<span class="nc bnc" id="L743" title="All 4 branches missed.">            if (q != null &amp;&amp; !q.isBlank()) {</span>
+<span class="nc" id="L744">                String pattern = &quot;%&quot; + q.trim().toLowerCase() + &quot;%&quot;;</span>
+<span class="nc" id="L745">                preds.add(cb.or(</span>
+<span class="nc" id="L746">                        cb.like(cb.lower(root.get(&quot;code&quot;)), pattern),</span>
+<span class="nc" id="L747">                        cb.like(cb.lower(root.get(&quot;customerName&quot;)), pattern),</span>
+<span class="nc" id="L748">                        cb.like(cb.lower(root.get(&quot;customerPhone&quot;)), pattern),</span>
+<span class="nc" id="L749">                        cb.like(cb.lower(root.get(&quot;tableName&quot;)), pattern)</span>
+                ));
+            }
+<span class="nc" id="L752">            return cb.and(preds.toArray(new Predicate[0]));</span>
+        };
+
+<span class="nc" id="L755">        Page&lt;OrderEntity&gt; res = orderRepo.findAll(spec, pr);</span>
+<span class="nc" id="L756">        return new PageResponse&lt;&gt;(</span>
+<span class="nc" id="L757">                res.getContent().stream().map(mapper::toSummary).toList(),</span>
+<span class="nc" id="L758">                res.getNumber(),</span>
+<span class="nc" id="L759">                res.getSize(),</span>
+<span class="nc" id="L760">                res.getTotalElements(),</span>
+<span class="nc" id="L761">                res.getTotalPages()</span>
+        );
+    }
+
+    public List&lt;OrderDto&gt; getInbox(AuthContext user) {
+<span class="nc" id="L766">        user.requirePerm(&quot;ORDER_CONFIRM&quot;);</span>
+<span class="nc" id="L767">        return orderRepo.findByStatusOrderByCreatedAtAsc(OrderStatus.PENDING)</span>
+<span class="nc" id="L768">                .stream().map(mapper::toDto).toList();</span>
+    }
+
+    @Transactional
+    public OrderDto createPosOrder(AuthContext user, CreateOrderRequest req) {
+<span class="nc" id="L773">        user.requirePerm(&quot;ORDER_POS_CREATE&quot;);</span>
+<span class="nc bnc" id="L774" title="All 4 branches missed.">        if (req.items() == null || req.items().isEmpty()) {</span>
+<span class="nc" id="L775">            throw new ApiException(ErrorCode.CART_EMPTY, &quot;Danh sách món không được trống&quot;);</span>
+        }
+<span class="nc bnc" id="L777" title="All 2 branches missed.">        ServiceType serviceType = req.serviceType() != null ? req.serviceType() : ServiceType.TAKE_AWAY;</span>
+<span class="nc" id="L778">        List&lt;ProductClient.ResolvedLine&gt; resolvedLines = resolveLinesStrict(req.items());</span>
+
+<span class="nc" id="L780">        Long tableId = null;</span>
+<span class="nc" id="L781">        String tableName = null;</span>
+<span class="nc" id="L782">        String sessionId = null;</span>
+<span class="nc bnc" id="L783" title="All 4 branches missed.">        if (serviceType == ServiceType.DINE_IN &amp;&amp; req.tableId() != null) {</span>
+<span class="nc" id="L784">            StoreClient.TableInfo t = storeClient.getTable(req.tableId());</span>
+<span class="nc" id="L785">            tableId = t.tableId();</span>
+<span class="nc" id="L786">            tableName = t.tableName();</span>
+<span class="nc" id="L787">            sessionId = t.sessionId();</span>
+        }
+
+<span class="nc" id="L790">        Long customerId = null;</span>
+<span class="nc" id="L791">        String customerName = req.customerName();</span>
+<span class="nc" id="L792">        String customerPhone = req.customerPhone();</span>
+<span class="nc bnc" id="L793" title="All 4 branches missed.">        if (customerPhone != null &amp;&amp; !customerPhone.isBlank()) {</span>
+            try {
+<span class="nc" id="L795">                UserClient.UserPhoneInfo found = userClient.byPhone(customerPhone.trim());</span>
+<span class="nc bnc" id="L796" title="All 2 branches missed.">                if (found != null) {</span>
+<span class="nc" id="L797">                    customerId = found.id();</span>
+<span class="nc bnc" id="L798" title="All 4 branches missed.">                    if (customerName == null || customerName.isBlank()) customerName = found.fullName();</span>
+                }
+<span class="nc" id="L800">            } catch (Exception ignored) {</span>
+<span class="nc" id="L801">            }</span>
+        }
+<span class="nc bnc" id="L803" title="All 4 branches missed.">        if (customerName == null || customerName.isBlank()) {</span>
+<span class="nc bnc" id="L804" title="All 2 branches missed.">            customerName = tableName != null ? &quot;Khách &quot; + tableName : &quot;Khách lẻ&quot;;</span>
+        }
+
+<span class="nc" id="L807">        String staffName = &quot;Nhân viên #&quot; + user.userId();</span>
+        try {
+<span class="nc" id="L809">            UserClient.UserInfo staff = userClient.getUser(user.userId());</span>
+<span class="nc bnc" id="L810" title="All 4 branches missed.">            if (staff != null &amp;&amp; staff.fullName() != null) staffName = staff.fullName();</span>
+<span class="nc" id="L811">        } catch (Exception ignored) {</span>
+<span class="nc" id="L812">        }</span>
+
+<span class="nc" id="L814">        Instant now = clock.instant();</span>
+<span class="nc" id="L815">        OrderEntity order = new OrderEntity();</span>
+<span class="nc" id="L816">        order.setCode(codeGenerator.nextCode());</span>
+<span class="nc" id="L817">        order.setBranchId(user.branchId());</span>
+<span class="nc" id="L818">        order.setChannel(OrderChannel.POS);</span>
+<span class="nc" id="L819">        order.setServiceType(serviceType);</span>
+<span class="nc" id="L820">        order.setStatus(OrderStatus.CONFIRMED);</span>
+<span class="nc" id="L821">        order.setPaymentStatus(PaymentStatus.UNPAID);</span>
+<span class="nc" id="L822">        order.setPaymentMethod(req.paymentMethod());</span>
+<span class="nc" id="L823">        order.setCustomerId(customerId);</span>
+<span class="nc" id="L824">        order.setCustomerName(customerName);</span>
+<span class="nc" id="L825">        order.setCustomerPhone(customerPhone);</span>
+<span class="nc" id="L826">        order.setTableId(tableId);</span>
+<span class="nc" id="L827">        order.setTableName(tableName);</span>
+<span class="nc" id="L828">        order.setSessionId(sessionId);</span>
+<span class="nc" id="L829">        order.setNote(req.note());</span>
+<span class="nc" id="L830">        order.setCreatedById(user.userId());</span>
+<span class="nc" id="L831">        order.setCreatedByName(staffName);</span>
+<span class="nc" id="L832">        order.setCreatedAt(now);</span>
+<span class="nc" id="L833">        order.setConfirmedAt(now);</span>
+<span class="nc" id="L834">        order.setUpdatedAt(now);</span>
+
+<span class="nc" id="L836">        long subtotal = appendResolvedItems(order, req.items(), resolvedLines);</span>
+<span class="nc" id="L837">        order.setSubtotal(subtotal);</span>
+<span class="nc" id="L838">        order.setTotal(subtotal);</span>
+
+<span class="nc" id="L840">        order = orderRepo.save(order);</span>
+<span class="nc" id="L841">        recordHistory(order.getId(), null, OrderStatus.CONFIRMED, null, user.userId(), now);</span>
+
+<span class="nc bnc" id="L843" title="All 2 branches missed.">        if (tableId != null) {</span>
+            try {
+<span class="nc" id="L845">                StoreClient.OrderAttachedResponse attached = storeClient.orderAttached(</span>
+<span class="nc" id="L846">                        tableId, new StoreClient.OrderAttachedRequest(order.getId(), sessionId, order.getTotal()));</span>
+<span class="nc bnc" id="L847" title="All 4 branches missed.">                if (attached != null &amp;&amp; attached.sessionId() != null) {</span>
+<span class="nc" id="L848">                    order.setSessionId(attached.sessionId());</span>
+<span class="nc" id="L849">                    order = orderRepo.save(order);</span>
+                }
+<span class="nc" id="L851">            } catch (Exception e) {</span>
+<span class="nc" id="L852">                log.warn(&quot;Failed to attach POS order {} to table {}: {}&quot;, order.getId(), tableId, e.getMessage());</span>
+<span class="nc" id="L853">            }</span>
+        }
+
+<span class="nc" id="L856">        OrderDto dto = mapper.toDto(order);</span>
+<span class="nc" id="L857">        enqueueOrderCreated(order, dto);</span>
+<span class="nc" id="L858">        enqueueOrderStatusChanged(order, null);</span>
+<span class="nc" id="L859">        return dto;</span>
+    }
+
+    @Transactional
+    public OrderDto addItems(AuthContext user, Long id, AddOrderItemsRequest req) {
+<span class="nc" id="L864">        user.requirePerm(&quot;ORDER_POS_CREATE&quot;);</span>
+<span class="nc" id="L865">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L866" title="All 2 branches missed.">        if (order.getPaymentStatus() == PaymentStatus.PAID) {</span>
+<span class="nc" id="L867">            throw new ApiException(ErrorCode.ORDER_ALREADY_PAID, &quot;Đơn đã thanh toán, không thể thêm món&quot;);</span>
+        }
+<span class="nc" id="L869">        OrderStatusMachine.requireNotClosed(order.getStatus());</span>
+
+<span class="nc" id="L871">        List&lt;ProductClient.ResolvedLine&gt; resolvedLines = resolveLinesStrict(req.items());</span>
+<span class="nc" id="L872">        long addedTotal = appendResolvedItems(order, req.items(), resolvedLines);</span>
+<span class="nc" id="L873">        recalcTotals(order);</span>
+<span class="nc" id="L874">        order.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L875">        order = orderRepo.save(order);</span>
+
+<span class="nc" id="L877">        notifyTableUpdated(order, addedTotal, false);</span>
+<span class="nc" id="L878">        OrderDto dto = mapper.toDto(order);</span>
+<span class="nc" id="L879">        eventPublisher.enqueueOrderEvent(String.valueOf(order.getId()), EventPayloads.ORDER_ITEMS_ADDED, dto);</span>
+<span class="nc" id="L880">        return dto;</span>
+    }
+
+    @Transactional
+    public OrderDto voidItem(AuthContext user, Long orderId, Long orderItemId, String reason) {
+<span class="nc" id="L885">        user.requirePerm(&quot;ORDER_POS_CREATE&quot;);</span>
+<span class="nc" id="L886">        OrderEntity order = orderRepo.findById(orderId).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L887" title="All 2 branches missed.">        if (order.getPaymentStatus() == PaymentStatus.PAID) {</span>
+<span class="nc" id="L888">            throw new ApiException(ErrorCode.ORDER_ALREADY_PAID, &quot;Đơn đã thanh toán, không thể huỷ món&quot;);</span>
+        }
+<span class="nc" id="L890">        OrderStatusMachine.requireNotClosed(order.getStatus());</span>
+<span class="nc" id="L891">        OrderItemEntity target = order.getItems().stream()</span>
+<span class="nc" id="L892">                .filter(it -&gt; it.getId().equals(orderItemId))</span>
+<span class="nc" id="L893">                .findFirst()</span>
+<span class="nc" id="L894">                .orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L895" title="All 2 branches missed.">        if (target.getPrepStatus() != PrepStatus.QUEUED) {</span>
+<span class="nc" id="L896">            throw new ApiException(ErrorCode.ITEM_NOT_VOIDABLE, &quot;Chỉ có thể huỷ món đang ở trạng thái QUEUED&quot;);</span>
+        }
+<span class="nc" id="L898">        long removedTotal = target.getLineTotal();</span>
+<span class="nc" id="L899">        order.removeItem(target);</span>
+<span class="nc" id="L900">        recalcTotals(order);</span>
+<span class="nc" id="L901">        order.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L902">        order = orderRepo.save(order);</span>
+
+<span class="nc" id="L904">        notifyTableUpdated(order, -removedTotal, false);</span>
+<span class="nc" id="L905">        OrderDto dto = mapper.toDto(order);</span>
+<span class="nc" id="L906">        eventPublisher.enqueueOrderEvent(String.valueOf(order.getId()), EventPayloads.ORDER_ITEMS_ADDED, dto);</span>
+<span class="nc" id="L907">        return dto;</span>
+    }
+
+    @Transactional
+    public OrderDto confirmOrder(AuthContext user, Long id, StaffConfirmRequest req) {
+<span class="nc" id="L912">        user.requirePerm(&quot;ORDER_CONFIRM&quot;);</span>
+<span class="nc" id="L913">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L914">        OrderStatus prevStatus = order.getStatus();</span>
+<span class="nc" id="L915">        OrderStatusMachine.validateTransition(prevStatus, OrderStatus.CONFIRMED, order.getServiceType(), order.getPaymentStatus());</span>
+
+<span class="nc" id="L917">        Instant now = clock.instant();</span>
+<span class="nc" id="L918">        order.setStatus(OrderStatus.CONFIRMED);</span>
+<span class="nc" id="L919">        order.setConfirmedAt(now);</span>
+<span class="nc bnc" id="L920" title="All 4 branches missed.">        if (req != null &amp;&amp; req.etaMinutes() != null) {</span>
+<span class="nc" id="L921">            order.setEtaMinutes(req.etaMinutes());</span>
+        }
+<span class="nc" id="L923">        order.setUpdatedAt(now);</span>
+<span class="nc" id="L924">        order = orderRepo.save(order);</span>
+
+<span class="nc" id="L926">        recordHistory(order.getId(), prevStatus, OrderStatus.CONFIRMED, null, user.userId(), now);</span>
+<span class="nc" id="L927">        enqueueOrderStatusChanged(order, prevStatus);</span>
+<span class="nc" id="L928">        return mapper.toDto(order);</span>
+    }
+
+    @Transactional
+    public OrderDto rejectOrder(AuthContext user, Long id, StaffRejectRequest req) {
+<span class="nc" id="L933">        user.requirePerm(&quot;ORDER_CONFIRM&quot;);</span>
+<span class="nc" id="L934">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L935">        OrderStatus prevStatus = order.getStatus();</span>
+<span class="nc" id="L936">        OrderStatusMachine.validateTransition(prevStatus, OrderStatus.REJECTED, order.getServiceType(), order.getPaymentStatus());</span>
+
+<span class="nc" id="L938">        Instant now = clock.instant();</span>
+<span class="nc" id="L939">        order.setStatus(OrderStatus.REJECTED);</span>
+<span class="nc" id="L940">        order.setReason(req.reason().trim());</span>
+<span class="nc" id="L941">        order.setUpdatedAt(now);</span>
+<span class="nc" id="L942">        order = orderRepo.save(order);</span>
+
+<span class="nc" id="L944">        recordHistory(order.getId(), prevStatus, OrderStatus.REJECTED, order.getReason(), user.userId(), now);</span>
+<span class="nc" id="L945">        releasePickupSlotIfApplicable(order);</span>
+<span class="nc" id="L946">        notifyTableUpdated(order, -order.getTotal(), true);</span>
+<span class="nc" id="L947">        enqueueOrderStatusChanged(order, prevStatus);</span>
+<span class="nc" id="L948">        return mapper.toDto(order);</span>
+    }
+
+    @Transactional
+    public OrderDto staffCancelOrder(AuthContext user, Long id, StaffCancelRequest req) {
+<span class="fc" id="L953">        user.requirePerm(&quot;ORDER_CONFIRM&quot;);</span>
+<span class="fc" id="L954">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="fc" id="L955">        OrderStatus prevStatus = order.getStatus();</span>
+<span class="fc" id="L956">        OrderStatusMachine.validateTransition(prevStatus, OrderStatus.CANCELLED, order.getServiceType(), order.getPaymentStatus());</span>
+
+<span class="fc" id="L958">        PaymentStatus prevPayment = order.getPaymentStatus();</span>
+<span class="pc bpc" id="L959" title="1 of 2 branches missed.">        if (prevPayment == PaymentStatus.PAID) {</span>
+<span class="fc bfc" id="L960" title="All 2 branches covered.">            if (!user.hasPerm(&quot;REFUND_EXECUTE&quot;)) {</span>
+<span class="pc bpc" id="L961" title="1 of 4 branches missed.">                if (req.approvalCode() == null || req.approvalCode().isBlank()) {</span>
+<span class="fc" id="L962">                    throw new ApiException(ErrorCode.APPROVAL_REQUIRED, &quot;Cần mã xác nhận quản lý để huỷ đơn đã thanh toán&quot;);</span>
+                }
+<span class="pc" id="L964">                userClient.consumeApproval(new UserClient.ConsumeApprovalRequest(</span>
+<span class="fc" id="L965">                        req.approvalCode().trim(), &quot;CANCEL_PAID_ORDER&quot;, order.getId()));</span>
+            }
+<span class="pc bpc" id="L967" title="1 of 2 branches missed.">            if (appTier &lt; 2) {</span>
+<span class="nc" id="L968">                order.setPaymentStatus(PaymentStatus.REFUNDED);</span>
+<span class="nc" id="L969">                order.setRefundedTotal(order.getTotal());</span>
+            }
+        }
+
+<span class="fc" id="L973">        Instant now = clock.instant();</span>
+<span class="fc" id="L974">        order.setStatus(OrderStatus.CANCELLED);</span>
+<span class="fc" id="L975">        order.setReason(req.reason().trim());</span>
+<span class="fc" id="L976">        order.setUpdatedAt(now);</span>
+<span class="fc" id="L977">        order = orderRepo.save(order);</span>
+
+<span class="fc" id="L979">        recordHistory(order.getId(), prevStatus, OrderStatus.CANCELLED, order.getReason(), user.userId(), now);</span>
+<span class="fc" id="L980">        releasePickupSlotIfApplicable(order);</span>
+<span class="pc bpc" id="L981" title="1 of 2 branches missed.">        long delta = prevPayment == PaymentStatus.UNPAID ? -order.getTotal() : 0L;</span>
+<span class="fc" id="L982">        notifyTableUpdated(order, delta, true);</span>
+<span class="fc" id="L983">        enqueueOrderStatusChanged(order, prevStatus);</span>
+<span class="pc bpc" id="L984" title="2 of 4 branches missed.">        if (prevPayment == PaymentStatus.PAID &amp;&amp; appTier &gt;= 2) {</span>
+<span class="fc" id="L985">            enqueueOrderCancelPaidAudit(user, order, prevStatus, prevPayment, order.getReason());</span>
+        }
+<span class="fc" id="L987">        return mapper.toDto(order);</span>
+    }
+
+    @Transactional
+    public OrderDto updateHandoverStatus(AuthContext user, Long id, StaffStatusRequest req) {
+<span class="nc" id="L992">        user.requirePerm(&quot;ORDER_HANDOVER&quot;);</span>
+<span class="nc bnc" id="L993" title="All 4 branches missed.">        if (req.to() != OrderStatus.DELIVERING &amp;&amp; req.to() != OrderStatus.COMPLETED) {</span>
+<span class="nc" id="L994">            throw OrderStatusMachine.invalidTransition(null, req.to());</span>
+        }
+<span class="nc" id="L996">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L997">        OrderStatus prevStatus = order.getStatus();</span>
+<span class="nc" id="L998">        OrderStatusMachine.validateTransition(prevStatus, req.to(), order.getServiceType(), order.getPaymentStatus());</span>
+
+<span class="nc" id="L1000">        Instant now = clock.instant();</span>
+<span class="nc" id="L1001">        order.setStatus(req.to());</span>
+<span class="nc bnc" id="L1002" title="All 2 branches missed.">        if (req.to() == OrderStatus.COMPLETED) {</span>
+<span class="nc" id="L1003">            order.setCompletedAt(now);</span>
+        }
+<span class="nc" id="L1005">        order.setUpdatedAt(now);</span>
+<span class="nc" id="L1006">        order = orderRepo.save(order);</span>
+
+<span class="nc" id="L1008">        recordHistory(order.getId(), prevStatus, req.to(), null, user.userId(), now);</span>
+<span class="nc bnc" id="L1009" title="All 2 branches missed.">        if (req.to() == OrderStatus.COMPLETED) {</span>
+<span class="nc" id="L1010">            notifyTableUpdated(order, 0L, true);</span>
+        }
+<span class="nc" id="L1012">        enqueueOrderStatusChanged(order, prevStatus);</span>
+<span class="nc" id="L1013">        return mapper.toDto(order);</span>
+    }
+
+    public List&lt;CupLabelDto&gt; getCupLabels(AuthContext user, Long id) {
+<span class="nc" id="L1017">        user.requireAuthenticated();</span>
+<span class="nc bnc" id="L1018" title="All 4 branches missed.">        if (!user.hasPerm(&quot;ORDER_POS_CREATE&quot;) &amp;&amp; !user.hasPerm(&quot;ORDER_KDS&quot;)) {</span>
+<span class="nc" id="L1019">            throw ApiException.forbidden(&quot;Thiếu quyền in tem ly&quot;);</span>
+        }
+<span class="nc" id="L1021">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L1022">        return mapper.toCupLabels(order);</span>
+    }
+
+    // ==================== INTERNAL (B5.11) ====================
+
+    public OrderDto getInternalOrder(Long id) {
+<span class="nc" id="L1028">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L1029">        return mapper.toDto(order);</span>
+    }
+
+    public KdsTicketDto getInternalKdsTicket(Long id) {
+<span class="nc" id="L1033">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc" id="L1034">        return mapper.toKdsTicket(order);</span>
+    }
+
+    public List&lt;SessionOrderSummary&gt; getOrdersBySession(String sessionId) {
+<span class="nc" id="L1038">        return orderRepo.findBySessionId(sessionId).stream()</span>
+<span class="nc" id="L1039">                .map(o -&gt; new SessionOrderSummary(o.getId(), o.getStatus(), o.getPaymentStatus(), o.getTotal()))</span>
+<span class="nc" id="L1040">                .toList();</span>
+    }
+
+    @Transactional
+    public void moveSession(MoveSessionRequest req) {
+<span class="nc" id="L1045">        List&lt;OrderEntity&gt; orders = orderRepo.findBySessionId(req.sessionId());</span>
+<span class="nc" id="L1046">        Instant now = clock.instant();</span>
+<span class="nc bnc" id="L1047" title="All 2 branches missed.">        for (OrderEntity o : orders) {</span>
+<span class="nc" id="L1048">            o.setTableId(req.toTableId());</span>
+<span class="nc" id="L1049">            o.setTableName(req.toTableName());</span>
+<span class="nc" id="L1050">            o.setUpdatedAt(now);</span>
+<span class="nc" id="L1051">        }</span>
+<span class="nc" id="L1052">        orderRepo.saveAll(orders);</span>
+<span class="nc" id="L1053">    }</span>
+
+    @Transactional
+    public void reassignTable(ReassignTableRequest req) {
+<span class="nc" id="L1057">        List&lt;OrderEntity&gt; openOrders = orderRepo.findByTableIdAndStatusNotIn(req.fromTableId(), TERMINAL_STATUSES);</span>
+<span class="nc" id="L1058">        Instant now = clock.instant();</span>
+<span class="nc bnc" id="L1059" title="All 2 branches missed.">        for (OrderEntity o : openOrders) {</span>
+<span class="nc" id="L1060">            o.setTableId(req.toTableId());</span>
+<span class="nc" id="L1061">            o.setTableName(req.toTableName());</span>
+<span class="nc" id="L1062">            o.setUpdatedAt(now);</span>
+<span class="nc" id="L1063">        }</span>
+<span class="nc" id="L1064">        orderRepo.saveAll(openOrders);</span>
+<span class="nc" id="L1065">    }</span>
+
+    public List&lt;TableOrderSummary&gt; getTableSummaries(List&lt;Long&gt; tableIds) {
+<span class="nc bnc" id="L1068" title="All 4 branches missed.">        if (tableIds == null || tableIds.isEmpty()) {</span>
+<span class="nc" id="L1069">            return List.of();</span>
+        }
+<span class="nc" id="L1071">        List&lt;OrderEntity&gt; openOrders = orderRepo.findByTableIdInAndStatusNotIn(tableIds, TERMINAL_STATUSES);</span>
+<span class="nc" id="L1072">        Map&lt;Long, List&lt;OrderEntity&gt;&gt; byTable = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L1073" title="All 2 branches missed.">        for (OrderEntity o : openOrders) {</span>
+<span class="nc bnc" id="L1074" title="All 2 branches missed.">            if (o.getTableId() != null) {</span>
+<span class="nc" id="L1075">                byTable.computeIfAbsent(o.getTableId(), k -&gt; new ArrayList&lt;&gt;()).add(o);</span>
+            }
+<span class="nc" id="L1077">        }</span>
+<span class="nc" id="L1078">        List&lt;TableOrderSummary&gt; result = new ArrayList&lt;&gt;(tableIds.size());</span>
+<span class="nc bnc" id="L1079" title="All 2 branches missed.">        for (Long tableId : tableIds) {</span>
+<span class="nc" id="L1080">            List&lt;OrderEntity&gt; list = byTable.getOrDefault(tableId, List.of());</span>
+<span class="nc" id="L1081">            List&lt;Long&gt; openIds = list.stream().map(OrderEntity::getId).toList();</span>
+<span class="nc" id="L1082">            int unpaidCount = 0;</span>
+<span class="nc" id="L1083">            long amountDue = 0L;</span>
+<span class="nc bnc" id="L1084" title="All 2 branches missed.">            for (OrderEntity o : list) {</span>
+<span class="nc bnc" id="L1085" title="All 2 branches missed.">                if (o.getPaymentStatus() == PaymentStatus.UNPAID) {</span>
+<span class="nc" id="L1086">                    unpaidCount++;</span>
+<span class="nc" id="L1087">                    amountDue += o.getTotal();</span>
+                }
+<span class="nc" id="L1089">            }</span>
+<span class="nc" id="L1090">            result.add(new TableOrderSummary(tableId, openIds, list.size(), unpaidCount, amountDue));</span>
+<span class="nc" id="L1091">        }</span>
+<span class="nc" id="L1092">        return result;</span>
+    }
+
+    public List&lt;PickupSlotLoad&gt; getPickupLoad(long branchId, LocalDate date) {
+<span class="nc" id="L1096">        ZonedDateTime dayStart = date.atStartOfDay(TimeUtil.VN_ZONE);</span>
+<span class="nc" id="L1097">        ZonedDateTime dayEnd = dayStart.plusDays(1);</span>
+<span class="nc" id="L1098">        List&lt;OrderEntity&gt; orders = orderRepo.findByBranchIdAndChannelAndPickupAtGreaterThanEqualAndPickupAtLessThanAndStatusNotIn(</span>
+<span class="nc" id="L1099">                branchId,</span>
+                OrderChannel.PICKUP,
+<span class="nc" id="L1101">                dayStart.toInstant(),</span>
+<span class="nc" id="L1102">                dayEnd.toInstant(),</span>
+                CANCELLED_OR_REJECTED
+        );
+<span class="nc" id="L1105">        Map&lt;Instant, Integer&gt; counts = new TreeMap&lt;&gt;();</span>
+<span class="nc bnc" id="L1106" title="All 2 branches missed.">        for (OrderEntity o : orders) {</span>
+<span class="nc bnc" id="L1107" title="All 2 branches missed.">            if (o.getPickupAt() != null) {</span>
+<span class="nc" id="L1108">                counts.merge(o.getPickupAt(), 1, Integer::sum);</span>
+            }
+<span class="nc" id="L1110">        }</span>
+<span class="nc" id="L1111">        return counts.entrySet().stream()</span>
+<span class="nc" id="L1112">                .map(e -&gt; new PickupSlotLoad(TimeUtil.toVn(e.getKey()), e.getValue(), e.getValue()))</span>
+<span class="nc" id="L1113">                .toList();</span>
+    }
+
+    @Transactional
+    public void updatePaymentStatus(Long id, UpdatePaymentStatusRequest req) {
+<span class="nc" id="L1118">        OrderEntity order = orderRepo.findById(id).orElseThrow(ApiException::notFound);</span>
+<span class="nc bnc" id="L1119" title="All 4 branches missed.">        if (req.version() != null &amp;&amp; req.version() &lt;= order.getPaymentVersion()) {</span>
+<span class="nc" id="L1120">            log.debug(&quot;Ignoring stale payment-status update for order {}: version={} &lt;= current={}&quot;,</span>
+<span class="nc" id="L1121">                    id, req.version(), order.getPaymentVersion());</span>
+<span class="nc" id="L1122">            return;</span>
+        }
+<span class="nc" id="L1124">        PaymentStatus prev = order.getPaymentStatus();</span>
+<span class="nc" id="L1125">        order.setPaymentStatus(req.paymentStatus());</span>
+<span class="nc bnc" id="L1126" title="All 2 branches missed.">        if (req.paymentMethod() != null) {</span>
+<span class="nc" id="L1127">            order.setPaymentMethod(req.paymentMethod());</span>
+        }
+<span class="nc bnc" id="L1129" title="All 2 branches missed.">        if (req.refundedTotal() != null) {</span>
+<span class="nc" id="L1130">            order.setRefundedTotal(req.refundedTotal());</span>
+        }
+<span class="nc bnc" id="L1132" title="All 2 branches missed.">        if (req.version() != null) {</span>
+<span class="nc" id="L1133">            order.setPaymentVersion(req.version());</span>
+        }
+<span class="nc" id="L1135">        order.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L1136">        order = orderRepo.save(order);</span>
+
+<span class="nc bnc" id="L1138" title="All 4 branches missed.">        if (prev == PaymentStatus.UNPAID &amp;&amp; req.paymentStatus() == PaymentStatus.PAID) {</span>
+<span class="nc" id="L1139">            notifyTableUpdated(order, -order.getTotal(), OrderStatusMachine.isTerminal(order.getStatus()));</span>
+        }
+<span class="nc" id="L1141">        enqueueOrderStatusChanged(order, order.getStatus());</span>
+<span class="nc" id="L1142">    }</span>
+
+    @Transactional
+    public void applyPaymentCompleted(EventPayloads.PaymentCompletedPayload payload) {
+<span class="nc" id="L1146">        OrderEntity order = orderRepo.findById(payload.orderId()).orElse(null);</span>
+<span class="nc bnc" id="L1147" title="All 2 branches missed.">        if (order == null) {</span>
+<span class="nc" id="L1148">            log.warn(&quot;Received PAYMENT_COMPLETED for unknown orderId={}&quot;, payload.orderId());</span>
+<span class="nc" id="L1149">            return;</span>
+        }
+<span class="nc bnc" id="L1151" title="All 2 branches missed.">        if (payload.version() &lt;= order.getPaymentVersion()) {</span>
+<span class="nc" id="L1152">            log.debug(&quot;Ignoring stale PAYMENT_COMPLETED for order {}: version={} &lt;= current={}&quot;,</span>
+<span class="nc" id="L1153">                    order.getId(), payload.version(), order.getPaymentVersion());</span>
+<span class="nc" id="L1154">            return;</span>
+        }
+<span class="nc" id="L1156">        PaymentStatus prev = order.getPaymentStatus();</span>
+<span class="nc" id="L1157">        order.setPaymentStatus(PaymentStatus.PAID);</span>
+<span class="nc bnc" id="L1158" title="All 4 branches missed.">        if (payload.method() != null &amp;&amp; !payload.method().isBlank()) {</span>
+            try {
+<span class="nc" id="L1160">                order.setPaymentMethod(PaymentMethod.valueOf(payload.method()));</span>
+<span class="nc" id="L1161">            } catch (IllegalArgumentException ignored) {</span>
+<span class="nc" id="L1162">            }</span>
+        }
+<span class="nc" id="L1164">        order.setPaymentVersion(payload.version());</span>
+<span class="nc" id="L1165">        order.setUpdatedAt(clock.instant());</span>
+<span class="nc" id="L1166">        order = orderRepo.save(order);</span>
+
+<span class="nc bnc" id="L1168" title="All 2 branches missed.">        if (prev == PaymentStatus.UNPAID) {</span>
+<span class="nc" id="L1169">            notifyTableUpdated(order, -order.getTotal(), OrderStatusMachine.isTerminal(order.getStatus()));</span>
+        }
+<span class="nc" id="L1171">        enqueueOrderStatusChanged(order, order.getStatus());</span>
+<span class="nc" id="L1172">    }</span>
+
+    @Transactional
+    public void applyRefundProcessed(EventPayloads.RefundEventPayload payload) {
+<span class="fc" id="L1176">        OrderEntity order = orderRepo.findById(payload.orderId()).orElse(null);</span>
+<span class="pc bpc" id="L1177" title="1 of 2 branches missed.">        if (order == null) {</span>
+<span class="nc" id="L1178">            log.warn(&quot;Received REFUND_PROCESSED for unknown orderId={}&quot;, payload.orderId());</span>
+<span class="nc" id="L1179">            return;</span>
+        }
+<span class="fc" id="L1181">        OrderStatus prevStatus = order.getStatus();</span>
+<span class="fc" id="L1182">        long added = Math.max(0L, payload.amount());</span>
+<span class="pc bpc" id="L1183" title="1 of 2 branches missed.">        long newRefundedTotal = order.getTotal() &gt; 0</span>
+<span class="fc" id="L1184">                ? Math.min(order.getTotal(), order.getRefundedTotal() + added)</span>
+<span class="pc" id="L1185">                : order.getRefundedTotal() + added;</span>
+<span class="fc" id="L1186">        order.setRefundedTotal(newRefundedTotal);</span>
+
+<span class="pc bpc" id="L1188" title="2 of 6 branches missed.">        boolean isFull = payload.full() || (order.getTotal() &gt; 0 &amp;&amp; newRefundedTotal &gt;= order.getTotal());</span>
+<span class="fc bfc" id="L1189" title="All 2 branches covered.">        if (isFull) {</span>
+<span class="fc" id="L1190">            order.setPaymentStatus(PaymentStatus.REFUNDED);</span>
+<span class="pc bpc" id="L1191" title="1 of 2 branches missed.">        } else if (newRefundedTotal &gt; 0) {</span>
+<span class="fc" id="L1192">            order.setPaymentStatus(PaymentStatus.PARTIALLY_REFUNDED);</span>
+        }
+
+<span class="fc" id="L1195">        Instant now = clock.instant();</span>
+<span class="fc" id="L1196">        boolean transitionedToCancelled = false;</span>
+<span class="pc bpc" id="L1197" title="1 of 6 branches missed.">        if (payload.full() &amp;&amp; order.getStatus() != OrderStatus.COMPLETED &amp;&amp; order.getStatus() != OrderStatus.CANCELLED) {</span>
+<span class="fc" id="L1198">            order.setStatus(OrderStatus.CANCELLED);</span>
+<span class="pc bpc" id="L1199" title="3 of 4 branches missed.">            if (order.getReason() == null || order.getReason().isBlank()) {</span>
+<span class="fc" id="L1200">                order.setReason(&quot;Hoàn tiền toàn phần&quot;);</span>
+            }
+<span class="fc" id="L1202">            transitionedToCancelled = true;</span>
+        }
+<span class="fc" id="L1204">        order.setUpdatedAt(now);</span>
+<span class="fc" id="L1205">        order = orderRepo.save(order);</span>
+
+<span class="fc bfc" id="L1207" title="All 2 branches covered.">        if (transitionedToCancelled) {</span>
+<span class="fc" id="L1208">            recordHistory(order.getId(), prevStatus, OrderStatus.CANCELLED, order.getReason(), null, now);</span>
+<span class="fc" id="L1209">            releasePickupSlotIfApplicable(order);</span>
+<span class="fc" id="L1210">            notifyTableUpdated(order, 0L, true);</span>
+        }
+<span class="fc" id="L1212">        enqueueOrderStatusChanged(order, prevStatus);</span>
+<span class="fc" id="L1213">    }</span>
+
+    // ==================== TIMEOUT SCHEDULER SUPPORT ====================
+
+    @Transactional
+    public int cancelTimedOutOrders(int acceptTimeoutMinutes) {
+<span class="nc" id="L1219">        Instant now = clock.instant();</span>
+<span class="nc" id="L1220">        Instant cutoff = now.minus(Duration.ofMinutes(acceptTimeoutMinutes));</span>
+<span class="nc" id="L1221">        List&lt;OrderEntity&gt; expired = orderRepo.findByStatusAndCreatedAtBefore(OrderStatus.PENDING, cutoff);</span>
+<span class="nc" id="L1222">        int count = 0;</span>
+<span class="nc bnc" id="L1223" title="All 2 branches missed.">        for (OrderEntity order : expired) {</span>
+<span class="nc" id="L1224">            OrderStatus prevStatus = order.getStatus();</span>
+<span class="nc" id="L1225">            order.setStatus(OrderStatus.CANCELLED);</span>
+<span class="nc" id="L1226">            order.setReason(&quot;TIMEOUT&quot;);</span>
+<span class="nc" id="L1227">            order.setUpdatedAt(now);</span>
+<span class="nc" id="L1228">            orderRepo.save(order);</span>
+
+<span class="nc" id="L1230">            recordHistory(order.getId(), prevStatus, OrderStatus.CANCELLED, &quot;TIMEOUT&quot;, null, now);</span>
+<span class="nc" id="L1231">            releasePickupSlotIfApplicable(order);</span>
+<span class="nc" id="L1232">            notifyTableUpdated(order, -order.getTotal(), true);</span>
+<span class="nc" id="L1233">            enqueueOrderStatusChanged(order, prevStatus);</span>
+<span class="nc" id="L1234">            count++;</span>
+<span class="nc" id="L1235">        }</span>
+<span class="nc" id="L1236">        return count;</span>
+    }
+
+    // ==================== HISTORY &amp; OUTBOX HELPERS ====================
+
+    public void recordHistory(Long orderId, OrderStatus from, OrderStatus to,
+                              String reason, Long actorId, Instant at) {
+<span class="fc" id="L1243">        historyRepo.save(new OrderStatusHistoryEntity(</span>
+                orderId,
+<span class="fc bfc" id="L1245" title="All 2 branches covered.">                from != null ? from.name() : null,</span>
+<span class="fc" id="L1246">                to.name(),</span>
+                reason,
+                actorId,
+                at
+        ));
+<span class="fc" id="L1251">    }</span>
+
+    public void enqueueOrderCreated(OrderEntity order, OrderDto dto) {
+<span class="fc" id="L1254">        eventPublisher.enqueueOrderEvent(String.valueOf(order.getId()), EventPayloads.ORDER_CREATED, dto);</span>
+<span class="fc" id="L1255">    }</span>
+
+    public void enqueueOrderStatusChanged(OrderEntity order, OrderStatus fromStatus) {
+<span class="fc" id="L1258">        EventPayloads.OrderStatusChangedPayload payload = new EventPayloads.OrderStatusChangedPayload(</span>
+<span class="fc" id="L1259">                order.getId(),</span>
+<span class="fc" id="L1260">                order.getCode(),</span>
+<span class="fc bfc" id="L1261" title="All 2 branches covered.">                fromStatus != null ? fromStatus.name() : null,</span>
+<span class="fc" id="L1262">                order.getStatus().name(),</span>
+<span class="fc" id="L1263">                order.getPaymentStatus().name(),</span>
+<span class="fc" id="L1264">                order.getCustomerId(),</span>
+<span class="fc" id="L1265">                order.getSessionId(),</span>
+<span class="fc" id="L1266">                order.getTableId(),</span>
+<span class="fc" id="L1267">                order.getEtaMinutes(),</span>
+<span class="fc" id="L1268">                order.getReason(),</span>
+<span class="fc" id="L1269">                TimeUtil.toVn(order.getUpdatedAt())</span>
+        );
+<span class="fc" id="L1271">        eventPublisher.enqueueOrderEvent(String.valueOf(order.getId()), EventPayloads.ORDER_STATUS_CHANGED, payload);</span>
+<span class="fc" id="L1272">    }</span>
+
+    public void enqueueOrderItemStatusChanged(OrderEntity order, OrderItemEntity item) {
+<span class="nc" id="L1275">        EventPayloads.OrderItemStatusChangedPayload payload = new EventPayloads.OrderItemStatusChangedPayload(</span>
+<span class="nc" id="L1276">                order.getId(),</span>
+<span class="nc" id="L1277">                item.getId(),</span>
+<span class="nc" id="L1278">                item.getPrepStatus().name(),</span>
+<span class="nc" id="L1279">                TimeUtil.nowVn(clock)</span>
+        );
+<span class="nc" id="L1281">        eventPublisher.enqueueOrderEvent(String.valueOf(order.getId()), EventPayloads.ORDER_ITEM_STATUS_CHANGED, payload);</span>
+<span class="nc" id="L1282">    }</span>
+
+    // ==================== INTERNAL HELPERS ====================
+
+    private ProductClient.ResolveResponse resolveLines(List&lt;CartDtos.CartLineInput&gt; inputs) {
+<span class="fc" id="L1287">        List&lt;ProductClient.ResolveItem&gt; reqItems = new ArrayList&lt;&gt;(inputs.size());</span>
+<span class="fc bfc" id="L1288" title="All 2 branches covered.">        for (int i = 0; i &lt; inputs.size(); i++) {</span>
+<span class="fc" id="L1289">            CartDtos.CartLineInput in = inputs.get(i);</span>
+<span class="fc" id="L1290">            reqItems.add(new ProductClient.ResolveItem(i, in.productId(), in.selections()));</span>
+        }
+<span class="fc" id="L1292">        return productClient.resolve(new ProductClient.ResolveRequest(reqItems));</span>
+    }
+
+    private List&lt;ProductClient.ResolvedLine&gt; resolveLinesStrict(List&lt;CartDtos.CartLineInput&gt; inputs) {
+<span class="fc" id="L1296">        ProductClient.ResolveResponse res = resolveLines(inputs);</span>
+<span class="pc bpc" id="L1297" title="3 of 6 branches missed.">        if (res != null &amp;&amp; res.problems() != null &amp;&amp; !res.problems().isEmpty()) {</span>
+<span class="nc" id="L1298">            throw CartService.mapResolveProblem(res.problems().get(0));</span>
+        }
+<span class="fc" id="L1300">        Map&lt;Integer, ProductClient.ResolvedLine&gt; byRef = indexLines(res);</span>
+<span class="fc" id="L1301">        List&lt;ProductClient.ResolvedLine&gt; ordered = new ArrayList&lt;&gt;(inputs.size());</span>
+<span class="fc bfc" id="L1302" title="All 2 branches covered.">        for (int i = 0; i &lt; inputs.size(); i++) {</span>
+<span class="fc" id="L1303">            ProductClient.ResolvedLine rl = byRef.get(i);</span>
+<span class="pc bpc" id="L1304" title="1 of 2 branches missed.">            if (rl == null) {</span>
+<span class="nc" id="L1305">                throw new ApiException(ErrorCode.PRODUCT_UNAVAILABLE, &quot;Sản phẩm không khả dụng&quot;);</span>
+            }
+<span class="fc" id="L1307">            ordered.add(rl);</span>
+        }
+<span class="fc" id="L1309">        return ordered;</span>
+    }
+
+    private Map&lt;Integer, ProductClient.ResolvedLine&gt; indexLines(ProductClient.ResolveResponse res) {
+<span class="fc" id="L1313">        Map&lt;Integer, ProductClient.ResolvedLine&gt; map = new HashMap&lt;&gt;();</span>
+<span class="pc bpc" id="L1314" title="2 of 4 branches missed.">        if (res != null &amp;&amp; res.lines() != null) {</span>
+<span class="fc bfc" id="L1315" title="All 2 branches covered.">            for (ProductClient.ResolvedLine l : res.lines()) {</span>
+<span class="fc" id="L1316">                map.put(l.ref(), l);</span>
+<span class="fc" id="L1317">            }</span>
+        }
+<span class="fc" id="L1319">        return map;</span>
+    }
+
+    private long appendResolvedItems(OrderEntity order,
+                                     List&lt;CartDtos.CartLineInput&gt; inputs,
+                                     List&lt;ProductClient.ResolvedLine&gt; resolvedLines) {
+<span class="fc" id="L1325">        long subtotal = 0L;</span>
+<span class="fc bfc" id="L1326" title="All 2 branches covered.">        for (int i = 0; i &lt; inputs.size(); i++) {</span>
+<span class="fc" id="L1327">            CartDtos.CartLineInput in = inputs.get(i);</span>
+<span class="fc" id="L1328">            ProductClient.ResolvedLine rl = resolvedLines.get(i);</span>
+<span class="fc" id="L1329">            long lineTotal = rl.unitPrice() * in.quantity();</span>
+
+<span class="fc" id="L1331">            OrderItemEntity item = new OrderItemEntity();</span>
+<span class="fc" id="L1332">            item.setProductId(rl.productId());</span>
+<span class="fc" id="L1333">            item.setProductName(rl.productName());</span>
+<span class="fc" id="L1334">            item.setQuantity(in.quantity());</span>
+<span class="fc" id="L1335">            item.setUnitPrice(rl.unitPrice());</span>
+<span class="fc" id="L1336">            item.setLineTotal(lineTotal);</span>
+<span class="pc bpc" id="L1337" title="1 of 2 branches missed.">            item.setChosenJson(mapper.writeJson(rl.chosen() != null ? rl.chosen() : List.of()));</span>
+<span class="fc" id="L1338">            item.setNote(in.note());</span>
+<span class="fc" id="L1339">            item.setPrepStatus(PrepStatus.QUEUED);</span>
+<span class="fc" id="L1340">            order.addItem(item);</span>
+<span class="fc" id="L1341">            subtotal += lineTotal;</span>
+        }
+<span class="fc" id="L1343">        return subtotal;</span>
+    }
+
+    private void releasePickupSlotIfApplicable(OrderEntity order) {
+<span class="pc bpc" id="L1347" title="3 of 4 branches missed.">        if (order.getChannel() == OrderChannel.PICKUP &amp;&amp; order.getPickupAt() != null) {</span>
+<span class="nc" id="L1348">            pickupSlotService.release(order.getBranchId(), order.getPickupAt());</span>
+        }
+<span class="fc" id="L1350">    }</span>
+
+    private boolean isOwner(AuthContext user, OrderEntity order) {
+<span class="nc bnc" id="L1353" title="All 2 branches missed.">        if (user.isGuest()) {</span>
+<span class="nc bnc" id="L1354" title="All 4 branches missed.">            return user.sessionId() != null &amp;&amp; user.sessionId().equals(order.getSessionId());</span>
+        }
+<span class="nc bnc" id="L1356" title="All 4 branches missed.">        return user.userId() != null &amp;&amp; user.userId().equals(order.getCustomerId());</span>
+    }
+
+    private boolean canViewOrder(AuthContext user, OrderEntity order) {
+<span class="nc bnc" id="L1360" title="All 4 branches missed.">        return user.hasPerm(&quot;ORDER_VIEW_ALL&quot;) || isOwner(user, order);</span>
+    }
+
+    private void recalcTotals(OrderEntity order) {
+<span class="nc" id="L1364">        long subtotal = order.getItems().stream().mapToLong(OrderItemEntity::getLineTotal).sum();</span>
+<span class="nc" id="L1365">        order.setSubtotal(subtotal);</span>
+<span class="nc" id="L1366">        long total = Math.max(0L, subtotal - order.getVoucherDiscount() - order.getPointsDiscount() + order.getDeliveryFee());</span>
+<span class="nc" id="L1367">        order.setTotal(total);</span>
+<span class="nc" id="L1368">    }</span>
+
+    private String validatePickupSlot(StoreClient.BranchOrderContext branch, OffsetDateTime slotStart) {
+<span class="pc bpc" id="L1371" title="2 of 4 branches missed.">        if (slotStart == null || branch.pickup() == null) return ErrorCode.SLOT_INVALID.name();</span>
+<span class="fc" id="L1372">        ZonedDateTime nowVn = clock.instant().atZone(TimeUtil.VN_ZONE);</span>
+<span class="fc" id="L1373">        ZonedDateTime slotVn = slotStart.atZoneSameInstant(TimeUtil.VN_ZONE);</span>
+<span class="pc bpc" id="L1374" title="1 of 2 branches missed.">        if (!slotVn.toLocalDate().equals(nowVn.toLocalDate())) {</span>
+<span class="nc" id="L1375">            return ErrorCode.SLOT_INVALID.name();</span>
+        }
+<span class="fc" id="L1377">        int weekday = nowVn.getDayOfWeek().getValue();</span>
+<span class="pc bpc" id="L1378" title="1 of 2 branches missed.">        StoreClient.OpeningHours todayHours = branch.openingHours() == null ? null :</span>
+<span class="pc bpc" id="L1379" title="1 of 2 branches missed.">                branch.openingHours().stream().filter(h -&gt; h.weekday() == weekday).findFirst().orElse(null);</span>
+<span class="pc bpc" id="L1380" title="2 of 4 branches missed.">        if (todayHours == null || todayHours.closed()) {</span>
+<span class="nc" id="L1381">            return ErrorCode.STORE_CLOSED.name();</span>
+        }
+<span class="fc" id="L1383">        LocalTime openTime = LocalTime.parse(todayHours.open(), DateTimeFormatter.ofPattern(&quot;HH:mm&quot;));</span>
+<span class="fc" id="L1384">        LocalTime closeTime = LocalTime.parse(todayHours.close(), DateTimeFormatter.ofPattern(&quot;HH:mm&quot;));</span>
+<span class="fc" id="L1385">        ZonedDateTime openDt = ZonedDateTime.of(nowVn.toLocalDate(), openTime, TimeUtil.VN_ZONE);</span>
+<span class="fc" id="L1386">        ZonedDateTime closeDt = ZonedDateTime.of(nowVn.toLocalDate(), closeTime, TimeUtil.VN_ZONE);</span>
+
+<span class="fc" id="L1388">        int slotMinutes = branch.pickup().slotMinutes();</span>
+<span class="fc" id="L1389">        int leadMinutes = branch.pickup().leadMinutes();</span>
+
+<span class="pc bpc" id="L1391" title="1 of 2 branches missed.">        if (slotVn.isBefore(nowVn.plusMinutes(leadMinutes))) return ErrorCode.SLOT_INVALID.name();</span>
+<span class="pc bpc" id="L1392" title="1 of 2 branches missed.">        if (slotVn.isBefore(openDt)) return ErrorCode.SLOT_INVALID.name();</span>
+<span class="pc bpc" id="L1393" title="1 of 2 branches missed.">        if (slotVn.plusMinutes(slotMinutes).isAfter(closeDt)) return ErrorCode.SLOT_INVALID.name();</span>
+
+<span class="fc" id="L1395">        long diffMinutes = Duration.between(openDt, slotVn).toMinutes();</span>
+<span class="pc bpc" id="L1396" title="2 of 4 branches missed.">        if (diffMinutes % slotMinutes != 0 || slotVn.getSecond() != 0) return ErrorCode.SLOT_INVALID.name();</span>
+
+<span class="fc" id="L1398">        int current = pickupSlotService.getCurrentCount(branch.branchId(), slotStart);</span>
+<span class="pc bpc" id="L1399" title="1 of 2 branches missed.">        if (current &gt;= branch.pickup().maxOrdersPerSlot()) {</span>
+<span class="nc" id="L1400">            return ErrorCode.SLOT_FULL.name();</span>
+        }
+<span class="fc" id="L1402">        return null;</span>
+    }
+
+    private void notifyTableUpdated(OrderEntity order, long amountDueDelta, boolean closed) {
+<span class="pc bpc" id="L1406" title="1 of 2 branches missed.">        if (order.getTableId() == null) return;</span>
+        try {
+<span class="nc" id="L1408">            storeClient.orderUpdated(order.getTableId(),</span>
+<span class="nc" id="L1409">                    new StoreClient.OrderUpdatedRequest(order.getId(), amountDueDelta, closed));</span>
+<span class="nc" id="L1410">        } catch (Exception e) {</span>
+<span class="nc" id="L1411">            log.warn(&quot;Failed to notify store-service order-updated for order {}: {}&quot;, order.getId(), e.getMessage());</span>
+<span class="nc" id="L1412">        }</span>
+<span class="nc" id="L1413">    }</span>
+
+    private void enqueueOrderCancelPaidAudit(AuthContext user,
+                                             OrderEntity order,
+                                             OrderStatus prevStatus,
+                                             PaymentStatus prevPayment,
+                                             String reason) {
+<span class="pc bpc" id="L1420" title="1 of 2 branches missed.">        String actorName = &quot;Nhân viên #&quot; + (user.userId() != null ? user.userId() : 0L);</span>
+<span class="pc bpc" id="L1421" title="1 of 2 branches missed.">        if (user.userId() != null) {</span>
+            try {
+<span class="fc" id="L1423">                UserClient.UserInfo staff = userClient.getUser(user.userId());</span>
+<span class="pc bpc" id="L1424" title="3 of 6 branches missed.">                if (staff != null &amp;&amp; staff.fullName() != null &amp;&amp; !staff.fullName().isBlank()) {</span>
+<span class="fc" id="L1425">                    actorName = staff.fullName();</span>
+                }
+<span class="nc" id="L1427">            } catch (Exception ignored) {</span>
+<span class="fc" id="L1428">            }</span>
+        }
+<span class="fc" id="L1430">        Map&lt;String, Object&gt; before = new LinkedHashMap&lt;&gt;();</span>
+<span class="pc bpc" id="L1431" title="1 of 2 branches missed.">        before.put(&quot;status&quot;, prevStatus != null ? prevStatus.name() : null);</span>
+<span class="pc bpc" id="L1432" title="1 of 2 branches missed.">        before.put(&quot;paymentStatus&quot;, prevPayment != null ? prevPayment.name() : null);</span>
+<span class="fc" id="L1433">        Map&lt;String, Object&gt; after = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L1434">        after.put(&quot;status&quot;, order.getStatus().name());</span>
+<span class="fc" id="L1435">        after.put(&quot;paymentStatus&quot;, order.getPaymentStatus().name());</span>
+<span class="fc" id="L1436">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="fc" id="L1437">        EventPayloads.AuditEventPayload audit = new EventPayloads.AuditEventPayload(</span>
+<span class="pc bpc" id="L1438" title="1 of 2 branches missed.">                user.userId() != null ? user.userId() : 0L,</span>
+                actorName,
+<span class="pc bpc" id="L1440" title="1 of 2 branches missed.">                user.role() != null ? user.role() : &quot;STAFF&quot;,</span>
+                &quot;ORDER_CANCEL_PAID&quot;,
+                &quot;ORDER&quot;,
+<span class="fc" id="L1443">                String.valueOf(order.getId()),</span>
+                before,
+                after,
+                reason,
+<span class="pc bpc" id="L1447" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
+<span class="fc" id="L1448">                TimeUtil.nowVn(clock)</span>
+        );
+<span class="fc" id="L1450">        eventPublisher.enqueue(Topics.AUDIT_EVENTS, String.valueOf(order.getId()), EventPayloads.AUDIT_RECORDED, audit);</span>
+<span class="fc" id="L1451">    }</span>
+
+    private ErrorCode mapDeliveryQuoteError(StoreClient.DeliveryQuote dq) {
+<span class="fc" id="L1454">        String reason = dq.reason();</span>
+<span class="pc bpc" id="L1455" title="1 of 4 branches missed.">        if (&quot;OUT_OF_RANGE&quot;.equals(reason) || &quot;OUT_OF_DELIVERY_RANGE&quot;.equals(reason)) {</span>
+<span class="fc" id="L1456">            return ErrorCode.OUT_OF_DELIVERY_RANGE;</span>
+        }
+<span class="pc bpc" id="L1458" title="1 of 2 branches missed.">        if (&quot;CLOSED&quot;.equals(reason)) {</span>
+<span class="fc" id="L1459">            return ErrorCode.STORE_CLOSED;</span>
+        }
+<span class="nc bnc" id="L1461" title="All 2 branches missed.">        if (&quot;DELIVERY_DISABLED&quot;.equals(reason)) {</span>
+<span class="nc" id="L1462">            return ErrorCode.DELIVERY_DISABLED;</span>
+        }
+<span class="nc bnc" id="L1464" title="All 2 branches missed.">        return dq.inRange() ? ErrorCode.DELIVERY_DISABLED : ErrorCode.OUT_OF_DELIVERY_RANGE;</span>
+    }
+
+    private String deliveryErrorMessage(ErrorCode code) {
+<span class="pc bpc" id="L1468" title="1 of 3 branches missed.">        return switch (code) {</span>
+<span class="fc" id="L1469">            case OUT_OF_DELIVERY_RANGE -&gt; &quot;Địa chỉ nằm ngoài phạm vi giao hàng&quot;;</span>
+<span class="fc" id="L1470">            case STORE_CLOSED -&gt; &quot;Quán hiện đang đóng cửa&quot;;</span>
+<span class="nc" id="L1471">            default -&gt; &quot;Cửa hàng tạm tắt giao hàng&quot;;</span>
+        };
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

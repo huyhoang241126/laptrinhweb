@@ -1,0 +1,589 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaymentService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">PaymentService.java</span></div><h1>PaymentService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.SecretValidator;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.payment.client.OrderClient;
+import com.example.cafe.payment.client.StoreClient.BranchPaymentConfig;
+import com.example.cafe.payment.client.UserClient;
+import com.example.cafe.payment.dto.PaymentDtos.*;
+import com.example.cafe.payment.entity.BillEntity;
+import com.example.cafe.payment.entity.CashShiftEntity;
+import com.example.cafe.payment.entity.EwalletSessionEntity;
+import com.example.cafe.payment.entity.PaymentEntity;
+import com.example.cafe.payment.repository.BillRepository;
+import com.example.cafe.payment.repository.EwalletSessionRepository;
+import com.example.cafe.payment.repository.PaymentRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class PaymentService {
+<span class="fc" id="L43">    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);</span>
+<span class="fc" id="L44">    private static final Set&lt;String&gt; ALLOWED_EWALLET_PROVIDERS = Set.of(&quot;MOMO_MOCK&quot;, &quot;ZALOPAY_MOCK&quot;);</span>
+<span class="fc" id="L45">    private static final Duration EWALLET_SESSION_TTL = Duration.ofMinutes(15);</span>
+
+    private final PaymentRepository paymentRepo;
+    private final EwalletSessionRepository ewalletSessionRepo;
+    private final BillRepository billRepo;
+    private final InvoiceNumberGenerator invoiceGen;
+    private final OutboxRelay outboxRelay;
+    private final BranchPaymentConfigCache branchConfigCache;
+    private final OrderClient orderClient;
+    private final UserClient userClient;
+    private final CashShiftService cashShiftService;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+    private final String mockSecret;
+    private final int appTier;
+
+    public PaymentService(PaymentRepository paymentRepo,
+                          EwalletSessionRepository ewalletSessionRepo,
+                          InvoiceNumberGenerator invoiceGen,
+                          OutboxRelay outboxRelay,
+                          BranchPaymentConfigCache branchConfigCache,
+                          OrderClient orderClient,
+                          UserClient userClient,
+                          ObjectMapper objectMapper,
+                          Clock clock,
+                          String mockSecret) {
+<span class="fc" id="L71">        this(paymentRepo, ewalletSessionRepo, null, invoiceGen, outboxRelay, branchConfigCache,</span>
+                orderClient, userClient, null, objectMapper, clock, mockSecret, 1);
+<span class="fc" id="L73">    }</span>
+
+    public PaymentService(PaymentRepository paymentRepo,
+                          EwalletSessionRepository ewalletSessionRepo,
+                          InvoiceNumberGenerator invoiceGen,
+                          OutboxRelay outboxRelay,
+                          BranchPaymentConfigCache branchConfigCache,
+                          OrderClient orderClient,
+                          UserClient userClient,
+                          CashShiftService cashShiftService,
+                          ObjectMapper objectMapper,
+                          Clock clock,
+                          String mockSecret,
+                          int appTier) {
+<span class="fc" id="L87">        this(paymentRepo, ewalletSessionRepo, null, invoiceGen, outboxRelay, branchConfigCache,</span>
+                orderClient, userClient, cashShiftService, objectMapper, clock, mockSecret, appTier);
+<span class="fc" id="L89">    }</span>
+
+    @Autowired
+    public PaymentService(PaymentRepository paymentRepo,
+                          EwalletSessionRepository ewalletSessionRepo,
+                          BillRepository billRepo,
+                          InvoiceNumberGenerator invoiceGen,
+                          OutboxRelay outboxRelay,
+                          BranchPaymentConfigCache branchConfigCache,
+                          OrderClient orderClient,
+                          UserClient userClient,
+                          CashShiftService cashShiftService,
+                          ObjectMapper objectMapper,
+                          Clock clock,
+                          @Value(&quot;${payment.mock.secret:}&quot;) String mockSecret,
+<span class="fc" id="L104">                          @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+<span class="fc" id="L105">        this.paymentRepo = paymentRepo;</span>
+<span class="fc" id="L106">        this.ewalletSessionRepo = ewalletSessionRepo;</span>
+<span class="fc" id="L107">        this.billRepo = billRepo;</span>
+<span class="fc" id="L108">        this.invoiceGen = invoiceGen;</span>
+<span class="fc" id="L109">        this.outboxRelay = outboxRelay;</span>
+<span class="fc" id="L110">        this.branchConfigCache = branchConfigCache;</span>
+<span class="fc" id="L111">        this.orderClient = orderClient;</span>
+<span class="fc" id="L112">        this.userClient = userClient;</span>
+<span class="fc" id="L113">        this.cashShiftService = cashShiftService;</span>
+<span class="fc" id="L114">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L115">        this.clock = clock;</span>
+<span class="fc" id="L116">        this.mockSecret = SecretValidator.requireStrongSecret(&quot;PAYMENT_MOCK_SECRET&quot;, mockSecret);</span>
+<span class="fc" id="L117">        this.appTier = appTier;</span>
+<span class="fc" id="L118">    }</span>
+
+    @Transactional
+    public PaymentDto pay(AuthContext user, Long orderId, PayRequest req) {
+<span class="fc" id="L122">        user.requirePerm(&quot;PAYMENT_TAKE&quot;);</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (req.method() == PaymentMethod.E_WALLET) {</span>
+<span class="nc" id="L124">            throw ApiException.validation(&quot;Ví điện tử sử dụng luồng POST /api/payments/orders/{orderId}/ewallet&quot;);</span>
+        }
+
+<span class="fc" id="L127">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="fc" id="L128">        validateOrderPayable(order);</span>
+
+<span class="fc" id="L130">        long amount = order.total();</span>
+<span class="fc" id="L131">        BillEntity targetBill = null;</span>
+<span class="fc" id="L132">        boolean markOrderPaid = true;</span>
+
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        if (req.billId() != null) {</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">            if (appTier &lt; 3) {</span>
+<span class="nc" id="L136">                throw ApiException.featureUnavailable(&quot;Tính năng tách bill chỉ khả dụng từ Tầng 3 (APP_TIER &gt;= 3)&quot;);</span>
+            }
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">            if (billRepo == null) {</span>
+<span class="nc" id="L139">                throw ApiException.serviceUnavailable(&quot;Dịch vụ tách bill chưa sẵn sàng&quot;);</span>
+            }
+<span class="fc" id="L141">            targetBill = billRepo.findByIdAndOrderId(req.billId(), orderId)</span>
+<span class="pc" id="L142">                    .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy bill #&quot; + req.billId()));</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">            if (targetBill.isPaid()) {</span>
+<span class="fc" id="L144">                throw new ApiException(ErrorCode.ORDER_ALREADY_PAID, &quot;Bill này đã được thanh toán&quot;);</span>
+            }
+<span class="fc" id="L146">            amount = targetBill.getAmount();</span>
+<span class="pc bpc" id="L147" title="3 of 4 branches missed.">        } else if (appTier &gt;= 3 &amp;&amp; billRepo != null) {</span>
+<span class="nc" id="L148">            List&lt;BillEntity&gt; existingBills = billRepo.findByOrderIdOrderByIdAsc(orderId);</span>
+<span class="nc bnc" id="L149" title="All 2 branches missed.">            if (existingBills.stream().anyMatch(BillEntity::isPaid)) {</span>
+<span class="nc" id="L150">                throw ApiException.validation(&quot;Đơn hàng đã tách bill và có bill đã thanh toán, vui lòng thu theo từng billId&quot;);</span>
+            }
+        }
+
+<span class="fc" id="L154">        Long tendered = null;</span>
+<span class="fc" id="L155">        Long change = null;</span>
+<span class="fc" id="L156">        CashShiftEntity cashShift = null;</span>
+<span class="fc" id="L157">        Long shiftId = null;</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        if (req.method() == PaymentMethod.CASH) {</span>
+<span class="fc bfc" id="L159" title="All 4 branches covered.">            if (appTier &gt;= 2 &amp;&amp; cashShiftService != null) {</span>
+<span class="fc" id="L160">                cashShift = cashShiftService.requireOpenShift(user.userId());</span>
+<span class="fc" id="L161">                shiftId = cashShift.getId();</span>
+            }
+<span class="pc bpc" id="L163" title="1 of 4 branches missed.">            if (req.tendered() == null || req.tendered() &lt; amount) {</span>
+<span class="fc" id="L164">                throw new ApiException(ErrorCode.TENDERED_TOO_LOW, &quot;Tiền khách đưa nhỏ hơn số tiền cần thanh toán&quot;);</span>
+            }
+<span class="fc" id="L166">            tendered = req.tendered();</span>
+<span class="fc" id="L167">            change = tendered - amount;</span>
+<span class="pc bpc" id="L168" title="2 of 4 branches missed.">        } else if (appTier &gt;= 2 &amp;&amp; cashShiftService != null) {</span>
+<span class="nc" id="L169">            shiftId = cashShiftService.recordNonCashOrderIfShiftOpen(user.userId());</span>
+        }
+
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (targetBill != null) {</span>
+<span class="fc" id="L173">            targetBill.setPaid(true);</span>
+<span class="fc" id="L174">            billRepo.save(targetBill);</span>
+<span class="fc" id="L175">            List&lt;BillEntity&gt; allBills = billRepo.findByOrderIdOrderByIdAsc(orderId);</span>
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">            markOrderPaid = !allBills.isEmpty() &amp;&amp; allBills.stream().allMatch(BillEntity::isPaid);</span>
+        }
+
+<span class="fc" id="L179">        PaymentDto dto = recordSucceededPayment(order, req.method(), req.billId(), amount, tendered, change,</span>
+<span class="fc" id="L180">                req.reference(), user.userId(), user.role(), shiftId, markOrderPaid);</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        if (cashShift != null) {</span>
+<span class="fc" id="L182">            cashShiftService.recordCashIn(cashShift, amount);</span>
+        }
+<span class="fc" id="L184">        return dto;</span>
+    }
+
+    public List&lt;PaymentDto&gt; getOrderPayments(AuthContext user, Long orderId) {
+<span class="nc" id="L188">        user.requireAuthenticated();</span>
+<span class="nc" id="L189">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="nc bnc" id="L190" title="All 4 branches missed.">        if (!user.hasPerm(&quot;ORDER_VIEW_ALL&quot;) &amp;&amp; !isOrderOwner(user, order)) {</span>
+<span class="nc" id="L191">            throw ApiException.notFound(&quot;Không tìm thấy đơn hàng&quot;);</span>
+        }
+<span class="nc" id="L193">        return paymentRepo.findByOrderIdOrderByCreatedAtAsc(orderId).stream()</span>
+<span class="nc" id="L194">                .map(this::toDto)</span>
+<span class="nc" id="L195">                .toList();</span>
+    }
+
+    public VietQrPayload getVietQr(AuthContext user, Long orderId) {
+<span class="fc" id="L199">        user.requireAuthenticated();</span>
+<span class="fc" id="L200">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="pc bpc" id="L201" title="3 of 4 branches missed.">        if (!user.hasPerm(&quot;PAYMENT_TAKE&quot;) &amp;&amp; !isOrderOwner(user, order)) {</span>
+<span class="nc" id="L202">            throw ApiException.notFound(&quot;Không tìm thấy đơn hàng&quot;);</span>
+        }
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        Long branchId = order.branchId() != null ? order.branchId() : 1L;</span>
+<span class="fc" id="L205">        BranchPaymentConfig config = branchConfigCache.getRequired(branchId);</span>
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">        if (config.vietQr() == null) {</span>
+<span class="nc" id="L207">            throw ApiException.serviceUnavailable(&quot;Chi nhánh chưa cấu hình VietQR&quot;);</span>
+        }
+<span class="fc" id="L209">        VietQrInfo bank = config.vietQr();</span>
+<span class="fc" id="L210">        String qrString = VietQrGenerator.generate(bank.bankBin(), bank.accountNo(), order.total(), order.code());</span>
+<span class="fc" id="L211">        return new VietQrPayload(order.id(), order.total(), order.code(), bank, qrString);</span>
+    }
+
+    @Transactional
+    public PaymentDto confirmVietQr(AuthContext user, Long orderId, String reference) {
+<span class="nc" id="L216">        user.requirePerm(&quot;PAYMENT_TAKE&quot;);</span>
+<span class="nc" id="L217">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="nc" id="L218">        validateOrderPayable(order);</span>
+<span class="nc bnc" id="L219" title="All 4 branches missed.">        Long shiftId = (appTier &gt;= 2 &amp;&amp; cashShiftService != null)</span>
+<span class="nc" id="L220">                ? cashShiftService.recordNonCashOrderIfShiftOpen(user.userId())</span>
+<span class="nc" id="L221">                : null;</span>
+<span class="nc" id="L222">        return recordSucceededPayment(order, PaymentMethod.VIETQR, null, order.total(), null, null,</span>
+<span class="nc" id="L223">                reference, user.userId(), user.role(), shiftId);</span>
+    }
+
+    @Transactional
+    public PaymentDto simulateVietQr(Long orderId) {
+<span class="nc" id="L228">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="nc" id="L229">        validateOrderPayable(order);</span>
+<span class="nc" id="L230">        return recordSucceededPayment(order, PaymentMethod.VIETQR, null, order.total(), null, null,</span>
+<span class="nc" id="L231">                &quot;MOCK-VIETQR-&quot; + order.code(), null, &quot;SYSTEM&quot;, null);</span>
+    }
+
+    @Transactional
+    public EwalletSessionDto initEwallet(AuthContext user, Long orderId, EwalletInitRequest req) {
+<span class="nc" id="L236">        user.requireAuthenticated();</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">        String provider = req.provider() == null ? &quot;&quot; : req.provider().trim().toUpperCase(Locale.ROOT);</span>
+<span class="nc bnc" id="L238" title="All 2 branches missed.">        if (!ALLOWED_EWALLET_PROVIDERS.contains(provider)) {</span>
+<span class="nc" id="L239">            throw ApiException.validation(&quot;Nhà cung cấp ví điện tử không hợp lệ (chỉ hỗ trợ MOMO_MOCK hoặc ZALOPAY_MOCK)&quot;);</span>
+        }
+
+<span class="nc" id="L242">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="nc bnc" id="L243" title="All 2 branches missed.">        if (!isOrderOwner(user, order)) {</span>
+<span class="nc" id="L244">            throw ApiException.notFound(&quot;Không tìm thấy đơn hàng&quot;);</span>
+        }
+<span class="nc" id="L246">        validateOrderPayable(order);</span>
+
+<span class="nc" id="L248">        Instant now = clock.instant();</span>
+<span class="nc" id="L249">        long version = paymentRepo.findMaxPaymentVersionByOrderId(order.id()) + 1;</span>
+
+<span class="nc" id="L251">        PaymentEntity payment = new PaymentEntity();</span>
+<span class="nc" id="L252">        payment.setOrderId(order.id());</span>
+<span class="nc" id="L253">        payment.setMethod(PaymentMethod.E_WALLET);</span>
+<span class="nc" id="L254">        payment.setAmount(order.total());</span>
+<span class="nc" id="L255">        payment.setStatus(PaymentState.PENDING);</span>
+<span class="nc" id="L256">        payment.setReference(provider);</span>
+<span class="nc" id="L257">        payment.setPaymentVersion(version);</span>
+<span class="nc" id="L258">        payment.setCreatedAt(now);</span>
+<span class="nc" id="L259">        payment = paymentRepo.save(payment);</span>
+
+<span class="nc" id="L261">        EwalletSessionEntity session = new EwalletSessionEntity();</span>
+<span class="nc" id="L262">        session.setPaymentId(payment.getId());</span>
+<span class="nc" id="L263">        session.setOrderId(order.id());</span>
+<span class="nc" id="L264">        session.setProvider(provider);</span>
+<span class="nc" id="L265">        session.setCheckoutPath(&quot;/pay/mock/&quot; + payment.getId());</span>
+<span class="nc" id="L266">        session.setStatus(&quot;PENDING&quot;);</span>
+<span class="nc" id="L267">        session.setExpiresAt(now.plus(EWALLET_SESSION_TTL));</span>
+<span class="nc" id="L268">        session.setCreatedAt(now);</span>
+<span class="nc" id="L269">        session = ewalletSessionRepo.save(session);</span>
+
+<span class="nc" id="L271">        return new EwalletSessionDto(</span>
+<span class="nc" id="L272">                payment.getId(),</span>
+<span class="nc" id="L273">                session.getProvider(),</span>
+<span class="nc" id="L274">                session.getCheckoutPath(),</span>
+<span class="nc" id="L275">                TimeUtil.toVn(session.getExpiresAt())</span>
+        );
+    }
+
+    @Transactional
+    public void handleEwalletCallback(String rawBody, String signature) {
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        if (!EwalletSignatureUtil.verify(rawBody, signature, mockSecret)) {</span>
+<span class="fc" id="L282">            throw ApiException.unauthorized(&quot;Chữ ký webhook ví điện tử không hợp lệ&quot;);</span>
+        }
+
+        EwalletCallbackPayload payload;
+        try {
+<span class="fc" id="L287">            payload = objectMapper.readValue(rawBody, EwalletCallbackPayload.class);</span>
+<span class="nc" id="L288">        } catch (Exception e) {</span>
+<span class="nc" id="L289">            throw ApiException.validation(&quot;Nội dung callback ví điện tử không hợp lệ&quot;);</span>
+<span class="fc" id="L290">        }</span>
+<span class="pc bpc" id="L291" title="2 of 4 branches missed.">        if (payload == null || payload.paymentId() == null) {</span>
+<span class="nc" id="L292">            throw ApiException.validation(&quot;Thiếu paymentId trong callback ví điện tử&quot;);</span>
+        }
+
+<span class="fc" id="L295">        PaymentEntity payment = paymentRepo.findById(payload.paymentId())</span>
+<span class="pc" id="L296">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy giao dịch thanh toán&quot;));</span>
+
+<span class="pc bpc" id="L298" title="2 of 4 branches missed.">        if (payment.getStatus() == PaymentState.SUCCEEDED || payment.getStatus() == PaymentState.FAILED) {</span>
+<span class="nc" id="L299">            return;</span>
+        }
+
+<span class="fc" id="L302">        EwalletSessionEntity session = ewalletSessionRepo.findByPaymentId(payment.getId()).orElse(null);</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">        String normalizedResult = payload.result() == null ? &quot;&quot; : payload.result().trim().toUpperCase(Locale.ROOT);</span>
+<span class="pc bpc" id="L304" title="1 of 4 branches missed.">        boolean succeeded = &quot;SUCCEEDED&quot;.equals(normalizedResult) || &quot;SUCCESS&quot;.equals(normalizedResult);</span>
+
+<span class="fc bfc" id="L306" title="All 2 branches covered.">        if (!succeeded) {</span>
+<span class="fc" id="L307">            payment.setStatus(PaymentState.FAILED);</span>
+<span class="fc" id="L308">            paymentRepo.save(payment);</span>
+<span class="pc bpc" id="L309" title="1 of 2 branches missed.">            if (session != null) {</span>
+<span class="fc" id="L310">                session.setStatus(&quot;FAILED&quot;);</span>
+<span class="fc" id="L311">                ewalletSessionRepo.save(session);</span>
+            }
+<span class="fc" id="L313">            return;</span>
+        }
+
+<span class="fc" id="L316">        OrderClient.OrderInfo order = orderClient.getOrder(payment.getOrderId());</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">        if (&quot;PAID&quot;.equals(order.paymentStatus())) {</span>
+<span class="nc" id="L318">            payment.setStatus(PaymentState.CANCELLED);</span>
+<span class="nc" id="L319">            paymentRepo.save(payment);</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">            if (session != null) {</span>
+<span class="nc" id="L321">                session.setStatus(&quot;CANCELLED&quot;);</span>
+<span class="nc" id="L322">                ewalletSessionRepo.save(session);</span>
+            }
+<span class="nc" id="L324">            return;</span>
+        }
+
+<span class="fc" id="L327">        Instant now = clock.instant();</span>
+<span class="fc" id="L328">        long version = paymentRepo.findMaxPaymentVersionByOrderId(order.id()) + 1;</span>
+<span class="fc" id="L329">        String invoiceNumber = invoiceGen.nextNumber();</span>
+
+<span class="fc" id="L331">        payment.setStatus(PaymentState.SUCCEEDED);</span>
+<span class="fc" id="L332">        payment.setPaidAt(now);</span>
+<span class="fc" id="L333">        payment.setInvoiceNumber(invoiceNumber);</span>
+<span class="fc" id="L334">        payment.setPaymentVersion(version);</span>
+<span class="pc bpc" id="L335" title="2 of 4 branches missed.">        if (payload.reference() != null &amp;&amp; !payload.reference().isBlank()) {</span>
+<span class="fc" id="L336">            payment.setReference(payload.reference().trim());</span>
+        }
+<span class="fc" id="L338">        payment = paymentRepo.save(payment);</span>
+
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">        if (session != null) {</span>
+<span class="fc" id="L341">            session.setStatus(&quot;SUCCEEDED&quot;);</span>
+<span class="fc" id="L342">            ewalletSessionRepo.save(session);</span>
+        }
+
+<span class="fc" id="L345">        enqueuePaymentEvents(payment, order, 0L, &quot;EWALLET_WEBHOOK&quot;, &quot;SYSTEM&quot;);</span>
+<span class="fc" id="L346">        scheduleOrderPaymentStatusSync(order, payment);</span>
+<span class="fc" id="L347">    }</span>
+
+    @Transactional
+    public void simulateEwalletComplete(Long paymentId, String result) {
+<span class="nc bnc" id="L351" title="All 4 branches missed.">        String normalized = (result == null || result.isBlank()) ? &quot;SUCCEEDED&quot; : result.trim().toUpperCase(Locale.ROOT);</span>
+<span class="nc" id="L352">        EwalletCallbackPayload payload = new EwalletCallbackPayload(</span>
+                paymentId,
+                normalized,
+                &quot;MOCK-EWALLET-&quot; + paymentId
+        );
+        String rawBody;
+        try {
+<span class="nc" id="L359">            rawBody = objectMapper.writeValueAsString(payload);</span>
+<span class="nc" id="L360">        } catch (Exception e) {</span>
+<span class="nc" id="L361">            throw new IllegalStateException(&quot;Cannot serialize mock ewallet callback&quot;, e);</span>
+<span class="nc" id="L362">        }</span>
+<span class="nc" id="L363">        String signature = EwalletSignatureUtil.sign(rawBody, mockSecret);</span>
+<span class="nc" id="L364">        handleEwalletCallback(rawBody, signature);</span>
+<span class="nc" id="L365">    }</span>
+
+    public InvoiceDto getInvoice(AuthContext user, Long orderId) {
+<span class="nc" id="L368">        user.requireAuthenticated();</span>
+<span class="nc" id="L369">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="nc bnc" id="L370" title="All 4 branches missed.">        if (!user.hasPerm(&quot;PAYMENT_TAKE&quot;) &amp;&amp; !isOrderOwner(user, order)) {</span>
+<span class="nc" id="L371">            throw ApiException.notFound(&quot;Không tìm thấy đơn hàng&quot;);</span>
+        }
+<span class="nc bnc" id="L373" title="All 2 branches missed.">        if (!&quot;PAID&quot;.equals(order.paymentStatus())) {</span>
+<span class="nc" id="L374">            throw new ApiException(ErrorCode.ORDER_NOT_PAID, &quot;Đơn hàng chưa thanh toán&quot;);</span>
+        }
+<span class="nc" id="L376">        PaymentEntity payment = paymentRepo.findFirstByOrderIdAndStatusOrderByPaidAtDesc(orderId, PaymentState.SUCCEEDED)</span>
+<span class="nc" id="L377">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy hóa đơn&quot;));</span>
+
+<span class="nc bnc" id="L379" title="All 2 branches missed.">        Long branchId = order.branchId() != null ? order.branchId() : 1L;</span>
+<span class="nc" id="L380">        BranchPaymentConfig branch = branchConfigCache.getOptional(branchId).orElse(null);</span>
+<span class="nc bnc" id="L381" title="All 4 branches missed.">        String branchName = branch != null &amp;&amp; branch.branchName() != null ? branch.branchName() : &quot;Mộc Coffee&quot;;</span>
+<span class="nc bnc" id="L382" title="All 4 branches missed.">        String branchAddress = branch != null &amp;&amp; branch.branchAddress() != null ? branch.branchAddress() : &quot;&quot;;</span>
+<span class="nc bnc" id="L383" title="All 4 branches missed.">        String branchPhone = branch != null &amp;&amp; branch.branchPhone() != null ? branch.branchPhone() : &quot;&quot;;</span>
+
+<span class="nc bnc" id="L385" title="All 2 branches missed.">        List&lt;InvoiceLine&gt; lines = order.items() == null ? List.of() : order.items().stream()</span>
+<span class="nc" id="L386">                .map(it -&gt; new InvoiceLine(</span>
+<span class="nc" id="L387">                        it.productName(),</span>
+<span class="nc bnc" id="L388" title="All 2 branches missed.">                        it.chosen() == null ? List.of() : it.chosen().stream().map(OrderClient.ChosenOption::optionName).toList(),</span>
+<span class="nc" id="L389">                        it.quantity(),</span>
+<span class="nc" id="L390">                        it.unitPrice(),</span>
+<span class="nc" id="L391">                        it.lineTotal()</span>
+<span class="nc" id="L392">                )).toList();</span>
+
+<span class="nc" id="L394">        return new InvoiceDto(</span>
+<span class="nc" id="L395">                payment.getInvoiceNumber(),</span>
+<span class="nc" id="L396">                order.id(),</span>
+<span class="nc" id="L397">                order.code(),</span>
+<span class="nc bnc" id="L398" title="All 2 branches missed.">                TimeUtil.toVn(payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt()),</span>
+<span class="nc" id="L399">                payment.getCashierName(),</span>
+                branchName,
+                branchAddress,
+                branchPhone,
+                lines,
+<span class="nc" id="L404">                order.subtotal(),</span>
+<span class="nc" id="L405">                order.voucherDiscount(),</span>
+<span class="nc" id="L406">                order.pointsDiscount(),</span>
+<span class="nc" id="L407">                order.deliveryFee(),</span>
+<span class="nc" id="L408">                order.total(),</span>
+<span class="nc" id="L409">                payment.getMethod(),</span>
+<span class="nc" id="L410">                payment.getTendered(),</span>
+<span class="nc" id="L411">                payment.getChangeAmount(),</span>
+                &quot;Cảm ơn quý khách đã ghé Mộc Coffee!&quot;
+        );
+    }
+
+    private void validateOrderPayable(OrderClient.OrderInfo order) {
+<span class="fc bfc" id="L417" title="All 2 branches covered.">        if (&quot;PAID&quot;.equals(order.paymentStatus())) {</span>
+<span class="fc" id="L418">            throw new ApiException(ErrorCode.ORDER_ALREADY_PAID, &quot;Đơn hàng đã được thanh toán&quot;);</span>
+        }
+<span class="pc bpc" id="L420" title="1 of 4 branches missed.">        if (&quot;CANCELLED&quot;.equals(order.status()) || &quot;REJECTED&quot;.equals(order.status())) {</span>
+<span class="fc" id="L421">            throw new ApiException(ErrorCode.ORDER_CLOSED, &quot;Đơn hàng đã đóng&quot;);</span>
+        }
+<span class="fc" id="L423">    }</span>
+
+    private PaymentDto recordSucceededPayment(OrderClient.OrderInfo order, PaymentMethod method, Long billId,
+                                              long amount, Long tendered, Long change, String reference,
+                                              Long cashierId, String actorRole, Long shiftId) {
+<span class="nc" id="L428">        return recordSucceededPayment(order, method, billId, amount, tendered, change, reference,</span>
+                cashierId, actorRole, shiftId, true);
+    }
+
+    private PaymentDto recordSucceededPayment(OrderClient.OrderInfo order, PaymentMethod method, Long billId,
+                                              long amount, Long tendered, Long change, String reference,
+                                              Long cashierId, String actorRole, Long shiftId,
+                                              boolean markOrderPaid) {
+<span class="fc" id="L436">        String cashierName = null;</span>
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">        if (cashierId != null) {</span>
+            try {
+<span class="fc" id="L439">                UserClient.UserInfo u = userClient.getUser(cashierId);</span>
+<span class="pc bpc" id="L440" title="1 of 2 branches missed.">                if (u != null) cashierName = u.fullName();</span>
+<span class="nc" id="L441">            } catch (Exception ignored) {</span>
+<span class="fc" id="L442">            }</span>
+        }
+
+<span class="fc" id="L445">        Instant now = clock.instant();</span>
+<span class="fc" id="L446">        String invoiceNumber = invoiceGen.nextNumber();</span>
+<span class="fc" id="L447">        long version = paymentRepo.findMaxPaymentVersionByOrderId(order.id()) + 1;</span>
+
+<span class="fc" id="L449">        PaymentEntity entity = new PaymentEntity();</span>
+<span class="fc" id="L450">        entity.setOrderId(order.id());</span>
+<span class="fc" id="L451">        entity.setBillId(billId);</span>
+<span class="fc" id="L452">        entity.setMethod(method);</span>
+<span class="fc" id="L453">        entity.setAmount(amount);</span>
+<span class="fc" id="L454">        entity.setTendered(tendered);</span>
+<span class="fc" id="L455">        entity.setChangeAmount(change);</span>
+<span class="fc" id="L456">        entity.setStatus(PaymentState.SUCCEEDED);</span>
+<span class="fc" id="L457">        entity.setReference(reference);</span>
+<span class="fc" id="L458">        entity.setPaidAt(now);</span>
+<span class="fc" id="L459">        entity.setCashierId(cashierId);</span>
+<span class="fc" id="L460">        entity.setCashierName(cashierName);</span>
+<span class="fc" id="L461">        entity.setShiftId(shiftId);</span>
+<span class="fc" id="L462">        entity.setInvoiceNumber(invoiceNumber);</span>
+<span class="fc" id="L463">        entity.setPaymentVersion(version);</span>
+<span class="fc" id="L464">        entity.setCreatedAt(now);</span>
+<span class="fc" id="L465">        entity = paymentRepo.save(entity);</span>
+
+<span class="fc" id="L467">        enqueuePaymentEvents(entity, order,</span>
+<span class="pc bpc" id="L468" title="1 of 2 branches missed.">                cashierId != null ? cashierId : 0L,</span>
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">                cashierName != null ? cashierName : &quot;SYSTEM&quot;,</span>
+<span class="pc bpc" id="L470" title="1 of 2 branches missed.">                actorRole != null ? actorRole : &quot;SYSTEM&quot;,</span>
+                markOrderPaid);
+<span class="fc bfc" id="L472" title="All 2 branches covered.">        if (markOrderPaid) {</span>
+<span class="fc" id="L473">            scheduleOrderPaymentStatusSync(order, entity);</span>
+        }
+
+<span class="fc" id="L476">        return toDto(entity);</span>
+    }
+
+    private void enqueuePaymentEvents(PaymentEntity payment, OrderClient.OrderInfo order,
+                                      long actorId, String actorName, String actorRole) {
+<span class="fc" id="L481">        enqueuePaymentEvents(payment, order, actorId, actorName, actorRole, true);</span>
+<span class="fc" id="L482">    }</span>
+
+    private void enqueuePaymentEvents(PaymentEntity payment, OrderClient.OrderInfo order,
+                                      long actorId, String actorName, String actorRole,
+                                      boolean markOrderPaid) {
+<span class="fc" id="L487">        String key = String.valueOf(order.id());</span>
+<span class="fc bfc" id="L488" title="All 2 branches covered.">        if (markOrderPaid) {</span>
+<span class="fc" id="L489">            EventPayloads.PaymentCompletedPayload completed = new EventPayloads.PaymentCompletedPayload(</span>
+<span class="fc" id="L490">                    payment.getId(),</span>
+<span class="fc" id="L491">                    order.id(),</span>
+<span class="fc bfc" id="L492" title="All 2 branches covered.">                    payment.getBillId() != null ? order.total() : payment.getAmount(),</span>
+<span class="fc" id="L493">                    payment.getMethod().name(),</span>
+<span class="fc" id="L494">                    payment.getCashierId(),</span>
+<span class="fc" id="L495">                    payment.getShiftId(),</span>
+<span class="fc" id="L496">                    payment.getPaymentVersion(),</span>
+<span class="fc" id="L497">                    TimeUtil.toVn(payment.getPaidAt())</span>
+            );
+<span class="fc" id="L499">            outboxRelay.enqueue(Topics.PAYMENT_EVENTS, key, EventPayloads.PAYMENT_COMPLETED, completed);</span>
+        }
+
+<span class="fc" id="L502">        Map&lt;String, Object&gt; after = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L503">        after.put(&quot;paymentId&quot;, payment.getId());</span>
+<span class="fc" id="L504">        after.put(&quot;orderId&quot;, order.id());</span>
+<span class="fc bfc" id="L505" title="All 2 branches covered.">        if (payment.getBillId() != null) {</span>
+<span class="fc" id="L506">            after.put(&quot;billId&quot;, payment.getBillId());</span>
+        }
+<span class="fc" id="L508">        after.put(&quot;method&quot;, payment.getMethod().name());</span>
+<span class="fc" id="L509">        after.put(&quot;amount&quot;, payment.getAmount());</span>
+<span class="fc" id="L510">        after.put(&quot;invoiceNumber&quot;, payment.getInvoiceNumber());</span>
+<span class="fc" id="L511">        after.put(&quot;version&quot;, payment.getPaymentVersion());</span>
+
+<span class="fc" id="L513">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="fc" id="L514">        EventPayloads.AuditEventPayload audit = new EventPayloads.AuditEventPayload(</span>
+                actorId,
+                actorName,
+                actorRole,
+                &quot;PAYMENT_COMPLETED&quot;,
+                &quot;PAYMENT&quot;,
+<span class="fc" id="L520">                String.valueOf(payment.getId()),</span>
+                null,
+                after,
+<span class="fc" id="L523">                payment.getReference(),</span>
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
+<span class="fc" id="L525">                TimeUtil.nowVn(clock)</span>
+        );
+<span class="fc" id="L527">        outboxRelay.enqueue(Topics.AUDIT_EVENTS, key, EventPayloads.AUDIT_RECORDED, audit);</span>
+<span class="fc" id="L528">    }</span>
+
+    private void scheduleOrderPaymentStatusSync(OrderClient.OrderInfo order, PaymentEntity payment) {
+<span class="fc" id="L531">        OrderClient.UpdatePaymentStatusRequest req = new OrderClient.UpdatePaymentStatusRequest(</span>
+                &quot;PAID&quot;,
+<span class="fc bfc" id="L533" title="All 2 branches covered.">                payment.getBillId() != null ? order.total() : payment.getAmount(),</span>
+<span class="fc" id="L534">                order.refundedTotal(),</span>
+<span class="fc" id="L535">                payment.getMethod().name(),</span>
+<span class="fc" id="L536">                payment.getPaymentVersion()</span>
+        );
+
+<span class="fc" id="L539">        Runnable syncTask = () -&gt; {</span>
+            try {
+<span class="fc" id="L541">                orderClient.updatePaymentStatus(order.id(), req);</span>
+<span class="fc" id="L542">            } catch (Exception e) {</span>
+<span class="fc" id="L543">                log.warn(&quot;Failed to sync payment-status to order-service for order {} (version={}); &quot;</span>
+                        + &quot;will be reconciled via Kafka PAYMENT_COMPLETED: {}&quot;,
+<span class="fc" id="L545">                        order.id(), payment.getPaymentVersion(), e.getMessage());</span>
+<span class="fc" id="L546">            }</span>
+<span class="fc" id="L547">        };</span>
+
+<span class="pc bpc" id="L549" title="1 of 2 branches missed.">        if (TransactionSynchronizationManager.isActualTransactionActive()) {</span>
+<span class="nc" id="L550">            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {</span>
+                @Override
+                public void afterCommit() {
+<span class="nc" id="L553">                    syncTask.run();</span>
+<span class="nc" id="L554">                }</span>
+            });
+        } else {
+<span class="fc" id="L557">            syncTask.run();</span>
+        }
+<span class="fc" id="L559">    }</span>
+
+    private boolean isOrderOwner(AuthContext user, OrderClient.OrderInfo order) {
+<span class="nc bnc" id="L562" title="All 2 branches missed.">        if (user.isGuest()) {</span>
+<span class="nc bnc" id="L563" title="All 4 branches missed.">            if (user.sessionId() != null &amp;&amp; order.sessionId() != null) {</span>
+<span class="nc" id="L564">                return user.sessionId().equals(order.sessionId());</span>
+            }
+<span class="nc bnc" id="L566" title="All 4 branches missed.">            return user.tableId() != null &amp;&amp; user.tableId().equals(order.tableId());</span>
+        }
+<span class="nc bnc" id="L568" title="All 4 branches missed.">        return user.userId() != null &amp;&amp; user.userId().equals(order.customerId());</span>
+    }
+
+    private PaymentDto toDto(PaymentEntity e) {
+<span class="fc" id="L572">        return new PaymentDto(</span>
+<span class="fc" id="L573">                e.getId(),</span>
+<span class="fc" id="L574">                e.getOrderId(),</span>
+<span class="fc" id="L575">                e.getBillId(),</span>
+<span class="fc" id="L576">                e.getMethod(),</span>
+<span class="fc" id="L577">                e.getAmount(),</span>
+<span class="fc" id="L578">                e.getTendered(),</span>
+<span class="fc" id="L579">                e.getChangeAmount(),</span>
+<span class="fc" id="L580">                e.getStatus(),</span>
+<span class="fc" id="L581">                e.getReference(),</span>
+<span class="fc" id="L582">                TimeUtil.toVn(e.getPaidAt()),</span>
+<span class="fc" id="L583">                e.getCashierId(),</span>
+<span class="fc" id="L584">                e.getShiftId(),</span>
+<span class="fc" id="L585">                e.getInvoiceNumber()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

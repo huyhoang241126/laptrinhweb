@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RateLimitResponseFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">api-gateway</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.gateway.filter</a> &gt; <span class="el_source">RateLimitResponseFilter.java</span></div><h1>RateLimitResponseFilter.java</h1><pre class="source lang-java linenums">package com.example.cafe.gateway.filter;
+
+import com.example.cafe.gateway.dto.ErrorResponse;
+import com.example.cafe.gateway.util.AuthUtils;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpResponseDecorator;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+/**
+ * Chuyển phản hồi 429 trống của RequestRateLimiter thành JSON ErrorResponse H3 với code RATE_LIMITED,
+ * kèm Retry-After và X-RateLimit-Remaining.
+ */
+@Component
+<span class="fc" id="L23">public class RateLimitResponseFilter implements GlobalFilter, Ordered {</span>
+    public static final String RATE_LIMIT_REMAINING_HEADER = &quot;X-RateLimit-Remaining&quot;;
+<span class="fc" id="L25">    private static final ObjectMapper MAPPER = new ObjectMapper();</span>
+
+    @Override
+    public Mono&lt;Void&gt; filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+<span class="nc" id="L29">        ServerHttpResponseDecorator decorated = new ServerHttpResponseDecorator(exchange.getResponse()) {</span>
+            @Override
+            public Mono&lt;Void&gt; setComplete() {
+<span class="nc bnc" id="L32" title="All 4 branches missed.">                if (getStatusCode() != null &amp;&amp; getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {</span>
+<span class="nc bnc" id="L33" title="All 2 branches missed.">                    if (!getHeaders().containsKey(HttpHeaders.RETRY_AFTER)) {</span>
+<span class="nc" id="L34">                        getHeaders().set(HttpHeaders.RETRY_AFTER, &quot;1&quot;);</span>
+                    }
+<span class="nc bnc" id="L36" title="All 2 branches missed.">                    if (!getHeaders().containsKey(RATE_LIMIT_REMAINING_HEADER)) {</span>
+<span class="nc" id="L37">                        getHeaders().set(RATE_LIMIT_REMAINING_HEADER, &quot;0&quot;);</span>
+                    }
+<span class="nc" id="L39">                    getHeaders().setContentType(MediaType.APPLICATION_JSON);</span>
+<span class="nc" id="L40">                    ErrorResponse err = AuthUtils.buildError(exchange, HttpStatus.TOO_MANY_REQUESTS,</span>
+                            &quot;RATE_LIMITED&quot;, &quot;Quá nhiều yêu cầu, vui lòng thử lại sau&quot;);
+                    try {
+<span class="nc" id="L43">                        byte[] bytes = MAPPER.writeValueAsBytes(err);</span>
+<span class="nc" id="L44">                        DataBuffer buf = bufferFactory().wrap(bytes);</span>
+<span class="nc" id="L45">                        return getDelegate().writeWith(Mono.just(buf));</span>
+<span class="nc" id="L46">                    } catch (Exception ignored) {</span>
+<span class="nc" id="L47">                        return super.setComplete();</span>
+                    }
+                }
+<span class="nc" id="L50">                return super.setComplete();</span>
+            }
+        };
+<span class="nc" id="L53">        return chain.filter(exchange.mutate().response(decorated).build());</span>
+    }
+
+    @Override
+    public int getOrder() {
+<span class="fc" id="L58">        return Ordered.HIGHEST_PRECEDENCE + 5;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

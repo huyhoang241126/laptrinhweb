@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OptionGroupController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.controller</a> &gt; <span class="el_source">OptionGroupController.java</span></div><h1>OptionGroupController.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.controller;
+
+import com.cafe.common.security.RequirePerm;
+import com.example.cafe.product.dto.ProductDtos.AvailabilityRequest;
+import com.example.cafe.product.dto.ProductDtos.OptionDto;
+import com.example.cafe.product.dto.ProductDtos.OptionGroupDto;
+import com.example.cafe.product.dto.ProductDtos.OptionGroupInput;
+import com.example.cafe.product.service.OptionGroupService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+public class OptionGroupController {
+    private final OptionGroupService optionGroupService;
+
+<span class="nc" id="L19">    public OptionGroupController(OptionGroupService optionGroupService) {</span>
+<span class="nc" id="L20">        this.optionGroupService = optionGroupService;</span>
+<span class="nc" id="L21">    }</span>
+
+    @GetMapping(&quot;/api/option-groups&quot;)
+    @RequirePerm({&quot;MENU_MANAGE&quot;, &quot;MENU_TOGGLE&quot;})
+    public List&lt;OptionGroupDto&gt; list() {
+<span class="nc" id="L26">        return optionGroupService.listAll();</span>
+    }
+
+    @PostMapping(&quot;/api/option-groups&quot;)
+    @ResponseStatus(HttpStatus.CREATED)
+    @RequirePerm(&quot;MENU_MANAGE&quot;)
+    public OptionGroupDto create(@Valid @RequestBody OptionGroupInput input) {
+<span class="nc" id="L33">        return optionGroupService.create(input);</span>
+    }
+
+    @PutMapping(&quot;/api/option-groups/{id}&quot;)
+    @RequirePerm(&quot;MENU_MANAGE&quot;)
+    public OptionGroupDto update(@PathVariable Long id, @Valid @RequestBody OptionGroupInput input) {
+<span class="nc" id="L39">        return optionGroupService.update(id, input);</span>
+    }
+
+    @DeleteMapping(&quot;/api/option-groups/{id}&quot;)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequirePerm(&quot;MENU_MANAGE&quot;)
+    public void delete(@PathVariable Long id) {
+<span class="nc" id="L46">        optionGroupService.delete(id);</span>
+<span class="nc" id="L47">    }</span>
+
+    @PatchMapping(&quot;/api/options/{id}/availability&quot;)
+    @RequirePerm(&quot;MENU_TOGGLE&quot;)
+    public OptionDto toggleOption(@PathVariable Long id, @Valid @RequestBody AvailabilityRequest body) {
+<span class="nc" id="L52">        return optionGroupService.toggleOptionAvailability(id, body.available());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

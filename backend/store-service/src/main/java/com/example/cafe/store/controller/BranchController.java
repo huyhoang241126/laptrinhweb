@@ -11,6 +11,7 @@ import com.example.cafe.store.dto.StoreDtos.PickupSlot;
 import com.example.cafe.store.service.BranchService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -35,6 +36,16 @@ public class BranchController {
     @GetMapping("/branches/{id}")
     public BranchDto getBranch(@PathVariable Long id) {
         return branchService.getById(id);
+    }
+
+    @PostMapping("/branches")
+    @ResponseStatus(HttpStatus.CREATED)
+    @RequirePerm("CONFIG_MANAGE")
+    public BranchDto createBranch(@Valid @RequestBody BranchInput input, AuthContext user) {
+        if (appTier < 3) {
+            throw ApiException.featureUnavailable("Tính năng nhiều chi nhánh chỉ khả dụng ở Tầng 3");
+        }
+        return branchService.create(input, user);
     }
 
     @PutMapping("/branches/{id}")

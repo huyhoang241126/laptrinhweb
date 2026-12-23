@@ -50,7 +50,8 @@ class PaymentServiceTest {
         branchConfigCache = new BranchPaymentConfigCache(storeClient, clock);
         paymentService = new PaymentService(
                 paymentRepo, ewalletSessionRepo, invoiceGen, outboxRelay,
-                branchConfigCache, orderClient, userClient, new ObjectMapper(), clock, "dev-secret"
+                branchConfigCache, orderClient, userClient, new ObjectMapper(), clock,
+                "test-payment-mock-secret-minimum-32-bytes"
         );
         cashier = new AuthContext(2L, "CASHIER", Set.of("PAYMENT_TAKE", "ORDER_VIEW_ALL"), 1L, null, null);
     }

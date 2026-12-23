@@ -40,6 +40,14 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
       retries: 3
+    consumer:
+      group-id: ${SPRING_KAFKA_CONSUMER_GROUP_ID:payment-service}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -53,7 +61,7 @@ app:
 payment:
   mock:
     enabled: ${PAYMENT_MOCK_ENABLED:false}
-    secret: ${PAYMENT_MOCK_SECRET:dev-payment-mock-secret}
+    secret: ${PAYMENT_MOCK_SECRET:}
 
 eureka:
   client:

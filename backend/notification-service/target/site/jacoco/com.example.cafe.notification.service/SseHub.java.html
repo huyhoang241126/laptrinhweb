@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SseHub.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.notification.service</a> &gt; <span class="el_source">SseHub.java</span></div><h1>SseHub.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.notification.service;</span>
+
+import com.cafe.common.web.AuthContext;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
+/**
+ * Quản lý kết nối SSE (H7, B5.8):
+ * - Mỗi kết nối giữ AuthContext (userId, role, perms, sessionId, tableId) và bộ đếm `id:` tăng dần riêng.
+ * - Gửi `: keepalive` mỗi 20 giây.
+ * - Hỗ trợ nhiều bản sao qua Redis pub/sub kênh `rt:fanout`, có fallback đẩy trực tiếp trong bộ nhớ khi Redis chưa kết nối.
+ */
+@Component
+public class SseHub {
+<span class="fc" id="L30">    private static final Logger log = LoggerFactory.getLogger(SseHub.class);</span>
+
+<span class="fc" id="L32">    public static final String FANOUT_CHANNEL = &quot;rt:fanout&quot;;</span>
+
+<span class="fc" id="L34">    public enum TargetType {</span>
+<span class="fc" id="L35">        ORDER_NEW,</span>
+<span class="fc" id="L36">        ORDER_STATUS,</span>
+<span class="fc" id="L37">        KDS_TICKET,</span>
+<span class="fc" id="L38">        TABLE_STATUS,</span>
+<span class="fc" id="L39">        MENU_AVAILABILITY,</span>
+<span class="fc" id="L40">        INVENTORY_ALERT,</span>
+<span class="fc" id="L41">        NOTIFICATION,</span>
+<span class="fc" id="L42">        ALL</span>
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record FanoutMessage(
+            String eventName,
+            String dataJson,
+            TargetType targetType,
+            Long userId,
+            Long customerId,
+            String sessionId,
+            Long tableId
+    ) {}
+
+    public record Client(SseEmitter emitter, AuthContext user, AtomicLong eventIdSeq) {
+        public long nextEventId() {
+<span class="fc" id="L58">            return eventIdSeq.incrementAndGet();</span>
+        }
+    }
+
+<span class="fc" id="L62">    private final CopyOnWriteArrayList&lt;Client&gt; clients = new CopyOnWriteArrayList&lt;&gt;();</span>
+    private final ObjectMapper objectMapper;
+    private final StringRedisTemplate redisTemplate;
+
+    @Autowired
+<span class="fc" id="L67">    public SseHub(ObjectMapper objectMapper,</span>
+                  @Autowired(required = false) StringRedisTemplate redisTemplate) {
+<span class="fc" id="L69">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L70">        this.redisTemplate = redisTemplate;</span>
+<span class="fc" id="L71">    }</span>
+
+    public SseEmitter register(AuthContext user) {
+<span class="nc" id="L74">        SseEmitter emitter = new SseEmitter(0L);</span>
+<span class="nc" id="L75">        return register(user, emitter);</span>
+    }
+
+    SseEmitter register(AuthContext user, SseEmitter emitter) {
+<span class="fc" id="L79">        Client client = new Client(emitter, user, new AtomicLong(0));</span>
+<span class="fc" id="L80">        clients.add(client);</span>
+
+<span class="pc" id="L82">        Runnable cleanup = () -&gt; clients.remove(client);</span>
+<span class="fc" id="L83">        emitter.onCompletion(cleanup);</span>
+<span class="fc" id="L84">        emitter.onTimeout(cleanup);</span>
+<span class="pc" id="L85">        emitter.onError(ex -&gt; cleanup.run());</span>
+
+        try {
+<span class="fc" id="L88">            emitter.send(SseEmitter.event().comment(&quot;connected&quot;));</span>
+<span class="pc" id="L89">        } catch (IOException e) {</span>
+<span class="nc" id="L90">            clients.remove(client);</span>
+        }
+<span class="fc" id="L92">        return emitter;</span>
+    }
+
+    // ==================== PUBLISH (REDIS FANOUT + LOCAL FALLBACK) ====================
+
+    public void publishOrderNew(Object data) {
+<span class="fc" id="L98">        publish(&quot;order.new&quot;, data, TargetType.ORDER_NEW, null, null, null, null);</span>
+<span class="fc" id="L99">    }</span>
+
+    public void publishOrderStatus(Object data, Long customerId, String sessionId) {
+<span class="nc" id="L102">        publish(&quot;order.status&quot;, data, TargetType.ORDER_STATUS, null, customerId, sessionId, null);</span>
+<span class="nc" id="L103">    }</span>
+
+    public void publishKdsTicket(Object data) {
+<span class="nc" id="L106">        publish(&quot;kds.ticket&quot;, data, TargetType.KDS_TICKET, null, null, null, null);</span>
+<span class="nc" id="L107">    }</span>
+
+    public void publishTableStatus(Object data, Long tableId, String sessionId) {
+<span class="nc" id="L110">        publish(&quot;table.status&quot;, data, TargetType.TABLE_STATUS, null, null, sessionId, tableId);</span>
+<span class="nc" id="L111">    }</span>
+
+    public void publishMenuAvailability(Object data) {
+<span class="fc" id="L114">        publish(&quot;menu.availability&quot;, data, TargetType.MENU_AVAILABILITY, null, null, null, null);</span>
+<span class="fc" id="L115">    }</span>
+
+    public void publishInventoryAlert(Object data) {
+<span class="nc" id="L118">        publish(&quot;inventory.alert&quot;, data, TargetType.INVENTORY_ALERT, null, null, null, null);</span>
+<span class="nc" id="L119">    }</span>
+
+    public void publishNotification(Long userId, Object data) {
+<span class="nc" id="L122">        publish(&quot;notification&quot;, data, TargetType.NOTIFICATION, userId, null, null, null);</span>
+<span class="nc" id="L123">    }</span>
+
+    private void publish(String eventName,
+                         Object data,
+                         TargetType targetType,
+                         Long userId,
+                         Long customerId,
+                         String sessionId,
+                         Long tableId) {
+        String dataJson;
+        try {
+<span class="fc" id="L134">            dataJson = objectMapper.writeValueAsString(data);</span>
+<span class="pc" id="L135">        } catch (Exception e) {</span>
+<span class="nc" id="L136">            log.error(&quot;Failed to serialize SSE event {}&quot;, eventName, e);</span>
+<span class="nc" id="L137">            return;</span>
+        }
+<span class="fc" id="L139">        FanoutMessage msg = new FanoutMessage(eventName, dataJson, targetType, userId, customerId, sessionId, tableId);</span>
+
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (redisTemplate != null) {</span>
+            try {
+<span class="fc" id="L143">                String envelopeJson = objectMapper.writeValueAsString(msg);</span>
+<span class="fc" id="L144">                Long receivers = redisTemplate.convertAndSend(FANOUT_CHANNEL, envelopeJson);</span>
+<span class="pc bpc" id="L145" title="2 of 4 branches missed.">                if (receivers != null &amp;&amp; receivers &gt; 0L) {</span>
+<span class="fc" id="L146">                    return;</span>
+                }
+<span class="nc" id="L148">                log.debug(&quot;Redis channel {} has no active subscribers, falling back to local delivery&quot;, FANOUT_CHANNEL);</span>
+<span class="pc" id="L149">            } catch (Exception e) {</span>
+<span class="fc" id="L150">                log.warn(&quot;Redis pub/sub publish to {} failed, falling back to local delivery: {}&quot;,</span>
+<span class="fc" id="L151">                        FANOUT_CHANNEL, e.getMessage());</span>
+            }
+        }
+<span class="fc" id="L154">        deliverLocal(msg);</span>
+<span class="fc" id="L155">    }</span>
+
+    /**
+     * Nhận bản tin từ Redis pub/sub kênh `rt:fanout` và đẩy tới các kết nối SSE trên bản sao này.
+     */
+    public void onFanoutMessage(String rawJson) {
+        try {
+<span class="fc" id="L162">            FanoutMessage msg = objectMapper.readValue(rawJson, FanoutMessage.class);</span>
+<span class="pc bpc" id="L163" title="3 of 6 branches missed.">            if (msg != null &amp;&amp; msg.eventName() != null &amp;&amp; msg.dataJson() != null) {</span>
+<span class="fc" id="L164">                deliverLocal(msg);</span>
+            }
+<span class="pc" id="L166">        } catch (Exception e) {</span>
+<span class="nc" id="L167">            log.warn(&quot;Failed to parse fanout message from {}: {}&quot;, FANOUT_CHANNEL, e.getMessage());</span>
+        }
+<span class="fc" id="L169">    }</span>
+
+    public void deliverLocal(FanoutMessage msg) {
+<span class="fc" id="L172">        Predicate&lt;AuthContext&gt; filter = predicateFor(msg);</span>
+<span class="fc" id="L173">        sendToMatchingRaw(msg.eventName(), msg.dataJson(), filter);</span>
+<span class="fc" id="L174">    }</span>
+
+    public void sendToMatching(String eventName, Object data, Predicate&lt;AuthContext&gt; filter) {
+        String json;
+        try {
+<span class="nc" id="L179">            json = objectMapper.writeValueAsString(data);</span>
+<span class="nc" id="L180">        } catch (Exception e) {</span>
+<span class="nc" id="L181">            log.error(&quot;Failed to serialize SSE event {}&quot;, eventName, e);</span>
+<span class="nc" id="L182">            return;</span>
+        }
+<span class="nc" id="L184">        sendToMatchingRaw(eventName, json, filter);</span>
+<span class="nc" id="L185">    }</span>
+
+    private void sendToMatchingRaw(String eventName, String json, Predicate&lt;AuthContext&gt; filter) {
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        for (Client client : clients) {</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            if (!filter.test(client.user())) continue;</span>
+<span class="fc" id="L190">            String id = String.valueOf(client.nextEventId());</span>
+            try {
+<span class="fc" id="L192">                client.emitter().send(SseEmitter.event()</span>
+<span class="fc" id="L193">                        .id(id)</span>
+<span class="fc" id="L194">                        .name(eventName)</span>
+<span class="fc" id="L195">                        .data(json));</span>
+<span class="pc" id="L196">            } catch (Exception e) {</span>
+<span class="nc" id="L197">                clients.remove(client);</span>
+<span class="nc" id="L198">                try { client.emitter().complete(); } catch (Exception ignored) {}</span>
+            }
+        }
+<span class="fc" id="L201">    }</span>
+
+    public Set&lt;Long&gt; connectedUserIdsWithPerm(String perm) {
+<span class="nc" id="L204">        return clients.stream()</span>
+<span class="nc" id="L205">                .map(Client::user)</span>
+<span class="nc bnc" id="L206" title="All 6 branches missed.">                .filter(u -&gt; !u.isGuest() &amp;&amp; u.userId() != null &amp;&amp; u.hasPerm(perm))</span>
+<span class="nc" id="L207">                .map(AuthContext::userId)</span>
+<span class="nc" id="L208">                .collect(Collectors.toSet());</span>
+    }
+
+    public List&lt;Client&gt; getClients() {
+<span class="fc" id="L212">        return clients;</span>
+    }
+
+    @Scheduled(fixedRateString = &quot;${sse.keepalive-ms:20000}&quot;)
+    public void sendKeepalive() {
+<span class="nc bnc" id="L217" title="All 2 branches missed.">        for (Client client : clients) {</span>
+            try {
+<span class="nc" id="L219">                client.emitter().send(SseEmitter.event().comment(&quot;keepalive&quot;));</span>
+<span class="nc" id="L220">            } catch (Exception e) {</span>
+<span class="nc" id="L221">                clients.remove(client);</span>
+<span class="nc" id="L222">                try { client.emitter().complete(); } catch (Exception ignored) {}</span>
+            }
+        }
+<span class="nc" id="L225">    }</span>
+
+    // ==================== H7 ROUTING PREDICATES ====================
+
+    public static Predicate&lt;AuthContext&gt; predicateFor(FanoutMessage msg) {
+<span class="pc bpc" id="L230" title="5 of 7 branches missed.">        return switch (msg.targetType()) {</span>
+<span class="fc" id="L231">            case ORDER_NEW -&gt; forOrderNew();</span>
+<span class="nc" id="L232">            case ORDER_STATUS -&gt; forOrderStatus(msg.customerId(), msg.sessionId());</span>
+<span class="nc" id="L233">            case KDS_TICKET -&gt; forKdsTicket();</span>
+<span class="nc" id="L234">            case TABLE_STATUS -&gt; forTableStatus(msg.tableId(), msg.sessionId());</span>
+<span class="fc" id="L235">            case MENU_AVAILABILITY, ALL -&gt; forAll();</span>
+<span class="nc" id="L236">            case INVENTORY_ALERT -&gt; forInventoryAlert();</span>
+<span class="nc" id="L237">            case NOTIFICATION -&gt; forUser(msg.userId());</span>
+        };
+    }
+
+    public static Predicate&lt;AuthContext&gt; forOrderNew() {
+<span class="fc" id="L242">        return u -&gt; u.hasPerm(&quot;ORDER_CONFIRM&quot;);</span>
+    }
+
+    public static Predicate&lt;AuthContext&gt; forOrderStatus(Long customerId, String sessionId) {
+<span class="fc bfc" id="L246" title="All 2 branches covered.">        return u -&gt; u.hasPerm(&quot;ORDER_VIEW_ALL&quot;)</span>
+<span class="fc bfc" id="L247" title="All 6 branches covered.">                || (!u.isGuest() &amp;&amp; customerId != null &amp;&amp; customerId.equals(u.userId()))</span>
+<span class="pc bpc" id="L248" title="1 of 6 branches missed.">                || (u.isGuest() &amp;&amp; sessionId != null &amp;&amp; sessionId.equals(u.sessionId()));</span>
+    }
+
+    public static Predicate&lt;AuthContext&gt; forKdsTicket() {
+<span class="fc" id="L252">        return u -&gt; u.hasPerm(&quot;ORDER_KDS&quot;);</span>
+    }
+
+    public static Predicate&lt;AuthContext&gt; forTableStatus(Long tableId, String sessionId) {
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        return u -&gt; u.hasPerm(&quot;TABLE_VIEW&quot;)</span>
+<span class="pc bpc" id="L257" title="2 of 6 branches missed.">                || (u.isGuest() &amp;&amp; ((tableId != null &amp;&amp; tableId.equals(u.tableId()))</span>
+<span class="pc bnc" id="L258" title="All 4 branches missed.">                || (sessionId != null &amp;&amp; sessionId.equals(u.sessionId()))));</span>
+    }
+
+    public static Predicate&lt;AuthContext&gt; forAll() {
+<span class="fc" id="L262">        return u -&gt; true;</span>
+    }
+
+    public static Predicate&lt;AuthContext&gt; forInventoryAlert() {
+<span class="nc" id="L266">        return u -&gt; u.hasPerm(&quot;INVENTORY_MANAGE&quot;);</span>
+    }
+
+    public static Predicate&lt;AuthContext&gt; forUser(Long userId) {
+<span class="pc bpc" id="L270" title="1 of 6 branches missed.">        return u -&gt; !u.isGuest() &amp;&amp; userId != null &amp;&amp; userId.equals(u.userId());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

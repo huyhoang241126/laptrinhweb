@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.service</a> &gt; <span class="el_source">AuthService.java</span></div><h1>AuthService.java</h1><pre class="source lang-java linenums">package com.example.cafe.user.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.PhoneMasker;
+import com.example.cafe.user.client.StoreClient;
+import com.example.cafe.user.dto.Dtos.*;
+import com.example.cafe.user.entity.UserEntity;
+import com.example.cafe.user.event.UserEventPublisher;
+import com.example.cafe.user.repository.UserRepository;
+import com.example.cafe.user.security.JwtService;
+import feign.FeignException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class AuthService {
+<span class="fc" id="L30">    private static final Logger log = LoggerFactory.getLogger(AuthService.class);</span>
+
+    public static final String REFRESH_PREFIX = &quot;refresh:&quot;;
+    public static final String REFRESH_USER_PREFIX = &quot;refresh:user:&quot;;
+    public static final String BLACKLIST_PREFIX = &quot;jwt:bl:&quot;;
+    public static final String LOGIN_FAIL_PREFIX = &quot;login:fail:&quot;;
+    public static final String LOGIN_LOCK_PREFIX = &quot;login:lock:&quot;;
+
+    public static final int MAX_LOGIN_FAILS = 5;
+<span class="fc" id="L39">    public static final Duration LOGIN_FAIL_TTL = Duration.ofMinutes(15);</span>
+<span class="fc" id="L40">    public static final Duration LOGIN_LOCK_TTL = Duration.ofMinutes(5);</span>
+<span class="fc" id="L41">    static final long GUEST_TTL_MS = 4L * 3600 * 1000;</span>
+
+    private final UserRepository users;
+    private final PasswordEncoder encoder;
+    private final JwtService jwt;
+    private final RoleService roles;
+    private final StringRedisTemplate redis;
+    private final StoreClient store;
+    private final UserEventPublisher events;
+    private final long refreshTtlSeconds;
+
+<span class="fc" id="L52">    public AuthService(UserRepository users,</span>
+                       PasswordEncoder encoder,
+                       JwtService jwt,
+                       RoleService roles,
+                       StringRedisTemplate redis,
+                       StoreClient store,
+                       UserEventPublisher events,
+                       @Value(&quot;${jwt.refresh-ttl-seconds:604800}&quot;) long refreshTtlSeconds) {
+<span class="fc" id="L60">        this.users = users;</span>
+<span class="fc" id="L61">        this.encoder = encoder;</span>
+<span class="fc" id="L62">        this.jwt = jwt;</span>
+<span class="fc" id="L63">        this.roles = roles;</span>
+<span class="fc" id="L64">        this.redis = redis;</span>
+<span class="fc" id="L65">        this.store = store;</span>
+<span class="fc" id="L66">        this.events = events;</span>
+<span class="fc" id="L67">        this.refreshTtlSeconds = refreshTtlSeconds;</span>
+<span class="fc" id="L68">    }</span>
+
+    @Transactional
+    public AuthResponse register(RegisterRequest r) {
+<span class="fc" id="L72">        String email = r.email().trim().toLowerCase(Locale.ROOT);</span>
+<span class="fc" id="L73">        String phone = r.phone().trim();</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        if (users.existsByEmailIgnoreCase(email)) {</span>
+<span class="nc" id="L75">            throw new ApiException(ErrorCode.EMAIL_TAKEN, &quot;Email đã được sử dụng&quot;);</span>
+        }
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">        if (users.existsByPhone(phone)) {</span>
+<span class="nc" id="L78">            throw new ApiException(ErrorCode.PHONE_TAKEN, &quot;Số điện thoại đã được sử dụng&quot;);</span>
+        }
+<span class="fc" id="L80">        UserEntity u = new UserEntity();</span>
+<span class="fc" id="L81">        u.setFullName(r.fullName().trim());</span>
+<span class="fc" id="L82">        u.setEmail(email);</span>
+<span class="fc" id="L83">        u.setPhone(phone);</span>
+<span class="fc" id="L84">        u.setPasswordHash(encoder.encode(r.password()));</span>
+<span class="fc" id="L85">        u.setRole(&quot;CUSTOMER&quot;);</span>
+<span class="fc" id="L86">        u.setTier(&quot;MEMBER&quot;);</span>
+<span class="fc" id="L87">        u.setPoints(0);</span>
+<span class="fc" id="L88">        UserEntity saved = users.save(u);</span>
+<span class="fc" id="L89">        events.publishUserRegistered(saved);</span>
+<span class="fc" id="L90">        log.info(&quot;Registered customer userId={} phone={}&quot;, saved.getId(), PhoneMasker.mask(saved.getPhone()));</span>
+<span class="fc" id="L91">        return authFor(saved);</span>
+    }
+
+    public AuthResponse login(LoginRequest r) {
+<span class="fc" id="L95">        String rawId = r.identifier().trim();</span>
+<span class="fc" id="L96">        String normalizedId = rawId.toLowerCase(Locale.ROOT);</span>
+<span class="fc" id="L97">        String lockKey = LOGIN_LOCK_PREFIX + normalizedId;</span>
+<span class="fc" id="L98">        String failKey = LOGIN_FAIL_PREFIX + normalizedId;</span>
+
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        if (redis.opsForValue().get(lockKey) != null) {</span>
+<span class="fc" id="L101">            Long ttl = redis.getExpire(lockKey);</span>
+<span class="pc bpc" id="L102" title="2 of 4 branches missed.">            long retryAfter = (ttl != null &amp;&amp; ttl &gt; 0) ? ttl : LOGIN_LOCK_TTL.toSeconds();</span>
+<span class="fc" id="L103">            throw new ApiException(</span>
+<span class="fc" id="L104">                    ErrorCode.RATE_LIMITED,</span>
+<span class="fc" id="L105">                    &quot;Đăng nhập sai quá nhiều lần, vui lòng thử lại sau&quot;,</span>
+<span class="fc" id="L106">                    Map.of(&quot;retryAfterSeconds&quot;, retryAfter));</span>
+        }
+
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        UserEntity u = (rawId.contains(&quot;@&quot;)</span>
+<span class="fc" id="L110">                ? users.findByEmailIgnoreCase(rawId)</span>
+<span class="fc" id="L111">                : users.findByPhone(rawId)).orElse(null);</span>
+
+<span class="pc bpc" id="L113" title="1 of 4 branches missed.">        if (u == null || !encoder.matches(r.password(), u.getPasswordHash())) {</span>
+<span class="fc" id="L114">            Long fails = redis.opsForValue().increment(failKey);</span>
+<span class="pc bpc" id="L115" title="1 of 4 branches missed.">            if (fails != null &amp;&amp; fails == 1L) {</span>
+<span class="fc" id="L116">                redis.expire(failKey, LOGIN_FAIL_TTL);</span>
+            }
+<span class="pc bpc" id="L118" title="1 of 4 branches missed.">            if (fails != null &amp;&amp; fails &gt;= MAX_LOGIN_FAILS) {</span>
+<span class="fc" id="L119">                redis.opsForValue().set(lockKey, &quot;1&quot;, LOGIN_LOCK_TTL);</span>
+<span class="fc" id="L120">                redis.delete(failKey);</span>
+<span class="fc" id="L121">                log.warn(&quot;Login locked after {} failed attempts for identifier={}&quot;, fails, maskIdentifier(rawId));</span>
+<span class="fc" id="L122">                throw new ApiException(</span>
+<span class="fc" id="L123">                        ErrorCode.RATE_LIMITED,</span>
+<span class="fc" id="L124">                        &quot;Đăng nhập sai quá 5 lần, tài khoản tạm khoá 5 phút&quot;,</span>
+<span class="fc" id="L125">                        Map.of(&quot;retryAfterSeconds&quot;, LOGIN_LOCK_TTL.toSeconds()));</span>
+            }
+<span class="fc" id="L127">            log.info(&quot;Login failed for identifier={}&quot;, maskIdentifier(rawId));</span>
+<span class="fc" id="L128">            throw new ApiException(ErrorCode.BAD_CREDENTIALS, &quot;Sai tài khoản hoặc mật khẩu&quot;);</span>
+        }
+
+<span class="fc" id="L131">        redis.delete(failKey);</span>
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">        if (!u.isActive()) {</span>
+<span class="nc" id="L133">            throw new ApiException(ErrorCode.ACCOUNT_DISABLED, &quot;Tài khoản đã bị khoá&quot;);</span>
+        }
+<span class="fc" id="L135">        log.info(&quot;Login succeeded for userId={} role={}&quot;, u.getId(), u.getRole());</span>
+<span class="fc" id="L136">        return authFor(u);</span>
+    }
+
+    public AuthResponse guest(String tableToken) {
+        StoreClient.TableSessionResponse t;
+        try {
+<span class="fc" id="L142">            t = store.openSession(new StoreClient.TableSessionRequest(tableToken));</span>
+<span class="pc" id="L143">        } catch (ApiException e) {</span>
+<span class="nc bnc" id="L144" title="All 4 branches missed.">            if (e.getCode() == ErrorCode.TABLE_TOKEN_INVALID || e.getCode() == ErrorCode.NOT_FOUND) {</span>
+<span class="nc" id="L145">                throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Mã QR bàn không hợp lệ&quot;);</span>
+            }
+<span class="nc" id="L147">            throw e;</span>
+<span class="nc" id="L148">        } catch (FeignException.NotFound e) {</span>
+<span class="nc" id="L149">            throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Mã QR bàn không hợp lệ&quot;);</span>
+<span class="nc" id="L150">        } catch (FeignException e) {</span>
+<span class="nc bnc" id="L151" title="All 6 branches missed.">            if (e.status() == 400 || e.status() == 404 || e.status() == 410) {</span>
+<span class="nc" id="L152">                throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Mã QR bàn không hợp lệ&quot;);</span>
+            }
+<span class="nc" id="L154">            throw ApiException.serviceUnavailable(&quot;Dịch vụ cửa hàng không phản hồi&quot;);</span>
+<span class="nc" id="L155">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L156">            throw ApiException.serviceUnavailable(&quot;Dịch vụ cửa hàng không phản hồi&quot;);</span>
+        }
+
+<span class="pc bpc" id="L159" title="3 of 6 branches missed.">        if (t == null || t.tableId() == null || t.sessionId() == null) {</span>
+<span class="nc" id="L160">            throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Mã QR bàn không hợp lệ&quot;);</span>
+        }
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">        long branch = t.branchId() == null ? 1L : t.branchId();</span>
+<span class="fc" id="L163">        String access = jwt.issue(0L, &quot;GUEST&quot;, List.of(), branch, t.tableId(), t.sessionId(), GUEST_TTL_MS);</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        String name = t.tableName() == null ? &quot;Khách&quot; : &quot;Khách &quot; + t.tableName();</span>
+<span class="fc" id="L165">        return new AuthResponse(</span>
+<span class="fc" id="L166">                new AuthTokens(access, null, GUEST_TTL_MS / 1000),</span>
+<span class="fc" id="L167">                new AuthUser(0, name, null, null, &quot;GUEST&quot;, List.of(), branch, t.tableId(), t.sessionId()));</span>
+    }
+
+    /**
+     * Xoay vòng refresh token (B5.3, B8):
+     * - Dùng GETDEL trên refresh:{jti}.
+     * - Nếu token hợp lệ chữ ký nhưng key không còn -&gt; phát hiện dùng lại -&gt; thu hồi toàn bộ refresh token của user.
+     */
+    public AuthTokens refresh(String refreshToken) {
+<span class="fc" id="L176">        JwtService.RefreshClaims claims = jwt.parseRefresh(refreshToken);</span>
+<span class="fc" id="L177">        long userId = claims.userId();</span>
+<span class="fc" id="L178">        String jti = claims.jti();</span>
+
+<span class="fc" id="L180">        String val = redis.opsForValue().getAndDelete(REFRESH_PREFIX + jti);</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        if (val == null) {</span>
+<span class="fc" id="L182">            revokeAllRefreshTokens(userId);</span>
+<span class="fc" id="L183">            log.warn(&quot;Refresh token reuse detected for userId={}, revoked all active sessions&quot;, userId);</span>
+<span class="fc" id="L184">            throw new ApiException(ErrorCode.TOKEN_INVALID, &quot;Refresh token không hợp lệ hoặc đã được sử dụng lại&quot;);</span>
+        }
+
+<span class="fc" id="L187">        redis.opsForSet().remove(REFRESH_USER_PREFIX + userId, jti);</span>
+
+<span class="fc" id="L189">        UserEntity u = users.findById(userId)</span>
+<span class="pc" id="L190">                .orElseThrow(() -&gt; new ApiException(ErrorCode.TOKEN_INVALID, &quot;Refresh token không hợp lệ&quot;));</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">        if (!u.isActive()) {</span>
+<span class="nc" id="L192">            revokeAllRefreshTokens(userId);</span>
+<span class="nc" id="L193">            throw new ApiException(ErrorCode.ACCOUNT_DISABLED, &quot;Tài khoản đã bị khoá&quot;);</span>
+        }
+<span class="fc" id="L195">        return tokensFor(u);</span>
+    }
+
+    public void logout(String bearer, String refreshToken) {
+<span class="fc" id="L199">        Long userId = null;</span>
+<span class="pc bpc" id="L200" title="2 of 4 branches missed.">        if (bearer != null &amp;&amp; bearer.startsWith(&quot;Bearer &quot;)) {</span>
+            try {
+<span class="fc" id="L202">                JwtService.TokenClaims c = jwt.parse(bearer.substring(7));</span>
+<span class="fc" id="L203">                userId = c.userId();</span>
+<span class="fc" id="L204">                long ttlMs = c.expiresAt().getTime() - System.currentTimeMillis();</span>
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">                if (ttlMs &gt; 0) {</span>
+<span class="fc" id="L206">                    redis.opsForValue().set(BLACKLIST_PREFIX + c.jti(), &quot;1&quot;, Duration.ofMillis(ttlMs));</span>
+                }
+<span class="pc" id="L208">            } catch (ApiException ignored) {</span>
+                // Access token đã hết hạn hoặc không hợp lệ: bỏ qua blacklist
+            }
+        }
+<span class="pc bpc" id="L212" title="2 of 4 branches missed.">        if (refreshToken != null &amp;&amp; !refreshToken.isBlank()) {</span>
+            try {
+<span class="fc" id="L214">                JwtService.RefreshClaims rc = jwt.parseRefresh(refreshToken);</span>
+<span class="pc bpc" id="L215" title="2 of 4 branches missed.">                if (userId == null || userId.equals(rc.userId())) {</span>
+<span class="fc" id="L216">                    redis.delete(REFRESH_PREFIX + rc.jti());</span>
+<span class="fc" id="L217">                    redis.opsForSet().remove(REFRESH_USER_PREFIX + rc.userId(), rc.jti());</span>
+                }
+<span class="pc" id="L219">            } catch (ApiException ignored) {</span>
+                // Refresh token đã hết hạn hoặc không hợp lệ
+            }
+        }
+<span class="pc bpc" id="L223" title="1 of 2 branches missed.">        if (userId != null) {</span>
+<span class="fc" id="L224">            log.info(&quot;Logged out userId={}&quot;, userId);</span>
+        }
+<span class="fc" id="L226">    }</span>
+
+    public void revokeAllRefreshTokens(long userId) {
+<span class="fc" id="L229">        String userSetKey = REFRESH_USER_PREFIX + userId;</span>
+<span class="fc" id="L230">        Set&lt;String&gt; jtis = redis.opsForSet().members(userSetKey);</span>
+<span class="pc bpc" id="L231" title="1 of 4 branches missed.">        if (jtis != null &amp;&amp; !jtis.isEmpty()) {</span>
+<span class="fc" id="L232">            List&lt;String&gt; keys = jtis.stream().map(j -&gt; REFRESH_PREFIX + j).toList();</span>
+<span class="fc" id="L233">            redis.delete(keys);</span>
+        }
+<span class="fc" id="L235">        redis.delete(userSetKey);</span>
+<span class="fc" id="L236">    }</span>
+
+    public AuthResponse authFor(UserEntity u) {
+<span class="fc" id="L239">        List&lt;String&gt; perms = roles.permsOf(u.getRole());</span>
+<span class="fc" id="L240">        AuthTokens tokens = tokensFor(u, perms);</span>
+<span class="fc" id="L241">        return new AuthResponse(</span>
+<span class="fc" id="L242">                tokens,</span>
+<span class="fc" id="L243">                new AuthUser(u.getId(), u.getFullName(), u.getEmail(), u.getPhone(), u.getRole(),</span>
+<span class="fc" id="L244">                        perms, u.getBranchId(), null, null));</span>
+    }
+
+    private AuthTokens tokensFor(UserEntity u) {
+<span class="fc" id="L248">        return tokensFor(u, roles.permsOf(u.getRole()));</span>
+    }
+
+    private AuthTokens tokensFor(UserEntity u, List&lt;String&gt; perms) {
+<span class="fc" id="L252">        String access = jwt.issueAccess(u.getId(), u.getRole(), perms, u.getBranchId());</span>
+<span class="fc" id="L253">        String jti = UUID.randomUUID().toString();</span>
+<span class="fc" id="L254">        Duration refreshTtl = Duration.ofSeconds(refreshTtlSeconds);</span>
+<span class="fc" id="L255">        String refresh = jwt.issueRefresh(u.getId(), jti, refreshTtl.toMillis());</span>
+
+<span class="fc" id="L257">        redis.opsForValue().set(REFRESH_PREFIX + jti, String.valueOf(u.getId()), refreshTtl);</span>
+<span class="fc" id="L258">        String userSetKey = REFRESH_USER_PREFIX + u.getId();</span>
+<span class="fc" id="L259">        redis.opsForSet().add(userSetKey, jti);</span>
+<span class="fc" id="L260">        redis.expire(userSetKey, refreshTtl);</span>
+
+<span class="fc" id="L262">        return new AuthTokens(access, refresh, jwt.accessTtlSeconds());</span>
+    }
+
+    private String maskIdentifier(String identifier) {
+<span class="pc bpc" id="L266" title="2 of 4 branches missed.">        if (identifier == null || identifier.isBlank()) {</span>
+<span class="nc" id="L267">            return &quot;***&quot;;</span>
+        }
+<span class="fc bfc" id="L269" title="All 2 branches covered.">        if (identifier.contains(&quot;@&quot;)) {</span>
+<span class="fc" id="L270">            int at = identifier.indexOf('@');</span>
+<span class="fc" id="L271">            String local = identifier.substring(0, at);</span>
+<span class="fc" id="L272">            String domain = identifier.substring(at);</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">            if (local.length() &lt;= 2) {</span>
+<span class="nc" id="L274">                return &quot;**&quot; + domain;</span>
+            }
+<span class="fc" id="L276">            return local.charAt(0) + &quot;***&quot; + local.charAt(local.length() - 1) + domain;</span>
+        }
+<span class="fc" id="L278">        return PhoneMasker.mask(identifier);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

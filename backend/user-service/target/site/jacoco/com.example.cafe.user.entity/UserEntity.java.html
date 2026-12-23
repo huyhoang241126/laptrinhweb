@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.entity</a> &gt; <span class="el_source">UserEntity.java</span></div><h1>UserEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.user.entity;
+
+import jakarta.persistence.*;
+
+import java.time.Instant;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = &quot;users&quot;)
+<span class="fc" id="L10">public class UserEntity {</span>
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(name = &quot;full_name&quot;, nullable = false) private String fullName;
+    @Column(nullable = false) private String email;
+    @Column(name = &quot;password_hash&quot;, nullable = false) private String passwordHash;
+    private String phone;
+<span class="fc" id="L17">    @Column(nullable = false) private String role = &quot;CUSTOMER&quot;;</span>
+    /** ACTIVE | LOCKED */
+<span class="fc" id="L19">    @Column(nullable = false) private String status = &quot;ACTIVE&quot;;</span>
+    private LocalDate birthday;
+<span class="fc" id="L21">    @Column(name = &quot;dietary_prefs&quot;, nullable = false) private String dietaryPrefs = &quot;&quot;;</span>
+    @Column(name = &quot;hourly_rate&quot;) private Long hourlyRate;
+    private String tier;
+    private Integer points;
+<span class="fc" id="L25">    @Column(name = &quot;branch_id&quot;, nullable = false) private Long branchId = 1L;</span>
+    @Column(name = &quot;created_at&quot;, nullable = false, insertable = false, updatable = false) private Instant createdAt;
+    @Column(name = &quot;updated_at&quot;, nullable = false, insertable = false, updatable = false) private Instant updatedAt;
+
+<span class="fc" id="L29">    public Long getId() { return id; }</span>
+<span class="fc" id="L30">    public String getFullName() { return fullName; }</span>
+<span class="fc" id="L31">    public void setFullName(String v) { fullName = v; }</span>
+<span class="fc" id="L32">    public String getEmail() { return email; }</span>
+<span class="fc" id="L33">    public void setEmail(String v) { email = v; }</span>
+<span class="fc" id="L34">    public String getPasswordHash() { return passwordHash; }</span>
+<span class="fc" id="L35">    public void setPasswordHash(String v) { passwordHash = v; }</span>
+<span class="fc" id="L36">    public String getPhone() { return phone; }</span>
+<span class="fc" id="L37">    public void setPhone(String v) { phone = v; }</span>
+<span class="fc" id="L38">    public String getRole() { return role; }</span>
+<span class="fc" id="L39">    public void setRole(String v) { role = v; }</span>
+<span class="nc" id="L40">    public String getStatus() { return status; }</span>
+<span class="fc" id="L41">    public void setStatus(String v) { status = v; }</span>
+<span class="fc" id="L42">    public boolean isActive() { return &quot;ACTIVE&quot;.equals(status); }</span>
+<span class="nc" id="L43">    public LocalDate getBirthday() { return birthday; }</span>
+<span class="nc" id="L44">    public void setBirthday(LocalDate v) { birthday = v; }</span>
+<span class="nc" id="L45">    public String getDietaryPrefs() { return dietaryPrefs; }</span>
+<span class="nc bnc" id="L46" title="All 2 branches missed.">    public void setDietaryPrefs(String v) { dietaryPrefs = v == null ? &quot;&quot; : v; }</span>
+<span class="nc" id="L47">    public Long getHourlyRate() { return hourlyRate; }</span>
+<span class="nc" id="L48">    public void setHourlyRate(Long v) { hourlyRate = v; }</span>
+<span class="nc" id="L49">    public String getTier() { return tier; }</span>
+<span class="fc" id="L50">    public void setTier(String v) { tier = v; }</span>
+<span class="nc" id="L51">    public Integer getPoints() { return points; }</span>
+<span class="fc" id="L52">    public void setPoints(Integer v) { points = v; }</span>
+<span class="fc" id="L53">    public Long getBranchId() { return branchId; }</span>
+<span class="fc" id="L54">    public void setBranchId(Long v) { branchId = v; }</span>
+<span class="nc" id="L55">    public Instant getCreatedAt() { return createdAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

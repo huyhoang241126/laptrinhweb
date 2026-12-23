@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MarketingSettingsEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">marketing-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.marketing.entity</a> &gt; <span class="el_source">MarketingSettingsEntity.java</span></div><h1>MarketingSettingsEntity.java</h1><pre class="source lang-java linenums">package com.example.cafe.marketing.entity;
+
+import jakarta.persistence.*;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = &quot;marketing_settings&quot;)
+<span class="nc" id="L9">public class MarketingSettingsEntity {</span>
+    @Id
+    private Long id;
+
+    @Column(name = &quot;points_per_amount&quot;, nullable = false)
+    private long pointsPerAmount;
+
+    @Column(name = &quot;point_value&quot;, nullable = false)
+    private long pointValue;
+
+    @Column(name = &quot;silver_threshold&quot;, nullable = false)
+    private long silverThreshold;
+
+    @Column(name = &quot;gold_threshold&quot;, nullable = false)
+    private long goldThreshold;
+
+    @Column(name = &quot;diamond_threshold&quot;, nullable = false)
+    private long diamondThreshold;
+
+    @Column(name = &quot;member_multiplier&quot;, nullable = false)
+    private double memberMultiplier;
+
+    @Column(name = &quot;silver_multiplier&quot;, nullable = false)
+    private double silverMultiplier;
+
+    @Column(name = &quot;gold_multiplier&quot;, nullable = false)
+    private double goldMultiplier;
+
+    @Column(name = &quot;diamond_multiplier&quot;, nullable = false)
+    private double diamondMultiplier;
+
+    @Column(name = &quot;inactive_days&quot;, nullable = false)
+    private int inactiveDays;
+
+    @Column(name = &quot;updated_at&quot;, nullable = false)
+    private Instant updatedAt;
+
+<span class="nc" id="L46">    public Long getId() { return id; }</span>
+<span class="nc" id="L47">    public void setId(Long id) { this.id = id; }</span>
+<span class="nc" id="L48">    public long getPointsPerAmount() { return pointsPerAmount; }</span>
+<span class="nc" id="L49">    public void setPointsPerAmount(long pointsPerAmount) { this.pointsPerAmount = pointsPerAmount; }</span>
+<span class="nc" id="L50">    public long getPointValue() { return pointValue; }</span>
+<span class="nc" id="L51">    public void setPointValue(long pointValue) { this.pointValue = pointValue; }</span>
+<span class="nc" id="L52">    public long getSilverThreshold() { return silverThreshold; }</span>
+<span class="nc" id="L53">    public void setSilverThreshold(long silverThreshold) { this.silverThreshold = silverThreshold; }</span>
+<span class="nc" id="L54">    public long getGoldThreshold() { return goldThreshold; }</span>
+<span class="nc" id="L55">    public void setGoldThreshold(long goldThreshold) { this.goldThreshold = goldThreshold; }</span>
+<span class="nc" id="L56">    public long getDiamondThreshold() { return diamondThreshold; }</span>
+<span class="nc" id="L57">    public void setDiamondThreshold(long diamondThreshold) { this.diamondThreshold = diamondThreshold; }</span>
+<span class="nc" id="L58">    public double getMemberMultiplier() { return memberMultiplier; }</span>
+<span class="nc" id="L59">    public void setMemberMultiplier(double memberMultiplier) { this.memberMultiplier = memberMultiplier; }</span>
+<span class="nc" id="L60">    public double getSilverMultiplier() { return silverMultiplier; }</span>
+<span class="nc" id="L61">    public void setSilverMultiplier(double silverMultiplier) { this.silverMultiplier = silverMultiplier; }</span>
+<span class="nc" id="L62">    public double getGoldMultiplier() { return goldMultiplier; }</span>
+<span class="nc" id="L63">    public void setGoldMultiplier(double goldMultiplier) { this.goldMultiplier = goldMultiplier; }</span>
+<span class="nc" id="L64">    public double getDiamondMultiplier() { return diamondMultiplier; }</span>
+<span class="nc" id="L65">    public void setDiamondMultiplier(double diamondMultiplier) { this.diamondMultiplier = diamondMultiplier; }</span>
+<span class="nc" id="L66">    public int getInactiveDays() { return inactiveDays; }</span>
+<span class="nc" id="L67">    public void setInactiveDays(int inactiveDays) { this.inactiveDays = inactiveDays; }</span>
+<span class="nc" id="L68">    public Instant getUpdatedAt() { return updatedAt; }</span>
+<span class="nc" id="L69">    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

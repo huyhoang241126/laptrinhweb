@@ -1,0 +1,632 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DiningTableService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">store-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.store.service</a> &gt; <span class="el_source">DiningTableService.java</span></div><h1>DiningTableService.java</h1><pre class="source lang-java linenums">package com.example.cafe.store.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.store.client.OrderServiceGateway;
+import com.example.cafe.store.dto.StoreDtos.*;
+import com.example.cafe.store.entity.DiningTable;
+import com.example.cafe.store.event.StoreEventPublisher;
+import com.example.cafe.store.repository.BranchRepository;
+import com.example.cafe.store.repository.DiningTableRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class DiningTableService {
+<span class="fc" id="L32">    private static final Logger log = LoggerFactory.getLogger(DiningTableService.class);</span>
+    public static final String GUEST_SESSION_PREFIX = &quot;guest:session:&quot;;
+<span class="fc" id="L34">    public static final Duration GUEST_SESSION_TTL = Duration.ofHours(4);</span>
+<span class="fc" id="L35">    private static final SecureRandom RANDOM = new SecureRandom();</span>
+
+    private final DiningTableRepository tableRepository;
+    private final BranchRepository branchRepository;
+    private final BranchConfigCache branchConfigCache;
+    private final OrderServiceGateway orderServiceGateway;
+    private final StoreEventPublisher eventPublisher;
+    private final StringRedisTemplate redisTemplate;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+    private final String publicBaseUrl;
+
+    public DiningTableService(DiningTableRepository tableRepository,
+                              BranchRepository branchRepository,
+                              BranchConfigCache branchConfigCache,
+                              OrderServiceGateway orderServiceGateway,
+                              StoreEventPublisher eventPublisher,
+                              StringRedisTemplate redisTemplate,
+                              ObjectMapper objectMapper,
+                              Clock clock,
+<span class="fc" id="L55">                              @Value(&quot;${app.public-base-url:http://localhost:8080}&quot;) String publicBaseUrl) {</span>
+<span class="fc" id="L56">        this.tableRepository = tableRepository;</span>
+<span class="fc" id="L57">        this.branchRepository = branchRepository;</span>
+<span class="fc" id="L58">        this.branchConfigCache = branchConfigCache;</span>
+<span class="fc" id="L59">        this.orderServiceGateway = orderServiceGateway;</span>
+<span class="fc" id="L60">        this.eventPublisher = eventPublisher;</span>
+<span class="fc" id="L61">        this.redisTemplate = redisTemplate;</span>
+<span class="fc" id="L62">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L63">        this.clock = clock;</span>
+<span class="fc" id="L64">        this.publicBaseUrl = publicBaseUrl.replaceAll(&quot;/+$&quot;, &quot;&quot;);</span>
+<span class="fc" id="L65">    }</span>
+
+    @Transactional(readOnly = true)
+    public TableLanding getLandingByToken(String qrToken) {
+<span class="nc" id="L69">        DiningTable t = tableRepository.findByQrToken(qrToken)</span>
+<span class="nc" id="L70">                .orElseThrow(() -&gt; new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Mã QR bàn không hợp lệ hoặc đã đổi&quot;));</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">        if (t.getMergedIntoId() != null) {</span>
+<span class="nc" id="L72">            throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Bàn đang được gộp vào bàn khác&quot;);</span>
+        }
+<span class="nc" id="L74">        CachedBranchConfig cfg = branchConfigCache.getBranchConfig(t.getBranchId());</span>
+<span class="nc" id="L75">        boolean openNow = BranchService.computeIsOpenNow(</span>
+<span class="nc" id="L76">                cfg.openingHours(),</span>
+<span class="nc" id="L77">                ZonedDateTime.now(clock.withZone(BranchService.VN_ZONE))</span>
+        );
+<span class="nc" id="L79">        return new TableLanding(</span>
+<span class="nc" id="L80">                new TableLanding.TableBrief(t.getId(), t.getName(), t.getZone()),</span>
+<span class="nc" id="L81">                new TableLanding.BranchBrief(cfg.id(), cfg.name(), openNow)</span>
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public DiningTableDto getMine(AuthContext user) {
+<span class="nc" id="L87">        user.requireAuthenticated();</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">        if (!user.isGuest()) {</span>
+<span class="nc" id="L89">            throw ApiException.forbidden(&quot;Chỉ dành cho phiên khách tại bàn&quot;);</span>
+        }
+<span class="nc" id="L91">        DiningTable table = null;</span>
+<span class="nc bnc" id="L92" title="All 4 branches missed.">        if (user.sessionId() != null &amp;&amp; !user.sessionId().isBlank()) {</span>
+<span class="nc" id="L93">            table = tableRepository.findFirstBySessionIdOrderByIdAsc(user.sessionId()).orElse(null);</span>
+        }
+<span class="nc bnc" id="L95" title="All 4 branches missed.">        if (table == null &amp;&amp; user.tableId() != null) {</span>
+<span class="nc" id="L96">            table = tableRepository.findById(user.tableId()).orElse(null);</span>
+        }
+<span class="nc bnc" id="L98" title="All 2 branches missed.">        if (table == null) {</span>
+<span class="nc" id="L99">            throw ApiException.notFound(&quot;Không tìm thấy bàn của phiên hiện tại&quot;);</span>
+        }
+<span class="nc" id="L101">        Map&lt;Long, TableOrderSummary&gt; summaries = orderServiceGateway.getTableSummariesWithFallback(List.of(table.getId()));</span>
+<span class="nc" id="L102">        List&lt;Long&gt; mergedWith = tableRepository.findByMergedIntoId(table.getId()).stream()</span>
+<span class="nc" id="L103">                .map(DiningTable::getId).toList();</span>
+<span class="nc" id="L104">        return toDto(table, mergedWith, summaries.get(table.getId()));</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;DiningTableDto&gt; listByBranch(long branchId) {
+<span class="fc" id="L109">        List&lt;DiningTable&gt; tables = tableRepository.findByBranchIdOrderByIdAsc(branchId);</span>
+<span class="fc" id="L110">        Map&lt;Long, List&lt;Long&gt;&gt; mergedMap = buildMergedWithMap(tables);</span>
+<span class="fc" id="L111">        List&lt;Long&gt; tableIds = tables.stream().map(DiningTable::getId).toList();</span>
+<span class="fc" id="L112">        Map&lt;Long, TableOrderSummary&gt; summaries = orderServiceGateway.getTableSummariesWithFallback(tableIds);</span>
+<span class="fc" id="L113">        return tables.stream()</span>
+<span class="fc" id="L114">                .map(t -&gt; toDto(t, mergedMap.getOrDefault(t.getId(), List.of()), summaries.get(t.getId())))</span>
+<span class="fc" id="L115">                .toList();</span>
+    }
+
+    @Transactional
+    public DiningTableDto create(long branchId, TableInput input, AuthContext actor) {
+<span class="nc bnc" id="L120" title="All 2 branches missed.">        if (!branchRepository.existsById(branchId)) {</span>
+<span class="nc" id="L121">            throw ApiException.notFound(&quot;Không tìm thấy chi nhánh&quot;);</span>
+        }
+<span class="nc" id="L123">        DiningTable t = new DiningTable();</span>
+<span class="nc" id="L124">        t.setBranchId(branchId);</span>
+<span class="nc" id="L125">        t.setName(input.name().trim());</span>
+<span class="nc" id="L126">        t.setZone(input.zone().trim());</span>
+<span class="nc" id="L127">        t.setSeats(input.seats());</span>
+<span class="nc" id="L128">        t.setX(input.x());</span>
+<span class="nc" id="L129">        t.setY(input.y());</span>
+<span class="nc" id="L130">        t.setStatus(&quot;EMPTY&quot;);</span>
+<span class="nc" id="L131">        t.setQrToken(generateQrToken());</span>
+<span class="nc" id="L132">        t.setOpenOrderIdsJson(&quot;[]&quot;);</span>
+<span class="nc" id="L133">        DiningTable saved = tableRepository.save(t);</span>
+<span class="nc" id="L134">        DiningTableDto dto = toDto(saved, List.of(), null);</span>
+<span class="nc" id="L135">        eventPublisher.publishTableStatusChanged(dto);</span>
+<span class="nc" id="L136">        eventPublisher.publishConfigAudit(actor, &quot;TABLE&quot;, String.valueOf(saved.getId()),</span>
+<span class="nc" id="L137">                null, tableSnapshot(saved), &quot;Tạo bàn mới&quot;);</span>
+<span class="nc" id="L138">        return dto;</span>
+    }
+
+    @Transactional
+    public DiningTableDto update(Long id, TableInput input, AuthContext actor) {
+<span class="nc" id="L143">        DiningTable t = findTable(id);</span>
+<span class="nc" id="L144">        Map&lt;String, Object&gt; before = tableSnapshot(t);</span>
+<span class="nc" id="L145">        t.setName(input.name().trim());</span>
+<span class="nc" id="L146">        t.setZone(input.zone().trim());</span>
+<span class="nc" id="L147">        t.setSeats(input.seats());</span>
+<span class="nc" id="L148">        t.setX(input.x());</span>
+<span class="nc" id="L149">        t.setY(input.y());</span>
+<span class="nc" id="L150">        DiningTable saved = tableRepository.save(t);</span>
+<span class="nc" id="L151">        DiningTableDto dto = toDto(saved);</span>
+<span class="nc" id="L152">        eventPublisher.publishTableStatusChanged(dto);</span>
+<span class="nc" id="L153">        eventPublisher.publishConfigAudit(actor, &quot;TABLE&quot;, String.valueOf(saved.getId()),</span>
+<span class="nc" id="L154">                before, tableSnapshot(saved), &quot;Cập nhật thông tin bàn&quot;);</span>
+<span class="nc" id="L155">        return dto;</span>
+    }
+
+    @Transactional
+    public void delete(Long id, AuthContext actor) {
+<span class="nc" id="L160">        DiningTable t = findTable(id);</span>
+<span class="nc bnc" id="L161" title="All 6 branches missed.">        if (!&quot;EMPTY&quot;.equals(t.getStatus()) || t.getMergedIntoId() != null || tableRepository.existsByMergedIntoId(id)) {</span>
+<span class="nc" id="L162">            throw new ApiException(ErrorCode.TABLE_BUSY, &quot;Chỉ được xoá bàn đang trống&quot;);</span>
+        }
+<span class="nc" id="L164">        Map&lt;String, Object&gt; before = tableSnapshot(t);</span>
+<span class="nc" id="L165">        tableRepository.delete(t);</span>
+<span class="nc" id="L166">        eventPublisher.publishConfigAudit(actor, &quot;TABLE&quot;, String.valueOf(id),</span>
+                before, null, &quot;Xoá bàn&quot;);
+<span class="nc" id="L168">    }</span>
+
+    @Transactional
+    public List&lt;DiningTableDto&gt; updateLayout(long branchId, LayoutRequest request, AuthContext actor) {
+<span class="nc" id="L172">        List&lt;DiningTable&gt; tables = tableRepository.findByBranchIdOrderByIdAsc(branchId);</span>
+<span class="nc" id="L173">        Map&lt;Long, DiningTable&gt; byId = tables.stream().collect(Collectors.toMap(DiningTable::getId, t -&gt; t));</span>
+<span class="nc" id="L174">        List&lt;DiningTable&gt; updated = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L175" title="All 2 branches missed.">        for (TablePosition pos : request.positions()) {</span>
+<span class="nc" id="L176">            DiningTable t = byId.get(pos.id());</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">            if (t == null) {</span>
+<span class="nc" id="L178">                throw ApiException.notFound(&quot;Không tìm thấy bàn #&quot; + pos.id());</span>
+            }
+<span class="nc" id="L180">            t.setX(pos.x());</span>
+<span class="nc" id="L181">            t.setY(pos.y());</span>
+<span class="nc" id="L182">            updated.add(t);</span>
+<span class="nc" id="L183">        }</span>
+<span class="nc" id="L184">        tableRepository.saveAll(updated);</span>
+<span class="nc" id="L185">        Map&lt;Long, List&lt;Long&gt;&gt; mergedMap = buildMergedWithMap(tables);</span>
+<span class="nc" id="L186">        List&lt;DiningTableDto&gt; dtos = tables.stream()</span>
+<span class="nc" id="L187">                .map(t -&gt; toDto(t, mergedMap.getOrDefault(t.getId(), List.of()), null))</span>
+<span class="nc" id="L188">                .toList();</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">        for (DiningTable t : updated) {</span>
+<span class="nc" id="L190">            DiningTableDto dto = toDto(t, mergedMap.getOrDefault(t.getId(), List.of()), null);</span>
+<span class="nc" id="L191">            eventPublisher.publishTableStatusChanged(dto);</span>
+<span class="nc" id="L192">        }</span>
+<span class="nc" id="L193">        eventPublisher.publishConfigAudit(actor, &quot;TABLE_LAYOUT&quot;, String.valueOf(branchId),</span>
+<span class="nc" id="L194">                null, Map.of(&quot;updatedCount&quot;, updated.size()), &quot;Cập nhật sơ đồ bàn&quot;);</span>
+<span class="nc" id="L195">        return dtos;</span>
+    }
+
+    @Transactional(readOnly = true)
+    public TableQr getQr(Long id) {
+<span class="nc" id="L200">        DiningTable t = findTable(id);</span>
+<span class="nc" id="L201">        return new TableQr(t.getId(), t.getQrToken(), publicBaseUrl + &quot;/t/&quot; + t.getQrToken());</span>
+    }
+
+    @Transactional
+    public TableQr rotateQr(Long id, AuthContext actor) {
+<span class="nc" id="L206">        DiningTable t = findTable(id);</span>
+<span class="nc" id="L207">        String oldToken = t.getQrToken();</span>
+<span class="nc" id="L208">        t.setQrToken(generateQrToken());</span>
+<span class="nc" id="L209">        DiningTable saved = tableRepository.save(t);</span>
+<span class="nc" id="L210">        eventPublisher.publishConfigAudit(actor, &quot;TABLE&quot;, String.valueOf(saved.getId()),</span>
+<span class="nc" id="L211">                Map.of(&quot;qrToken&quot;, oldToken), Map.of(&quot;qrToken&quot;, saved.getQrToken()), &quot;Đổi mã QR bàn&quot;);</span>
+<span class="nc" id="L212">        return new TableQr(saved.getId(), saved.getQrToken(), publicBaseUrl + &quot;/t/&quot; + saved.getQrToken());</span>
+    }
+
+    @Transactional
+    public DiningTableDto seat(Long id) {
+<span class="fc" id="L217">        DiningTable t = findTable(id);</span>
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">        if (!&quot;EMPTY&quot;.equals(t.getStatus())) {</span>
+<span class="nc" id="L219">            throw new ApiException(ErrorCode.TABLE_BUSY, &quot;Bàn không ở trạng thái trống&quot;);</span>
+        }
+<span class="fc" id="L221">        String sessionId = UUID.randomUUID().toString();</span>
+<span class="fc" id="L222">        t.setStatus(&quot;OCCUPIED&quot;);</span>
+<span class="fc" id="L223">        t.setSessionId(sessionId);</span>
+<span class="fc" id="L224">        t.setOpenedAt(Instant.now(clock));</span>
+<span class="fc" id="L225">        t.setOpenOrderIdsJson(&quot;[]&quot;);</span>
+<span class="fc" id="L226">        t.setAmountDue(0);</span>
+<span class="fc" id="L227">        DiningTable saved = tableRepository.save(t);</span>
+<span class="fc" id="L228">        writeGuestSessionToRedis(sessionId, saved.getId());</span>
+<span class="fc" id="L229">        DiningTableDto dto = toDto(saved);</span>
+<span class="fc" id="L230">        eventPublisher.publishTableStatusChanged(dto);</span>
+<span class="fc" id="L231">        return dto;</span>
+    }
+
+    @Transactional
+    public DiningTableDto requestBill(Long id, AuthContext user) {
+<span class="fc" id="L236">        user.requireAuthenticated();</span>
+<span class="fc" id="L237">        DiningTable t = findTable(id);</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        boolean allowed = user.hasPerm(&quot;TABLE_MANAGE&quot;)</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">                || (user.isGuest() &amp;&amp; (</span>
+<span class="pc bpc" id="L240" title="1 of 4 branches missed.">                        (t.getSessionId() != null &amp;&amp; t.getSessionId().equals(user.sessionId()))</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">                        || id.equals(user.tableId())</span>
+                ));
+<span class="fc bfc" id="L243" title="All 2 branches covered.">        if (!allowed) {</span>
+<span class="fc" id="L244">            throw ApiException.forbidden(&quot;Không có quyền yêu cầu thanh toán bàn này&quot;);</span>
+        }
+<span class="pc bpc" id="L246" title="3 of 4 branches missed.">        if (!&quot;OCCUPIED&quot;.equals(t.getStatus()) &amp;&amp; !&quot;AWAITING_PAYMENT&quot;.equals(t.getStatus())) {</span>
+<span class="nc" id="L247">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION, &quot;Bàn đang trống, không thể yêu cầu tính tiền&quot;,</span>
+<span class="nc" id="L248">                    Map.of(&quot;from&quot;, t.getStatus(), &quot;to&quot;, &quot;AWAITING_PAYMENT&quot;));</span>
+        }
+<span class="fc" id="L250">        t.setStatus(&quot;AWAITING_PAYMENT&quot;);</span>
+<span class="fc" id="L251">        DiningTable saved = tableRepository.save(t);</span>
+<span class="fc" id="L252">        DiningTableDto dto = toDto(saved);</span>
+<span class="fc" id="L253">        eventPublisher.publishTableStatusChanged(dto);</span>
+<span class="fc" id="L254">        return dto;</span>
+    }
+
+    @Transactional
+    public DiningTableDto release(Long id) {
+<span class="fc" id="L259">        DiningTable t = findTable(id);</span>
+<span class="fc" id="L260">        List&lt;DiningTable&gt; children = tableRepository.findByMergedIntoId(id);</span>
+
+<span class="fc" id="L262">        List&lt;Long&gt; checkIds = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L263">        checkIds.add(t.getId());</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">        for (DiningTable child : children) {</span>
+<span class="fc" id="L265">            checkIds.add(child.getId());</span>
+<span class="fc" id="L266">        }</span>
+
+        // Bắt buộc gọi order-service (không fallback -&gt; lỗi sẽ ném 503 SERVICE_UNAVAILABLE)
+<span class="fc" id="L269">        Map&lt;Long, TableOrderSummary&gt; summaries = orderServiceGateway.getTableSummariesStrict(checkIds);</span>
+<span class="fc bfc" id="L270" title="All 2 branches covered.">        for (TableOrderSummary summary : summaries.values()) {</span>
+<span class="pc bpc" id="L271" title="1 of 6 branches missed.">            if (summary != null &amp;&amp; (summary.openOrders() &gt; 0 || summary.unpaidOrders() &gt; 0)) {</span>
+<span class="fc" id="L272">                throw new ApiException(ErrorCode.TABLE_HAS_OPEN_ORDERS,</span>
+                        &quot;Bàn còn đơn chưa hoàn tất hoặc chưa thanh toán&quot;);
+            }
+<span class="fc" id="L275">        }</span>
+
+<span class="fc" id="L277">        Set&lt;String&gt; sessionsToClose = new LinkedHashSet&lt;&gt;();</span>
+<span class="pc bpc" id="L278" title="2 of 4 branches missed.">        if (t.getSessionId() != null &amp;&amp; !t.getSessionId().isBlank()) {</span>
+<span class="fc" id="L279">            sessionsToClose.add(t.getSessionId());</span>
+        }
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        for (DiningTable child : children) {</span>
+<span class="pc bpc" id="L282" title="2 of 4 branches missed.">            if (child.getSessionId() != null &amp;&amp; !child.getSessionId().isBlank()) {</span>
+<span class="fc" id="L283">                sessionsToClose.add(child.getSessionId());</span>
+            }
+<span class="fc" id="L285">        }</span>
+
+<span class="fc" id="L287">        resetTable(t);</span>
+<span class="fc" id="L288">        DiningTable savedMain = tableRepository.save(t);</span>
+
+<span class="fc bfc" id="L290" title="All 2 branches covered.">        for (DiningTable child : children) {</span>
+<span class="fc" id="L291">            resetTable(child);</span>
+<span class="fc" id="L292">            DiningTable savedChild = tableRepository.save(child);</span>
+<span class="fc" id="L293">            eventPublisher.publishTableStatusChanged(toDto(savedChild, List.of(), null));</span>
+<span class="fc" id="L294">        }</span>
+
+<span class="fc bfc" id="L296" title="All 2 branches covered.">        for (String sid : sessionsToClose) {</span>
+<span class="fc" id="L297">            deleteGuestSessionFromRedis(sid);</span>
+<span class="fc" id="L298">        }</span>
+
+<span class="fc" id="L300">        DiningTableDto mainDto = toDto(savedMain, List.of(), null);</span>
+<span class="fc" id="L301">        eventPublisher.publishTableStatusChanged(mainDto);</span>
+<span class="fc" id="L302">        return mainDto;</span>
+    }
+
+    @Transactional
+    public DiningTableDto move(Long id, MoveTableRequest request) {
+<span class="pc bpc" id="L307" title="1 of 2 branches missed.">        if (id.equals(request.toTableId())) {</span>
+<span class="nc" id="L308">            throw ApiException.validation(&quot;Bàn đích phải khác bàn nguồn&quot;);</span>
+        }
+<span class="fc" id="L310">        DiningTable src = findTable(id);</span>
+<span class="fc" id="L311">        DiningTable dest = findTable(request.toTableId());</span>
+
+<span class="pc bpc" id="L313" title="3 of 4 branches missed.">        if (!&quot;OCCUPIED&quot;.equals(src.getStatus()) &amp;&amp; !&quot;AWAITING_PAYMENT&quot;.equals(src.getStatus())) {</span>
+<span class="nc" id="L314">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION, &quot;Bàn nguồn không có khách&quot;,</span>
+<span class="nc" id="L315">                    Map.of(&quot;from&quot;, src.getStatus(), &quot;to&quot;, &quot;EMPTY&quot;));</span>
+        }
+<span class="pc bpc" id="L317" title="1 of 4 branches missed.">        if (!&quot;EMPTY&quot;.equals(dest.getStatus()) || dest.getMergedIntoId() != null) {</span>
+<span class="fc" id="L318">            throw new ApiException(ErrorCode.TABLE_BUSY, &quot;Bàn đích đang có khách hoặc đang được gộp&quot;);</span>
+        }
+
+        // Gọi order-service chuyển đơn trước; nếu lỗi sẽ ném 503 và rollback giao dịch
+<span class="fc" id="L322">        orderServiceGateway.reassignTable(src.getId(), dest.getId(), dest.getName());</span>
+
+<span class="fc" id="L324">        String sessionId = src.getSessionId();</span>
+<span class="fc" id="L325">        dest.setStatus(src.getStatus());</span>
+<span class="fc" id="L326">        dest.setSessionId(sessionId);</span>
+<span class="fc" id="L327">        dest.setOpenOrderIdsJson(src.getOpenOrderIdsJson());</span>
+<span class="fc" id="L328">        dest.setAmountDue(src.getAmountDue());</span>
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">        dest.setOpenedAt(src.getOpenedAt() != null ? src.getOpenedAt() : Instant.now(clock));</span>
+
+<span class="fc" id="L331">        resetTable(src);</span>
+<span class="fc" id="L332">        DiningTable savedSrc = tableRepository.save(src);</span>
+<span class="fc" id="L333">        DiningTable savedDest = tableRepository.save(dest);</span>
+
+<span class="fc" id="L335">        List&lt;DiningTable&gt; children = tableRepository.findByMergedIntoId(id);</span>
+<span class="pc bpc" id="L336" title="1 of 2 branches missed.">        for (DiningTable child : children) {</span>
+<span class="nc" id="L337">            child.setMergedIntoId(dest.getId());</span>
+<span class="nc" id="L338">            child.setSessionId(sessionId);</span>
+<span class="nc" id="L339">            DiningTable savedChild = tableRepository.save(child);</span>
+<span class="nc" id="L340">            eventPublisher.publishTableStatusChanged(toDto(savedChild, List.of(), null));</span>
+<span class="nc" id="L341">        }</span>
+
+<span class="pc bpc" id="L343" title="2 of 4 branches missed.">        if (sessionId != null &amp;&amp; !sessionId.isBlank()) {</span>
+<span class="fc" id="L344">            writeGuestSessionToRedis(sessionId, dest.getId());</span>
+        }
+
+<span class="fc" id="L347">        DiningTableDto srcDto = toDto(savedSrc, List.of(), null);</span>
+<span class="fc" id="L348">        DiningTableDto destDto = toDto(savedDest);</span>
+<span class="fc" id="L349">        eventPublisher.publishTableStatusChanged(srcDto);</span>
+<span class="fc" id="L350">        eventPublisher.publishTableStatusChanged(destDto);</span>
+<span class="fc" id="L351">        return destDto;</span>
+    }
+
+    @Transactional
+    public DiningTableDto merge(Long id, MergeTableRequest request) {
+<span class="nc" id="L356">        DiningTable main = findTable(id);</span>
+<span class="nc bnc" id="L357" title="All 2 branches missed.">        if (main.getMergedIntoId() != null) {</span>
+<span class="nc" id="L358">            throw new ApiException(ErrorCode.TABLE_BUSY, &quot;Bàn này đang là bàn phụ của bàn khác&quot;);</span>
+        }
+<span class="nc" id="L360">        List&lt;Long&gt; targetIds = request.withTableIds().stream().distinct().toList();</span>
+<span class="nc bnc" id="L361" title="All 2 branches missed.">        if (targetIds.contains(id)) {</span>
+<span class="nc" id="L362">            throw ApiException.validation(&quot;Không thể gộp bàn với chính nó&quot;);</span>
+        }
+
+<span class="nc" id="L365">        List&lt;DiningTable&gt; targets = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L366" title="All 2 branches missed.">        for (Long tid : targetIds) {</span>
+<span class="nc" id="L367">            DiningTable child = findTable(tid);</span>
+<span class="nc bnc" id="L368" title="All 4 branches missed.">            if (child.getMergedIntoId() != null || tableRepository.existsByMergedIntoId(tid)) {</span>
+<span class="nc" id="L369">                throw new ApiException(ErrorCode.TABLE_BUSY, &quot;Bàn &quot; + child.getName() + &quot; đang thuộc nhóm gộp khác&quot;);</span>
+            }
+<span class="nc" id="L371">            targets.add(child);</span>
+<span class="nc" id="L372">        }</span>
+
+<span class="nc bnc" id="L374" title="All 2 branches missed.">        if (&quot;EMPTY&quot;.equals(main.getStatus())) {</span>
+<span class="nc" id="L375">            String newSession = UUID.randomUUID().toString();</span>
+<span class="nc" id="L376">            main.setStatus(&quot;OCCUPIED&quot;);</span>
+<span class="nc" id="L377">            main.setSessionId(newSession);</span>
+<span class="nc" id="L378">            main.setOpenedAt(Instant.now(clock));</span>
+<span class="nc" id="L379">            tableRepository.save(main);</span>
+<span class="nc" id="L380">            writeGuestSessionToRedis(newSession, main.getId());</span>
+        }
+
+<span class="nc" id="L383">        List&lt;Long&gt; mainOrderIds = new ArrayList&lt;&gt;(parseLongList(main.getOpenOrderIdsJson()));</span>
+<span class="nc" id="L384">        long totalDue = main.getAmountDue();</span>
+<span class="nc" id="L385">        List&lt;String&gt; oldChildSessions = new ArrayList&lt;&gt;();</span>
+
+<span class="nc bnc" id="L387" title="All 2 branches missed.">        for (DiningTable child : targets) {</span>
+<span class="nc bnc" id="L388" title="All 2 branches missed.">            boolean childHasActivity = !&quot;EMPTY&quot;.equals(child.getStatus())</span>
+<span class="nc bnc" id="L389" title="All 4 branches missed.">                    || (child.getSessionId() != null &amp;&amp; !child.getSessionId().isBlank());</span>
+<span class="nc bnc" id="L390" title="All 2 branches missed.">            if (childHasActivity) {</span>
+                // Gọi order-service chuyển đơn từ bàn phụ sang bàn chính; lỗi -&gt; rollback &amp; 503
+<span class="nc" id="L392">                orderServiceGateway.reassignTable(child.getId(), main.getId(), main.getName());</span>
+<span class="nc bnc" id="L393" title="All 2 branches missed.">                for (Long oid : parseLongList(child.getOpenOrderIdsJson())) {</span>
+<span class="nc bnc" id="L394" title="All 2 branches missed.">                    if (!mainOrderIds.contains(oid)) {</span>
+<span class="nc" id="L395">                        mainOrderIds.add(oid);</span>
+                    }
+<span class="nc" id="L397">                }</span>
+<span class="nc" id="L398">                totalDue += child.getAmountDue();</span>
+<span class="nc bnc" id="L399" title="All 4 branches missed.">                if (child.getSessionId() != null &amp;&amp; !child.getSessionId().equals(main.getSessionId())) {</span>
+<span class="nc" id="L400">                    oldChildSessions.add(child.getSessionId());</span>
+                }
+            }
+<span class="nc" id="L403">            child.setMergedIntoId(main.getId());</span>
+<span class="nc" id="L404">            child.setStatus(main.getStatus());</span>
+<span class="nc" id="L405">            child.setSessionId(main.getSessionId());</span>
+<span class="nc" id="L406">            child.setOpenOrderIdsJson(&quot;[]&quot;);</span>
+<span class="nc" id="L407">            child.setAmountDue(0);</span>
+<span class="nc" id="L408">            child.setOpenedAt(main.getOpenedAt());</span>
+<span class="nc" id="L409">            DiningTable savedChild = tableRepository.save(child);</span>
+<span class="nc" id="L410">            eventPublisher.publishTableStatusChanged(toDto(savedChild, List.of(), null));</span>
+<span class="nc" id="L411">        }</span>
+
+<span class="nc" id="L413">        main.setOpenOrderIdsJson(writeJson(mainOrderIds));</span>
+<span class="nc" id="L414">        main.setAmountDue(totalDue);</span>
+<span class="nc" id="L415">        DiningTable savedMain = tableRepository.save(main);</span>
+
+<span class="nc bnc" id="L417" title="All 2 branches missed.">        for (String oldSid : oldChildSessions) {</span>
+<span class="nc" id="L418">            deleteGuestSessionFromRedis(oldSid);</span>
+<span class="nc" id="L419">        }</span>
+
+<span class="nc" id="L421">        DiningTableDto mainDto = toDto(savedMain);</span>
+<span class="nc" id="L422">        eventPublisher.publishTableStatusChanged(mainDto);</span>
+<span class="nc" id="L423">        return mainDto;</span>
+    }
+
+    @Transactional
+    public List&lt;DiningTableDto&gt; unmerge(Long id) {
+<span class="nc" id="L428">        DiningTable table = findTable(id);</span>
+<span class="nc" id="L429">        List&lt;DiningTableDto&gt; affected = new ArrayList&lt;&gt;();</span>
+
+<span class="nc bnc" id="L431" title="All 2 branches missed.">        if (table.getMergedIntoId() != null) {</span>
+<span class="nc" id="L432">            Long parentId = table.getMergedIntoId();</span>
+<span class="nc" id="L433">            resetTable(table);</span>
+<span class="nc" id="L434">            DiningTable savedChild = tableRepository.save(table);</span>
+<span class="nc" id="L435">            DiningTable parent = findTable(parentId);</span>
+
+<span class="nc" id="L437">            DiningTableDto parentDto = toDto(parent);</span>
+<span class="nc" id="L438">            DiningTableDto childDto = toDto(savedChild, List.of(), null);</span>
+<span class="nc" id="L439">            eventPublisher.publishTableStatusChanged(parentDto);</span>
+<span class="nc" id="L440">            eventPublisher.publishTableStatusChanged(childDto);</span>
+<span class="nc" id="L441">            affected.add(parentDto);</span>
+<span class="nc" id="L442">            affected.add(childDto);</span>
+<span class="nc" id="L443">            return affected;</span>
+        }
+
+<span class="nc" id="L446">        List&lt;DiningTable&gt; children = tableRepository.findByMergedIntoId(id);</span>
+<span class="nc bnc" id="L447" title="All 2 branches missed.">        for (DiningTable child : children) {</span>
+<span class="nc" id="L448">            resetTable(child);</span>
+<span class="nc" id="L449">            DiningTable savedChild = tableRepository.save(child);</span>
+<span class="nc" id="L450">            DiningTableDto childDto = toDto(savedChild, List.of(), null);</span>
+<span class="nc" id="L451">            eventPublisher.publishTableStatusChanged(childDto);</span>
+<span class="nc" id="L452">            affected.add(childDto);</span>
+<span class="nc" id="L453">        }</span>
+<span class="nc" id="L454">        DiningTableDto mainDto = toDto(table, List.of(), null);</span>
+<span class="nc" id="L455">        eventPublisher.publishTableStatusChanged(mainDto);</span>
+<span class="nc" id="L456">        affected.add(0, mainDto);</span>
+<span class="nc" id="L457">        return affected;</span>
+    }
+
+    // --- Internal endpoints (B5.4, B5.11, B8) ---
+
+    @Transactional
+    public TableSession openSession(String tableToken) {
+<span class="fc" id="L464">        DiningTable t = tableRepository.findByQrToken(tableToken)</span>
+<span class="fc" id="L465">                .orElseThrow(() -&gt; new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Mã QR bàn không hợp lệ&quot;));</span>
+<span class="fc bfc" id="L466" title="All 2 branches covered.">        if (t.getMergedIntoId() != null) {</span>
+<span class="fc" id="L467">            throw new ApiException(ErrorCode.TABLE_TOKEN_INVALID, &quot;Bàn phụ đang được gộp không thể mở phiên riêng&quot;);</span>
+        }
+<span class="pc bpc" id="L469" title="5 of 6 branches missed.">        if (&quot;EMPTY&quot;.equals(t.getStatus()) || t.getSessionId() == null || t.getSessionId().isBlank()) {</span>
+<span class="fc" id="L470">            t.setSessionId(UUID.randomUUID().toString());</span>
+<span class="fc" id="L471">            tableRepository.save(t);</span>
+        }
+<span class="fc" id="L473">        writeGuestSessionToRedis(t.getSessionId(), t.getId());</span>
+<span class="fc" id="L474">        return new TableSession(t.getId(), t.getName(), t.getBranchId(), t.getSessionId());</span>
+    }
+
+    @Transactional(readOnly = true)
+    public InternalTableInfo internalById(Long id) {
+<span class="nc" id="L479">        DiningTable t = findTable(id);</span>
+<span class="nc" id="L480">        return new InternalTableInfo(t.getId(), t.getName(), t.getBranchId(), t.getStatus(), t.getSessionId(), t.getMergedIntoId());</span>
+    }
+
+    @Transactional
+    public OrderAttachedResponse internalOrderAttached(Long id, OrderAttachedRequest req) {
+<span class="nc" id="L485">        DiningTable t = findTable(id);</span>
+<span class="nc bnc" id="L486" title="All 2 branches missed.">        if (t.getMergedIntoId() != null) {</span>
+<span class="nc" id="L487">            t = findTable(t.getMergedIntoId());</span>
+        }
+<span class="nc bnc" id="L489" title="All 4 branches missed.">        if (t.getSessionId() == null || t.getSessionId().isBlank()) {</span>
+<span class="nc bnc" id="L490" title="All 4 branches missed.">            t.setSessionId((req.sessionId() != null &amp;&amp; !req.sessionId().isBlank())</span>
+<span class="nc" id="L491">                    ? req.sessionId()</span>
+<span class="nc" id="L492">                    : UUID.randomUUID().toString());</span>
+        }
+<span class="nc bnc" id="L494" title="All 4 branches missed.">        if (&quot;EMPTY&quot;.equals(t.getStatus()) || &quot;AWAITING_PAYMENT&quot;.equals(t.getStatus())) {</span>
+<span class="nc" id="L495">            t.setStatus(&quot;OCCUPIED&quot;);</span>
+        }
+<span class="nc bnc" id="L497" title="All 2 branches missed.">        if (t.getOpenedAt() == null) {</span>
+<span class="nc" id="L498">            t.setOpenedAt(Instant.now(clock));</span>
+        }
+<span class="nc" id="L500">        List&lt;Long&gt; openIds = new ArrayList&lt;&gt;(parseLongList(t.getOpenOrderIdsJson()));</span>
+<span class="nc bnc" id="L501" title="All 2 branches missed.">        if (!openIds.contains(req.orderId())) {</span>
+<span class="nc" id="L502">            openIds.add(req.orderId());</span>
+        }
+<span class="nc" id="L504">        t.setOpenOrderIdsJson(writeJson(openIds));</span>
+<span class="nc" id="L505">        t.setAmountDue(Math.max(0, t.getAmountDue() + req.amountDelta()));</span>
+
+<span class="nc" id="L507">        DiningTable saved = tableRepository.save(t);</span>
+<span class="nc" id="L508">        writeGuestSessionToRedis(saved.getSessionId(), saved.getId());</span>
+<span class="nc" id="L509">        eventPublisher.publishTableStatusChanged(toDto(saved));</span>
+<span class="nc" id="L510">        return new OrderAttachedResponse(saved.getId(), saved.getName(), saved.getSessionId());</span>
+    }
+
+    @Transactional
+    public void internalOrderUpdated(Long id, OrderUpdatedRequest req) {
+<span class="nc" id="L515">        DiningTable t = findTable(id);</span>
+<span class="nc bnc" id="L516" title="All 2 branches missed.">        if (t.getMergedIntoId() != null) {</span>
+<span class="nc" id="L517">            t = findTable(t.getMergedIntoId());</span>
+        }
+<span class="nc" id="L519">        t.setAmountDue(Math.max(0, t.getAmountDue() + req.amountDueDelta()));</span>
+<span class="nc bnc" id="L520" title="All 2 branches missed.">        if (req.closed()) {</span>
+<span class="nc" id="L521">            List&lt;Long&gt; openIds = new ArrayList&lt;&gt;(parseLongList(t.getOpenOrderIdsJson()));</span>
+<span class="nc" id="L522">            openIds.removeIf(oid -&gt; oid.equals(req.orderId()));</span>
+<span class="nc" id="L523">            t.setOpenOrderIdsJson(writeJson(openIds));</span>
+        }
+<span class="nc" id="L525">        DiningTable saved = tableRepository.save(t);</span>
+<span class="nc" id="L526">        eventPublisher.publishTableStatusChanged(toDto(saved));</span>
+<span class="nc" id="L527">    }</span>
+
+    // --- Helpers ---
+
+    private DiningTable findTable(Long id) {
+<span class="fc" id="L532">        return tableRepository.findById(id)</span>
+<span class="pc" id="L533">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy bàn #&quot; + id));</span>
+    }
+
+    private void resetTable(DiningTable t) {
+<span class="fc" id="L537">        t.setStatus(&quot;EMPTY&quot;);</span>
+<span class="fc" id="L538">        t.setSessionId(null);</span>
+<span class="fc" id="L539">        t.setMergedIntoId(null);</span>
+<span class="fc" id="L540">        t.setOpenOrderIdsJson(&quot;[]&quot;);</span>
+<span class="fc" id="L541">        t.setAmountDue(0);</span>
+<span class="fc" id="L542">        t.setOpenedAt(null);</span>
+<span class="fc" id="L543">    }</span>
+
+    private void writeGuestSessionToRedis(String sessionId, Long tableId) {
+<span class="pc bpc" id="L546" title="3 of 6 branches missed.">        if (sessionId == null || sessionId.isBlank() || tableId == null) {</span>
+<span class="nc" id="L547">            return;</span>
+        }
+        try {
+<span class="fc" id="L550">            redisTemplate.opsForValue().set(GUEST_SESSION_PREFIX + sessionId, String.valueOf(tableId), GUEST_SESSION_TTL);</span>
+<span class="nc" id="L551">        } catch (Exception e) {</span>
+<span class="nc" id="L552">            log.warn(&quot;Redis write failed for {}{}: {}&quot;, GUEST_SESSION_PREFIX, sessionId, e.getMessage());</span>
+<span class="fc" id="L553">        }</span>
+<span class="fc" id="L554">    }</span>
+
+    private void deleteGuestSessionFromRedis(String sessionId) {
+<span class="pc bpc" id="L557" title="2 of 4 branches missed.">        if (sessionId == null || sessionId.isBlank()) {</span>
+<span class="nc" id="L558">            return;</span>
+        }
+        try {
+<span class="fc" id="L561">            redisTemplate.delete(GUEST_SESSION_PREFIX + sessionId);</span>
+<span class="nc" id="L562">        } catch (Exception e) {</span>
+<span class="nc" id="L563">            log.warn(&quot;Redis delete failed for {}{}: {}&quot;, GUEST_SESSION_PREFIX, sessionId, e.getMessage());</span>
+<span class="fc" id="L564">        }</span>
+<span class="fc" id="L565">    }</span>
+
+    private Map&lt;Long, List&lt;Long&gt;&gt; buildMergedWithMap(List&lt;DiningTable&gt; tables) {
+<span class="fc" id="L568">        Map&lt;Long, List&lt;Long&gt;&gt; map = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L569" title="All 2 branches covered.">        for (DiningTable t : tables) {</span>
+<span class="pc bpc" id="L570" title="1 of 2 branches missed.">            if (t.getMergedIntoId() != null) {</span>
+<span class="nc" id="L571">                map.computeIfAbsent(t.getMergedIntoId(), k -&gt; new ArrayList&lt;&gt;()).add(t.getId());</span>
+            }
+<span class="fc" id="L573">        }</span>
+<span class="fc" id="L574">        return map;</span>
+    }
+
+    private DiningTableDto toDto(DiningTable t) {
+<span class="fc" id="L578">        List&lt;Long&gt; mergedWith = tableRepository.findByMergedIntoId(t.getId()).stream()</span>
+<span class="fc" id="L579">                .map(DiningTable::getId)</span>
+<span class="fc" id="L580">                .toList();</span>
+<span class="fc" id="L581">        return toDto(t, mergedWith, null);</span>
+    }
+
+    private DiningTableDto toDto(DiningTable t, List&lt;Long&gt; mergedWithIds, TableOrderSummary summary) {
+<span class="fc bfc" id="L585" title="All 2 branches covered.">        OffsetDateTime openedAt = t.getOpenedAt() == null</span>
+<span class="fc" id="L586">                ? null</span>
+<span class="fc" id="L587">                : t.getOpenedAt().atZone(BranchService.VN_ZONE).toOffsetDateTime();</span>
+<span class="pc bpc" id="L588" title="1 of 4 branches missed.">        List&lt;Long&gt; openOrderIds = (summary != null &amp;&amp; summary.openOrderIds() != null)</span>
+<span class="fc" id="L589">                ? summary.openOrderIds()</span>
+<span class="fc" id="L590">                : parseLongList(t.getOpenOrderIdsJson());</span>
+<span class="fc bfc" id="L591" title="All 2 branches covered.">        long amountDue = summary != null ? summary.amountDue() : t.getAmountDue();</span>
+<span class="fc" id="L592">        return new DiningTableDto(</span>
+<span class="fc" id="L593">                t.getId(), t.getName(), t.getZone(), t.getSeats(), t.getStatus(),</span>
+<span class="fc" id="L594">                t.getX(), t.getY(), t.getMergedIntoId(), mergedWithIds,</span>
+<span class="fc" id="L595">                t.getSessionId(), openOrderIds, amountDue, openedAt</span>
+        );
+    }
+
+    private Map&lt;String, Object&gt; tableSnapshot(DiningTable t) {
+<span class="nc" id="L600">        Map&lt;String, Object&gt; map = new LinkedHashMap&lt;&gt;();</span>
+<span class="nc" id="L601">        map.put(&quot;name&quot;, t.getName());</span>
+<span class="nc" id="L602">        map.put(&quot;zone&quot;, t.getZone());</span>
+<span class="nc" id="L603">        map.put(&quot;seats&quot;, t.getSeats());</span>
+<span class="nc" id="L604">        map.put(&quot;x&quot;, t.getX());</span>
+<span class="nc" id="L605">        map.put(&quot;y&quot;, t.getY());</span>
+<span class="nc" id="L606">        return map;</span>
+    }
+
+    private List&lt;Long&gt; parseLongList(String json) {
+<span class="pc bpc" id="L610" title="2 of 4 branches missed.">        if (json == null || json.isBlank()) return List.of();</span>
+        try {
+<span class="fc" id="L612">            return objectMapper.readValue(json, new TypeReference&lt;List&lt;Long&gt;&gt;() {});</span>
+<span class="nc" id="L613">        } catch (Exception e) {</span>
+<span class="nc" id="L614">            return List.of();</span>
+        }
+    }
+
+    private String writeJson(Object obj) {
+        try {
+<span class="nc" id="L620">            return objectMapper.writeValueAsString(obj);</span>
+<span class="nc" id="L621">        } catch (Exception e) {</span>
+<span class="nc" id="L622">            return &quot;[]&quot;;</span>
+        }
+    }
+
+    private String generateQrToken() {
+<span class="nc" id="L627">        byte[] bytes = new byte[12];</span>
+<span class="nc" id="L628">        RANDOM.nextBytes(bytes);</span>
+<span class="nc" id="L629">        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

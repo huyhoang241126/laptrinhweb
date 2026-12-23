@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PickupSlotService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">PickupSlotService.java</span></div><h1>PickupSlotService.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.stereotype.Service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+
+/**
+ * Giữ chỗ khung giờ PICKUP trên Redis bằng script Lua nguyên tử (B8):
+ * khoá pickup:slot:{branchId}:{yyyyMMddHHmm}, EXPIRE đến hết khung + 1 giờ.
+ */
+@Service
+public class PickupSlotService {
+
+<span class="fc" id="L25">    private static final DateTimeFormatter SLOT_FMT = DateTimeFormatter.ofPattern(&quot;yyyyMMddHHmm&quot;);</span>
+
+<span class="fc" id="L27">    private static final DefaultRedisScript&lt;Long&gt; RESERVE_SCRIPT = new DefaultRedisScript&lt;&gt;(</span>
+            &quot;local current = tonumber(redis.call('GET', KEYS[1]) or '0') &quot; +
+            &quot;local max = tonumber(ARGV[1]) &quot; +
+            &quot;if current &gt;= max then return -1 end &quot; +
+            &quot;local nextVal = redis.call('INCR', KEYS[1]) &quot; +
+            &quot;redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2])) &quot; +
+            &quot;return nextVal&quot;,
+            Long.class
+    );
+
+<span class="fc" id="L37">    private static final DefaultRedisScript&lt;Long&gt; RELEASE_SCRIPT = new DefaultRedisScript&lt;&gt;(</span>
+            &quot;local current = tonumber(redis.call('GET', KEYS[1]) or '0') &quot; +
+            &quot;if current &lt;= 0 then return 0 end &quot; +
+            &quot;return redis.call('DECR', KEYS[1])&quot;,
+            Long.class
+    );
+
+    private final StringRedisTemplate redis;
+    private final Clock clock;
+
+<span class="nc" id="L47">    public PickupSlotService(StringRedisTemplate redis, Clock clock) {</span>
+<span class="nc" id="L48">        this.redis = redis;</span>
+<span class="nc" id="L49">        this.clock = clock;</span>
+<span class="nc" id="L50">    }</span>
+
+    public String slotKey(long branchId, OffsetDateTime slotStart) {
+<span class="nc" id="L53">        ZonedDateTime vn = slotStart.atZoneSameInstant(TimeUtil.VN_ZONE);</span>
+<span class="nc" id="L54">        return &quot;pickup:slot:&quot; + branchId + &quot;:&quot; + vn.format(SLOT_FMT);</span>
+    }
+
+    public String slotKey(long branchId, Instant slotStart) {
+<span class="nc" id="L58">        ZonedDateTime vn = slotStart.atZone(TimeUtil.VN_ZONE);</span>
+<span class="nc" id="L59">        return &quot;pickup:slot:&quot; + branchId + &quot;:&quot; + vn.format(SLOT_FMT);</span>
+    }
+
+    public int getCurrentCount(long branchId, OffsetDateTime slotStart) {
+<span class="nc" id="L63">        String raw = redis.opsForValue().get(slotKey(branchId, slotStart));</span>
+<span class="nc bnc" id="L64" title="All 4 branches missed.">        if (raw == null || raw.isBlank()) {</span>
+<span class="nc" id="L65">            return 0;</span>
+        }
+        try {
+<span class="nc" id="L68">            return Integer.parseInt(raw.trim());</span>
+<span class="nc" id="L69">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L70">            return 0;</span>
+        }
+    }
+
+    public String reserve(long branchId, OffsetDateTime slotStart, int slotMinutes, int maxOrdersPerSlot) {
+<span class="nc" id="L75">        String key = slotKey(branchId, slotStart);</span>
+<span class="nc" id="L76">        Instant expireAt = slotStart.toInstant().plus(Duration.ofMinutes(slotMinutes)).plus(Duration.ofHours(1));</span>
+<span class="nc" id="L77">        long ttlSeconds = Math.max(60L, Duration.between(clock.instant(), expireAt).getSeconds());</span>
+
+<span class="nc" id="L79">        Long result = redis.execute(</span>
+                RESERVE_SCRIPT,
+<span class="nc" id="L81">                List.of(key),</span>
+<span class="nc" id="L82">                String.valueOf(maxOrdersPerSlot),</span>
+<span class="nc" id="L83">                String.valueOf(ttlSeconds)</span>
+        );
+<span class="nc bnc" id="L85" title="All 4 branches missed.">        if (result == null || result &lt; 0) {</span>
+<span class="nc" id="L86">            throw new ApiException(ErrorCode.SLOT_FULL, &quot;Khung giờ nhận đã đầy&quot;);</span>
+        }
+<span class="nc" id="L88">        return key;</span>
+    }
+
+    public void release(String slotKey) {
+<span class="nc bnc" id="L92" title="All 4 branches missed.">        if (slotKey == null || slotKey.isBlank()) {</span>
+<span class="nc" id="L93">            return;</span>
+        }
+        try {
+<span class="nc" id="L96">            redis.execute(RELEASE_SCRIPT, List.of(slotKey));</span>
+<span class="nc" id="L97">        } catch (Exception ignored) {</span>
+<span class="nc" id="L98">        }</span>
+<span class="nc" id="L99">    }</span>
+
+    public void release(long branchId, Instant pickupAt) {
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        if (pickupAt == null) {</span>
+<span class="nc" id="L103">            return;</span>
+        }
+<span class="nc" id="L105">        release(slotKey(branchId, pickupAt));</span>
+<span class="nc" id="L106">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

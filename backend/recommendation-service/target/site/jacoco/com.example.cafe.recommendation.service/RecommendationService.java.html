@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RecommendationService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">recommendation-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.recommendation.service</a> &gt; <span class="el_source">RecommendationService.java</span></div><h1>RecommendationService.java</h1><pre class="source lang-java linenums">package com.example.cafe.recommendation.service;
+
+import com.cafe.common.util.TimeUtil;
+import com.example.cafe.recommendation.client.ProductClient;
+import com.example.cafe.recommendation.client.ProductClient.ProductSummaryDto;
+import com.example.cafe.recommendation.client.ProductClient.SummariesRequest;
+import com.example.cafe.recommendation.config.CacheConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
+import org.springframework.stereotype.Service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class RecommendationService {
+
+<span class="fc" id="L30">    private static final Logger log = LoggerFactory.getLogger(RecommendationService.class);</span>
+
+    public static final String POPULAR_KEY_PREFIX = &quot;reco:popular:&quot;;
+    public static final String USER_KEY_PREFIX = &quot;reco:user:&quot;;
+    public static final String EVENT_KEY_PREFIX = &quot;evt:recommendation:&quot;;
+
+<span class="fc" id="L36">    public static final Duration EVENT_TTL = Duration.ofDays(7);</span>
+<span class="fc" id="L37">    public static final Duration POPULAR_TTL = Duration.ofDays(10);</span>
+<span class="fc" id="L38">    public static final Duration USER_TTL = Duration.ofDays(90);</span>
+    public static final int POPULAR_WINDOW_DAYS = 7;
+
+    private static final int MAX_LIMIT = 50;
+<span class="fc" id="L42">    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern(&quot;yyyyMMdd&quot;);</span>
+
+<span class="fc" id="L44">    public record OrderItemQuantity(Long productId, int quantity) {}</span>
+
+    private final StringRedisTemplate redisTemplate;
+    private final ProductClient productClient;
+    private final Clock clock;
+
+    public RecommendationService(StringRedisTemplate redisTemplate,
+                                 ProductClient productClient,
+<span class="fc" id="L52">                                 Clock clock) {</span>
+<span class="fc" id="L53">        this.redisTemplate = redisTemplate;</span>
+<span class="fc" id="L54">        this.productClient = productClient;</span>
+<span class="fc" id="L55">        this.clock = clock;</span>
+<span class="fc" id="L56">    }</span>
+
+    /**
+     * Cập nhật điểm bán chạy theo ngày (Asia/Ho_Chi_Minh) và theo người dùng,
+     * đảm bảo idempotent qua Redis SET NX evt:recommendation:{eventId} TTL 7 ngày.
+     */
+    public boolean recordOrderItems(String eventId,
+                                    OffsetDateTime occurredAt,
+                                    Long customerId,
+                                    List&lt;OrderItemQuantity&gt; items) {
+<span class="pc bpc" id="L66" title="2 of 4 branches missed.">        if (eventId == null || eventId.isBlank()) {</span>
+<span class="nc" id="L67">            log.warn(&quot;Skipping recommendation update without eventId&quot;);</span>
+<span class="nc" id="L68">            return false;</span>
+        }
+<span class="fc" id="L70">        String eventKey = EVENT_KEY_PREFIX + eventId;</span>
+<span class="fc" id="L71">        Boolean isNew = redisTemplate.opsForValue().setIfAbsent(eventKey, &quot;1&quot;, EVENT_TTL);</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (Boolean.FALSE.equals(isNew)) {</span>
+<span class="fc" id="L73">            log.debug(&quot;Duplicate order event skipped for recommendation: eventId={}&quot;, eventId);</span>
+<span class="fc" id="L74">            return false;</span>
+        }
+
+<span class="pc bpc" id="L77" title="2 of 4 branches missed.">        if (items == null || items.isEmpty()) {</span>
+<span class="nc" id="L78">            return true;</span>
+        }
+
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        LocalDate vnDate = occurredAt != null</span>
+<span class="fc" id="L82">                ? occurredAt.atZoneSameInstant(TimeUtil.VN_ZONE).toLocalDate()</span>
+<span class="pc" id="L83">                : LocalDate.now(clock.withZone(TimeUtil.VN_ZONE));</span>
+<span class="fc" id="L84">        String popularKey = POPULAR_KEY_PREFIX + DATE_FORMATTER.format(vnDate);</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        String userKey = customerId != null ? USER_KEY_PREFIX + customerId : null;</span>
+
+<span class="fc" id="L87">        boolean updated = false;</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        for (OrderItemQuantity item : items) {</span>
+<span class="pc bpc" id="L89" title="3 of 6 branches missed.">            if (item == null || item.productId() == null || item.quantity() &lt;= 0) {</span>
+<span class="nc" id="L90">                continue;</span>
+            }
+<span class="fc" id="L92">            String member = String.valueOf(item.productId());</span>
+<span class="fc" id="L93">            redisTemplate.opsForZSet().incrementScore(popularKey, member, item.quantity());</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">            if (userKey != null) {</span>
+<span class="fc" id="L95">                redisTemplate.opsForZSet().incrementScore(userKey, member, item.quantity());</span>
+            }
+<span class="fc" id="L97">            updated = true;</span>
+<span class="fc" id="L98">        }</span>
+
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">        if (updated) {</span>
+<span class="fc" id="L101">            redisTemplate.expire(popularKey, POPULAR_TTL);</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">            if (userKey != null) {</span>
+<span class="fc" id="L103">                redisTemplate.expire(userKey, USER_TTL);</span>
+            }
+        }
+<span class="fc" id="L106">        return true;</span>
+    }
+
+    @Cacheable(
+            cacheNames = CacheConfig.POPULAR_CACHE,
+            key = &quot;(#categoryId == null ? 'all' : #categoryId) + ':' + #limit&quot;,
+            unless = &quot;#result == null || #result.isEmpty()&quot;
+    )
+    public List&lt;ProductSummaryDto&gt; getPopular(int limit, Long categoryId) {
+<span class="fc" id="L115">        int effectiveLimit = normalizeLimit(limit, 8);</span>
+<span class="fc" id="L116">        List&lt;Long&gt; rankedIds = getPopularProductIds();</span>
+<span class="fc" id="L117">        return fetchAndFilterSummaries(rankedIds, categoryId, null, effectiveLimit);</span>
+    }
+
+    public List&lt;ProductSummaryDto&gt; getForYou(Long userId, int limit) {
+<span class="fc" id="L121">        int effectiveLimit = normalizeLimit(limit, 8);</span>
+<span class="pc bpc" id="L122" title="1 of 2 branches missed.">        List&lt;Long&gt; rankedIds = userId != null ? getUserProductIds(userId) : List.of();</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        if (rankedIds.isEmpty()) {</span>
+<span class="fc" id="L124">            rankedIds = getPopularProductIds();</span>
+        }
+<span class="fc" id="L126">        return fetchAndFilterSummaries(rankedIds, null, null, effectiveLimit);</span>
+    }
+
+    public List&lt;ProductSummaryDto&gt; getSimilar(Long productId, int limit) {
+<span class="fc" id="L130">        int effectiveLimit = normalizeLimit(limit, 4);</span>
+<span class="fc" id="L131">        List&lt;Long&gt; rankedIds = getPopularProductIds();</span>
+<span class="fc" id="L132">        return fetchAndFilterSummaries(rankedIds, null, productId, effectiveLimit);</span>
+    }
+
+    List&lt;Long&gt; getPopularProductIds() {
+<span class="fc" id="L136">        LocalDate today = LocalDate.now(clock.withZone(TimeUtil.VN_ZONE));</span>
+<span class="fc" id="L137">        Map&lt;Long, Double&gt; scores = new HashMap&lt;&gt;();</span>
+        try {
+<span class="fc bfc" id="L139" title="All 2 branches covered.">            for (int i = 0; i &lt; POPULAR_WINDOW_DAYS; i++) {</span>
+<span class="fc" id="L140">                String key = POPULAR_KEY_PREFIX + DATE_FORMATTER.format(today.minusDays(i));</span>
+<span class="fc" id="L141">                Set&lt;ZSetOperations.TypedTuple&lt;String&gt;&gt; tuples =</span>
+<span class="fc" id="L142">                        redisTemplate.opsForZSet().reverseRangeWithScores(key, 0, -1);</span>
+<span class="pc bpc" id="L143" title="1 of 4 branches missed.">                if (tuples == null || tuples.isEmpty()) {</span>
+<span class="fc" id="L144">                    continue;</span>
+                }
+<span class="fc bfc" id="L146" title="All 2 branches covered.">                for (ZSetOperations.TypedTuple&lt;String&gt; tuple : tuples) {</span>
+<span class="pc bpc" id="L147" title="3 of 6 branches missed.">                    if (tuple == null || tuple.getValue() == null || tuple.getScore() == null) {</span>
+<span class="nc" id="L148">                        continue;</span>
+                    }
+<span class="fc" id="L150">                    Long productId = parseProductId(tuple.getValue());</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">                    if (productId != null) {</span>
+<span class="fc" id="L152">                        scores.merge(productId, tuple.getScore(), Double::sum);</span>
+                    }
+<span class="fc" id="L154">                }</span>
+            }
+<span class="nc" id="L156">        } catch (Exception e) {</span>
+<span class="nc" id="L157">            log.warn(&quot;Failed to read popular scores from Redis: {}&quot;, e.getMessage());</span>
+<span class="nc" id="L158">            return List.of();</span>
+<span class="fc" id="L159">        }</span>
+
+<span class="fc" id="L161">        return scores.entrySet().stream()</span>
+<span class="fc" id="L162">                .sorted(Comparator.&lt;Map.Entry&lt;Long, Double&gt;&gt;comparingDouble(Map.Entry::getValue).reversed()</span>
+<span class="fc" id="L163">                        .thenComparingLong(Map.Entry::getKey))</span>
+<span class="fc" id="L164">                .map(Map.Entry::getKey)</span>
+<span class="fc" id="L165">                .toList();</span>
+    }
+
+    List&lt;Long&gt; getUserProductIds(Long userId) {
+<span class="fc" id="L169">        String key = USER_KEY_PREFIX + userId;</span>
+        try {
+<span class="fc" id="L171">            Set&lt;String&gt; members = redisTemplate.opsForZSet().reverseRange(key, 0, 99);</span>
+<span class="pc bpc" id="L172" title="1 of 4 branches missed.">            if (members == null || members.isEmpty()) {</span>
+<span class="fc" id="L173">                return List.of();</span>
+            }
+<span class="fc" id="L175">            List&lt;Long&gt; ids = new ArrayList&lt;&gt;(members.size());</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">            for (String member : members) {</span>
+<span class="fc" id="L177">                Long productId = parseProductId(member);</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">                if (productId != null) {</span>
+<span class="fc" id="L179">                    ids.add(productId);</span>
+                }
+<span class="fc" id="L181">            }</span>
+<span class="fc" id="L182">            return ids;</span>
+<span class="nc" id="L183">        } catch (Exception e) {</span>
+<span class="nc" id="L184">            log.warn(&quot;Failed to read user recommendation scores from Redis for userId={}: {}&quot;, userId, e.getMessage());</span>
+<span class="nc" id="L185">            return List.of();</span>
+        }
+    }
+
+    private List&lt;ProductSummaryDto&gt; fetchAndFilterSummaries(List&lt;Long&gt; rankedIds,
+                                                            Long categoryId,
+                                                            Long excludeProductId,
+                                                            int limit) {
+<span class="pc bpc" id="L193" title="2 of 4 branches missed.">        if (rankedIds == null || rankedIds.isEmpty()) {</span>
+<span class="nc" id="L194">            return List.of();</span>
+        }
+<span class="fc" id="L196">        List&lt;Long&gt; candidateIds = rankedIds.stream()</span>
+<span class="pc bpc" id="L197" title="1 of 4 branches missed.">                .filter(id -&gt; id != null &amp;&amp; !id.equals(excludeProductId))</span>
+<span class="fc" id="L198">                .toList();</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        if (candidateIds.isEmpty()) {</span>
+<span class="nc" id="L200">            return List.of();</span>
+        }
+
+        List&lt;ProductSummaryDto&gt; summaries;
+        try {
+<span class="fc" id="L205">            summaries = productClient.summaries(new SummariesRequest(candidateIds));</span>
+<span class="fc" id="L206">        } catch (Exception e) {</span>
+<span class="fc" id="L207">            log.warn(&quot;product-service unavailable when fetching summaries for recommendations: {}&quot;, e.getMessage());</span>
+<span class="fc" id="L208">            return List.of();</span>
+<span class="fc" id="L209">        }</span>
+
+<span class="pc bpc" id="L211" title="2 of 4 branches missed.">        if (summaries == null || summaries.isEmpty()) {</span>
+<span class="nc" id="L212">            return List.of();</span>
+        }
+
+<span class="fc" id="L215">        Map&lt;Long, ProductSummaryDto&gt; byId = new HashMap&lt;&gt;(summaries.size());</span>
+<span class="fc bfc" id="L216" title="All 2 branches covered.">        for (ProductSummaryDto summary : summaries) {</span>
+<span class="pc bpc" id="L217" title="2 of 4 branches missed.">            if (summary != null &amp;&amp; summary.id() != null) {</span>
+<span class="fc" id="L218">                byId.put(summary.id(), summary);</span>
+            }
+<span class="fc" id="L220">        }</span>
+
+<span class="fc" id="L222">        List&lt;ProductSummaryDto&gt; result = new ArrayList&lt;&gt;(Math.min(limit, candidateIds.size()));</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">        for (Long id : candidateIds) {</span>
+<span class="fc" id="L224">            ProductSummaryDto summary = byId.get(id);</span>
+<span class="pc bpc" id="L225" title="1 of 4 branches missed.">            if (summary == null || !summary.available()) {</span>
+<span class="fc" id="L226">                continue;</span>
+            }
+<span class="fc bfc" id="L228" title="All 4 branches covered.">            if (categoryId != null &amp;&amp; !categoryId.equals(summary.categoryId())) {</span>
+<span class="fc" id="L229">                continue;</span>
+            }
+<span class="fc" id="L231">            result.add(summary);</span>
+<span class="pc bpc" id="L232" title="1 of 2 branches missed.">            if (result.size() &gt;= limit) {</span>
+<span class="nc" id="L233">                break;</span>
+            }
+<span class="fc" id="L235">        }</span>
+<span class="fc" id="L236">        return result;</span>
+    }
+
+    private static int normalizeLimit(int limit, int defaultLimit) {
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">        if (limit &lt;= 0) {</span>
+<span class="nc" id="L241">            return defaultLimit;</span>
+        }
+<span class="fc" id="L243">        return Math.min(limit, MAX_LIMIT);</span>
+    }
+
+    private static Long parseProductId(String raw) {
+        try {
+<span class="fc" id="L248">            return Long.parseLong(raw);</span>
+<span class="nc" id="L249">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L250">            return null;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

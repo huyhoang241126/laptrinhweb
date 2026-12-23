@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApprovalService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.service</a> &gt; <span class="el_source">ApprovalService.java</span></div><h1>ApprovalService.java</h1><pre class="source lang-java linenums"><span class="fc" id="L1">package com.example.cafe.user.service;</span>
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.example.cafe.user.dto.Dtos.ApprovalCode;
+import com.example.cafe.user.dto.Dtos.ApprovalRequest;
+import com.example.cafe.user.dto.Dtos.ApprovalVerifyRequest;
+import com.example.cafe.user.entity.UserEntity;
+import com.example.cafe.user.event.UserEventPublisher;
+import com.example.cafe.user.repository.UserRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.format.DateTimeFormatter;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class ApprovalService {
+<span class="fc" id="L28">    private static final Logger log = LoggerFactory.getLogger(ApprovalService.class);</span>
+
+    public static final String KEY_PREFIX = &quot;approval:&quot;;
+<span class="fc" id="L31">    public static final Duration TTL = Duration.ofSeconds(300);</span>
+<span class="fc" id="L32">    private static final Set&lt;String&gt; VALID_PURPOSES = Set.of(&quot;CANCEL_PAID_ORDER&quot;, &quot;REFUND&quot;);</span>
+
+    public record ApprovalPayload(String purpose, long orderId, long issuerId) {}
+
+    private final StringRedisTemplate redis;
+    private final ObjectMapper objectMapper;
+    private final UserEventPublisher events;
+    private final UserRepository users;
+    private final Clock clock;
+<span class="fc" id="L41">    private final SecureRandom random = new SecureRandom();</span>
+
+<span class="fc" id="L43">    public ApprovalService(StringRedisTemplate redis,</span>
+                           ObjectMapper objectMapper,
+                           UserEventPublisher events,
+                           UserRepository users,
+                           Clock clock) {
+<span class="fc" id="L48">        this.redis = redis;</span>
+<span class="fc" id="L49">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L50">        this.events = events;</span>
+<span class="fc" id="L51">        this.users = users;</span>
+<span class="fc" id="L52">        this.clock = clock;</span>
+<span class="fc" id="L53">    }</span>
+
+    public ApprovalCode issue(ApprovalRequest req, AuthContext actor) {
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        if (!VALID_PURPOSES.contains(req.purpose())) {</span>
+<span class="fc" id="L57">            throw ApiException.validation(&quot;Mục đích xác nhận không hợp lệ: &quot; + req.purpose());</span>
+        }
+<span class="pc bpc" id="L59" title="2 of 4 branches missed.">        long issuerId = (actor != null &amp;&amp; actor.userId() != null) ? actor.userId() : 0L;</span>
+        String value;
+        try {
+<span class="fc" id="L62">            value = objectMapper.writeValueAsString(new ApprovalPayload(req.purpose(), req.orderId(), issuerId));</span>
+<span class="pc" id="L63">        } catch (Exception e) {</span>
+<span class="nc" id="L64">            throw new ApiException(ErrorCode.INTERNAL_ERROR, &quot;Không thể tạo mã xác nhận&quot;);</span>
+        }
+
+<span class="fc" id="L67">        String code = null;</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">        for (int i = 0; i &lt; 10; i++) {</span>
+<span class="fc" id="L69">            String candidate = String.format(&quot;%06d&quot;, random.nextInt(1_000_000));</span>
+<span class="fc" id="L70">            Boolean ok = redis.opsForValue().setIfAbsent(KEY_PREFIX + candidate, value, TTL);</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">            if (Boolean.TRUE.equals(ok)) {</span>
+<span class="fc" id="L72">                code = candidate;</span>
+<span class="fc" id="L73">                break;</span>
+            }
+        }
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">        if (code == null) {</span>
+<span class="nc" id="L77">            throw new ApiException(ErrorCode.INTERNAL_ERROR, &quot;Không thể tạo mã xác nhận&quot;);</span>
+        }
+
+<span class="fc" id="L80">        String expiresAt = TimeUtil.nowVn(clock).plus(TTL).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);</span>
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        String actorName = issuerId &gt; 0</span>
+<span class="fc" id="L82">                ? users.findById(issuerId).map(UserEntity::getFullName).orElse(null)</span>
+<span class="nc" id="L83">                : null;</span>
+<span class="fc" id="L84">        events.publishAudit(</span>
+<span class="fc" id="L85">                actor,</span>
+<span class="fc" id="L86">                actorName,</span>
+<span class="fc" id="L87">                &quot;APPROVAL_ISSUED&quot;,</span>
+<span class="fc" id="L88">                &quot;ORDER&quot;,</span>
+<span class="fc" id="L89">                String.valueOf(req.orderId()),</span>
+<span class="fc" id="L90">                null,</span>
+<span class="fc" id="L91">                Map.of(&quot;purpose&quot;, req.purpose(), &quot;orderId&quot;, req.orderId(), &quot;issuerId&quot;, issuerId),</span>
+<span class="fc" id="L92">                null);</span>
+<span class="fc" id="L93">        log.info(&quot;Issued approval for purpose={} orderId={} issuerId={}&quot;, req.purpose(), req.orderId(), issuerId);</span>
+<span class="fc" id="L94">        return new ApprovalCode(code, req.purpose(), req.orderId(), expiresAt);</span>
+    }
+
+    public void consume(ApprovalVerifyRequest req) {
+<span class="fc" id="L98">        String key = KEY_PREFIX + req.code().trim();</span>
+<span class="fc" id="L99">        String val = redis.opsForValue().getAndDelete(key);</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        if (val == null) {</span>
+<span class="fc" id="L101">            throw new ApiException(ErrorCode.APPROVAL_INVALID, &quot;Mã xác nhận không hợp lệ, đã hết hạn hoặc đã sử dụng&quot;);</span>
+        }
+        try {
+<span class="fc" id="L104">            ApprovalPayload payload = objectMapper.readValue(val, ApprovalPayload.class);</span>
+<span class="fc bfc" id="L105" title="All 4 branches covered.">            if (!req.purpose().equals(payload.purpose()) || payload.orderId() != req.orderId()) {</span>
+<span class="fc" id="L106">                throw new ApiException(ErrorCode.APPROVAL_INVALID, &quot;Mã xác nhận không khớp mục đích hoặc đơn hàng&quot;);</span>
+            }
+<span class="fc" id="L108">        } catch (ApiException e) {</span>
+<span class="fc" id="L109">            throw e;</span>
+<span class="nc" id="L110">        } catch (Exception e) {</span>
+<span class="nc" id="L111">            throw new ApiException(ErrorCode.APPROVAL_INVALID, &quot;Mã xác nhận không hợp lệ, đã hết hạn hoặc đã sử dụng&quot;);</span>
+        }
+<span class="fc" id="L113">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

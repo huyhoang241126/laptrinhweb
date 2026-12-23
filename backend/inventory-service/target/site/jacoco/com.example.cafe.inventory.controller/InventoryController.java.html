@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.controller</a> &gt; <span class="el_source">InventoryController.java</span></div><h1>InventoryController.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.controller;
+
+import com.cafe.common.security.RequirePerm;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.inventory.dto.InventoryDtos.*;
+import com.example.cafe.inventory.service.InventoryService;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping(&quot;/api/inventory&quot;)
+@RequirePerm(&quot;INVENTORY_MANAGE&quot;)
+public class InventoryController {
+
+    private final InventoryService inventoryService;
+
+<span class="fc" id="L24">    public InventoryController(InventoryService inventoryService) {</span>
+<span class="fc" id="L25">        this.inventoryService = inventoryService;</span>
+<span class="fc" id="L26">    }</span>
+
+    // --- Ingredients ---
+
+    @GetMapping(&quot;/ingredients&quot;)
+    public List&lt;IngredientDto&gt; listIngredients(
+            @RequestParam(name = &quot;status&quot;, required = false) IngredientStatus status,
+            @RequestParam(name = &quot;q&quot;, required = false) String q
+    ) {
+<span class="nc" id="L35">        return inventoryService.listIngredients(status, q);</span>
+    }
+
+    @GetMapping(&quot;/ingredients/{id}&quot;)
+    public IngredientDto getIngredient(@PathVariable Long id) {
+<span class="nc" id="L40">        return inventoryService.getIngredient(id);</span>
+    }
+
+    @PostMapping(&quot;/ingredients&quot;)
+    public ResponseEntity&lt;IngredientDto&gt; createIngredient(@Valid @RequestBody CreateIngredientRequest req) {
+<span class="nc" id="L45">        return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.createIngredient(req));</span>
+    }
+
+    @PutMapping(&quot;/ingredients/{id}&quot;)
+    public IngredientDto updateIngredient(@PathVariable Long id,
+                                          @Valid @RequestBody UpdateIngredientRequest req) {
+<span class="nc" id="L51">        return inventoryService.updateIngredient(id, req);</span>
+    }
+
+    @DeleteMapping(&quot;/ingredients/{id}&quot;)
+    public ResponseEntity&lt;Void&gt; deleteIngredient(@PathVariable Long id) {
+<span class="nc" id="L56">        inventoryService.deleteIngredient(id);</span>
+<span class="nc" id="L57">        return ResponseEntity.noContent().build();</span>
+    }
+
+    @GetMapping(&quot;/ingredients/{id}/batches&quot;)
+    public List&lt;StockBatchDto&gt; listBatches(@PathVariable Long id) {
+<span class="nc" id="L62">        return inventoryService.listBatches(id);</span>
+    }
+
+    // --- Suppliers ---
+
+    @GetMapping(&quot;/suppliers&quot;)
+    public List&lt;SupplierDto&gt; listSuppliers() {
+<span class="nc" id="L69">        return inventoryService.listSuppliers();</span>
+    }
+
+    @GetMapping(&quot;/suppliers/{id}&quot;)
+    public SupplierDto getSupplier(@PathVariable Long id) {
+<span class="nc" id="L74">        return inventoryService.getSupplier(id);</span>
+    }
+
+    @PostMapping(&quot;/suppliers&quot;)
+    public ResponseEntity&lt;SupplierDto&gt; createSupplier(@Valid @RequestBody SupplierRequest req) {
+<span class="nc" id="L79">        return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.createSupplier(req));</span>
+    }
+
+    @PutMapping(&quot;/suppliers/{id}&quot;)
+    public SupplierDto updateSupplier(@PathVariable Long id,
+                                      @Valid @RequestBody SupplierRequest req) {
+<span class="nc" id="L85">        return inventoryService.updateSupplier(id, req);</span>
+    }
+
+    // --- Receipts ---
+
+    @GetMapping(&quot;/receipts&quot;)
+    public List&lt;StockReceiptDto&gt; listReceipts() {
+<span class="nc" id="L92">        return inventoryService.listReceipts();</span>
+    }
+
+    @PostMapping(&quot;/receipts&quot;)
+    public ResponseEntity&lt;StockReceiptDto&gt; createReceipt(@Valid @RequestBody CreateReceiptRequest req,
+                                                         AuthContext auth) {
+<span class="nc" id="L98">        return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.createReceipt(req, auth));</span>
+    }
+
+    // --- Stocktakes ---
+
+    @GetMapping(&quot;/stocktakes&quot;)
+    public List&lt;StocktakeDto&gt; listStocktakes() {
+<span class="nc" id="L105">        return inventoryService.listStocktakes();</span>
+    }
+
+    @PostMapping(&quot;/stocktakes&quot;)
+    public ResponseEntity&lt;StocktakeDto&gt; createStocktake(@Valid @RequestBody CreateStocktakeRequest req,
+                                                        AuthContext auth) {
+<span class="nc" id="L111">        return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.createStocktake(req, auth));</span>
+    }
+
+    @PostMapping(&quot;/stocktakes/{id}/confirm&quot;)
+    public StocktakeDto confirmStocktake(@PathVariable Long id, AuthContext auth) {
+<span class="nc" id="L116">        return inventoryService.confirmStocktake(id, auth);</span>
+    }
+
+    // --- Waste ---
+
+    @PostMapping(&quot;/waste&quot;)
+    public ResponseEntity&lt;StockMovementDto&gt; recordWaste(@Valid @RequestBody CreateWasteRequest req) {
+<span class="nc" id="L123">        return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.recordWaste(req));</span>
+    }
+
+    // --- Recipes ---
+
+    @GetMapping(&quot;/recipes/{productId}&quot;)
+    public RecipeDto getRecipe(@PathVariable Long productId) {
+<span class="nc" id="L130">        return inventoryService.getRecipe(productId);</span>
+    }
+
+    @PutMapping(&quot;/recipes/{productId}&quot;)
+    public RecipeDto updateRecipe(@PathVariable Long productId,
+                                  @Valid @RequestBody UpdateRecipeRequest req) {
+<span class="nc" id="L136">        return inventoryService.upsertRecipe(productId, req);</span>
+    }
+
+    // --- Movements ---
+
+    @GetMapping(&quot;/movements&quot;)
+    public PageResponse&lt;StockMovementDto&gt; listMovements(
+            @RequestParam(name = &quot;ingredientId&quot;, required = false) Long ingredientId,
+            @RequestParam(name = &quot;type&quot;, required = false) MovementType type,
+            @RequestParam(name = &quot;from&quot;, required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(name = &quot;to&quot;, required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(name = &quot;page&quot;, defaultValue = &quot;0&quot;) int page,
+            @RequestParam(name = &quot;size&quot;, defaultValue = &quot;20&quot;) int size
+    ) {
+<span class="nc" id="L150">        return inventoryService.listMovements(ingredientId, type, from, to, page, size);</span>
+    }
+
+    // --- Alerts ---
+
+    @GetMapping(&quot;/alerts&quot;)
+    public List&lt;InventoryAlertDto&gt; listAlerts(
+            @RequestParam(name = &quot;acknowledged&quot;, required = false) Boolean acknowledged
+    ) {
+<span class="nc" id="L159">        return inventoryService.listAlerts(acknowledged);</span>
+    }
+
+    @PostMapping(&quot;/alerts/{id}/ack&quot;)
+    public InventoryAlertDto acknowledgeAlert(@PathVariable Long id, AuthContext auth) {
+<span class="nc" id="L164">        return inventoryService.acknowledgeAlert(id, auth);</span>
+    }
+
+    // --- Variance ---
+
+    @GetMapping(&quot;/variance&quot;)
+    public List&lt;VarianceRowDto&gt; getVariance(
+            @RequestParam(name = &quot;from&quot;, required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(name = &quot;to&quot;, required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
+    ) {
+<span class="nc" id="L174">        return inventoryService.getVarianceReport(from, to);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

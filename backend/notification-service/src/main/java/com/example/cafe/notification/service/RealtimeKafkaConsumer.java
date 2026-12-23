@@ -39,6 +39,12 @@ public class RealtimeKafkaConsumer {
     public static final String TABLE_CONSUMER_ID = "notification-table-consumer";
     public static final String MENU_CONSUMER_ID = "notification-menu-consumer";
     public static final String PAYMENT_CONSUMER_ID = "notification-payment-consumer";
+    public static final String INVENTORY_CONSUMER_ID = "notification-inventory-consumer";
+    public static final String REVIEW_CONSUMER_ID = "notification-review-consumer";
+    public static final String HR_CONSUMER_ID = "notification-hr-consumer";
+    public static final String CAMPAIGN_CONSUMER_ID = "notification-campaign-consumer";
+
+    public static final long SHIFT_VARIANCE_ALERT_THRESHOLD = 50_000L;
 
     private static final Set<String> NOTIFY_ORDER_STATUSES = Set.of(
             "CONFIRMED", "READY", "DELIVERING", "COMPLETED", "REJECTED", "CANCELLED"
@@ -109,6 +115,50 @@ public class RealtimeKafkaConsumer {
     @Transactional
     public void onPaymentEvent(String message) throws Exception {
         processEnvelope(message, PAYMENT_CONSUMER_ID, this::handlePaymentEvent);
+    }
+
+    @KafkaListener(
+            id = INVENTORY_CONSUMER_ID,
+            topics = Topics.INVENTORY_EVENTS,
+            groupId = "${spring.kafka.consumer.group-id:notification-service}",
+            containerFactory = "kafkaListenerContainerFactory"
+    )
+    @Transactional
+    public void onInventoryEvent(String message) throws Exception {
+        processEnvelope(message, INVENTORY_CONSUMER_ID, this::handleInventoryEvent);
+    }
+
+    @KafkaListener(
+            id = REVIEW_CONSUMER_ID,
+            topics = Topics.REVIEW_EVENTS,
+            groupId = "${spring.kafka.consumer.group-id:notification-service}",
+            containerFactory = "kafkaListenerContainerFactory"
+    )
+    @Transactional
+    public void onReviewEvent(String message) throws Exception {
+        processEnvelope(message, REVIEW_CONSUMER_ID, this::handleReviewEvent);
+    }
+
+    @KafkaListener(
+            id = HR_CONSUMER_ID,
+            topics = Topics.HR_EVENTS,
+            groupId = "${spring.kafka.consumer.group-id:notification-service}",
+            containerFactory = "kafkaListenerContainerFactory"
+    )
+    @Transactional
+    public void onHrEvent(String message) throws Exception {
+        processEnvelope(message, HR_CONSUMER_ID, this::handleHrEvent);
+    }
+
+    @KafkaListener(
+            id = CAMPAIGN_CONSUMER_ID,
+            topics = Topics.CAMPAIGN_EVENTS,
+            groupId = "${spring.kafka.consumer.group-id:notification-service}",
+            containerFactory = "kafkaListenerContainerFactory"
+    )
+    @Transactional
+    public void onCampaignEvent(String message) throws Exception {
+        processEnvelope(message, CAMPAIGN_CONSUMER_ID, this::handleCampaignEvent);
     }
 
     @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Ho_Chi_Minh")
@@ -288,25 +338,207 @@ public class RealtimeKafkaConsumer {
         }
     }
 
-    private void handlePaymentEvent(EventEnvelope<JsonNode> envelope) {
+    private void handlePaymentEvent(EventEnvelope<JsonNode> envelope) throws Exception {
         JsonNode payload = envelope.payload();
         if (payload == null || payload.isNull()) return;
 
-        if (EventPayloads.PAYMENT_COMPLETED.equals(envelope.eventType())) {
-            Long customerId = longVal(payload, "customerId");
-            Long orderId = longVal(payload, "orderId");
-            String orderCode = text(payload, "orderCode");
-            if (customerId != null && customerId > 0) {
+        switch (envelope.eventType()) {
+            case EventPayloads.PAYMENT_COMPLETED -> {
+                Long customerId = longVal(payload, "customerId");
+                Long orderId = longVal(payload, "orderId");
+                String orderCode = text(payload, "orderCode");
+                if (customerId != null && customerId > 0) {
+                    notificationService.createAndPush(
+                            customerId,
+                            NotificationType.ORDER_STATUS,
+                            "Thanh toán thành công " + nonNull(orderCode),
+                            "Đơn hàng " + nonNull(orderCode) + " đã được thanh toán",
+                            orderId != null ? "/orders/" + orderId : "/orders"
+                    );
+                }
+            }
+            case EventPayloads.REFUND_REQUESTED -> {
+                EventPayloads.RefundEventPayload p = objectMapper.treeToValue(
+                        payload, EventPayloads.RefundEventPayload.class);
+                notificationService.notifyPermissionHolders(
+                        "REFUND_EXECUTE",
+                        NotificationType.REFUND,
+                        "Yêu cầu hoàn tiền " + nonNull(p.orderCode()),
+                        "Yêu cầu hoàn " + p.amount() + "đ cho đơn " + nonNull(p.orderCode()),
+                        "/staff/refunds"
+                );
+            }
+            case EventPayloads.REFUND_PROCESSED -> {
+                EventPayloads.RefundEventPayload p = objectMapper.treeToValue(
+                        payload, EventPayloads.RefundEventPayload.class);
+                if (p.customerId() != null && p.customerId() > 0) {
+                    notificationService.createAndPush(
+                            p.customerId(),
+                            NotificationType.REFUND,
+                            "Hoàn tiền thành công " + nonNull(p.orderCode()),
+                            "Đã hoàn " + p.amount() + "đ cho đơn " + nonNull(p.orderCode()),
+                            "/orders/" + p.orderId()
+                    );
+                }
+            }
+            case EventPayloads.REFUND_REJECTED -> {
+                EventPayloads.RefundEventPayload p = objectMapper.treeToValue(
+                        payload, EventPayloads.RefundEventPayload.class);
+                if (p.customerId() != null && p.customerId() > 0) {
+                    notificationService.createAndPush(
+                            p.customerId(),
+                            NotificationType.REFUND,
+                            "Từ chối hoàn tiền " + nonNull(p.orderCode()),
+                            "Yêu cầu hoàn tiền cho đơn " + nonNull(p.orderCode()) + " đã bị từ chối",
+                            "/orders/" + p.orderId()
+                    );
+                }
+            }
+            case EventPayloads.SHIFT_CLOSED -> {
+                EventPayloads.ShiftEventPayload p = objectMapper.treeToValue(
+                        payload, EventPayloads.ShiftEventPayload.class);
+                if (p.variance() != null && Math.abs(p.variance()) > SHIFT_VARIANCE_ALERT_THRESHOLD) {
+                    notificationService.notifyPermissionHolders(
+                            "SHIFT_VIEW_ALL",
+                            NotificationType.SHIFT,
+                            "Lệch tiền ca thu ngân #" + p.shiftId(),
+                            "Ca của " + nonNull(p.cashierName()) + " lệch " + p.variance() + "đ",
+                            "/staff/shifts/" + p.shiftId()
+                    );
+                }
+            }
+            default -> log.debug("Ignored payment.events eventType={}", envelope.eventType());
+        }
+    }
+
+    private void handleInventoryEvent(EventEnvelope<JsonNode> envelope) throws Exception {
+        JsonNode payload = envelope.payload();
+        if (payload == null || payload.isNull()) return;
+
+        if (EventPayloads.STOCK_ALERT.equals(envelope.eventType())) {
+            EventPayloads.StockAlertPayload p = objectMapper.treeToValue(
+                    payload, EventPayloads.StockAlertPayload.class);
+            String title = "Cảnh báo kho: " + nonNull(p.ingredientName());
+            String body = (p.message() != null && !p.message().isBlank())
+                    ? p.message()
+                    : "Nguyên liệu " + nonNull(p.ingredientName()) + " (" + nonNull(p.type()) + ")";
+
+            notificationService.notifyPermissionHolders(
+                    "INVENTORY_MANAGE",
+                    NotificationType.LOW_STOCK,
+                    title,
+                    body,
+                    "/staff/inventory/alerts"
+            );
+            sseHub.publishInventoryAlert(payload);
+        } else {
+            log.debug("Ignored inventory.events eventType={}", envelope.eventType());
+        }
+    }
+
+    private void handleReviewEvent(EventEnvelope<JsonNode> envelope) throws Exception {
+        JsonNode payload = envelope.payload();
+        if (payload == null || payload.isNull()) return;
+
+        if (EventPayloads.LOW_RATING.equals(envelope.eventType())) {
+            EventPayloads.ReviewEventPayload p = objectMapper.treeToValue(
+                    payload, EventPayloads.ReviewEventPayload.class);
+            String title = "Đánh giá thấp (" + p.rating() + "★) đơn " + nonNull(p.orderCode());
+            String body = (p.comment() != null && !p.comment().isBlank())
+                    ? p.comment()
+                    : "Khách " + nonNull(p.customerName()) + " đánh giá " + p.rating() + " sao";
+
+            notificationService.notifyPermissionHolders(
+                    "REVIEW_MODERATE",
+                    NotificationType.SYSTEM,
+                    title,
+                    body,
+                    "/staff/reviews"
+            );
+        } else {
+            log.debug("Ignored review.events eventType={}", envelope.eventType());
+        }
+    }
+
+    private void handleHrEvent(EventEnvelope<JsonNode> envelope) throws Exception {
+        JsonNode payload = envelope.payload();
+        if (payload == null || payload.isNull()) return;
+
+        switch (envelope.eventType()) {
+            case EventPayloads.SWAP_REQUESTED -> {
+                EventPayloads.HrSwapEventPayload p = objectMapper.treeToValue(
+                        payload, EventPayloads.HrSwapEventPayload.class);
+                String title = "Yêu cầu đổi ca #" + p.swapRequestId();
+                String body = (p.reason() != null && !p.reason().isBlank())
+                        ? "Lý do: " + p.reason()
+                        : "Có yêu cầu đổi ca mới cần phản hồi";
+                if (p.toUserId() != null && p.toUserId() > 0) {
+                    notificationService.createAndPush(
+                            p.toUserId(),
+                            NotificationType.SWAP,
+                            title,
+                            body,
+                            "/staff/schedule"
+                    );
+                } else {
+                    notificationService.notifyPermissionHolders(
+                            "SCHEDULE_MANAGE",
+                            NotificationType.SWAP,
+                            title,
+                            body,
+                            "/staff/schedule"
+                    );
+                }
+            }
+            case EventPayloads.SWAP_DECIDED -> {
+                EventPayloads.HrSwapEventPayload p = objectMapper.treeToValue(
+                        payload, EventPayloads.HrSwapEventPayload.class);
+                String title = "Kết quả đổi ca #" + p.swapRequestId();
+                String body = "Yêu cầu đổi ca đã được cập nhật: " + nonNull(p.status());
+                if (p.fromUserId() > 0) {
+                    notificationService.createAndPush(
+                            p.fromUserId(),
+                            NotificationType.SWAP,
+                            title,
+                            body,
+                            "/staff/schedule"
+                    );
+                }
+                if (p.toUserId() != null && p.toUserId() > 0 && !p.toUserId().equals(p.fromUserId())) {
+                    notificationService.createAndPush(
+                            p.toUserId(),
+                            NotificationType.SWAP,
+                            title,
+                            body,
+                            "/staff/schedule"
+                    );
+                }
+            }
+            default -> log.debug("Ignored hr.events eventType={}", envelope.eventType());
+        }
+    }
+
+    private void handleCampaignEvent(EventEnvelope<JsonNode> envelope) throws Exception {
+        JsonNode payload = envelope.payload();
+        if (payload == null || payload.isNull()) return;
+
+        if (EventPayloads.CAMPAIGN_DELIVERY.equals(envelope.eventType())) {
+            EventPayloads.CampaignDeliveryPayload p = objectMapper.treeToValue(
+                    payload, EventPayloads.CampaignDeliveryPayload.class);
+            if (p.userId() > 0) {
+                String title = (p.title() != null && !p.title().isBlank()) ? p.title() : "Ưu đãi mới dành cho bạn";
+                String body = nonNull(p.message());
+                String link = p.voucherId() != null ? "/vouchers" : "/notifications";
                 notificationService.createAndPush(
-                        customerId,
-                        NotificationType.ORDER_STATUS,
-                        "Thanh toán thành công " + nonNull(orderCode),
-                        "Đơn hàng " + nonNull(orderCode) + " đã được thanh toán",
-                        orderId != null ? "/orders/" + orderId : "/orders"
+                        p.userId(),
+                        NotificationType.PROMO,
+                        title,
+                        body,
+                        link
                 );
             }
         } else {
-            log.debug("Ignored payment.events eventType={}", envelope.eventType());
+            log.debug("Ignored campaign.events eventType={}", envelope.eventType());
         }
     }
 

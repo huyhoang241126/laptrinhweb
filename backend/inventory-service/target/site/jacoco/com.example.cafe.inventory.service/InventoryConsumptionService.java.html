@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InventoryConsumptionService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">inventory-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.inventory.service</a> &gt; <span class="el_source">InventoryConsumptionService.java</span></div><h1>InventoryConsumptionService.java</h1><pre class="source lang-java linenums">package com.example.cafe.inventory.service;
+
+import com.cafe.events.EventEnvelope;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.inventory.client.OrderClient;
+import com.example.cafe.inventory.domain.FefoCalculator;
+import com.example.cafe.inventory.domain.FefoCalculator.BatchDeduction;
+import com.example.cafe.inventory.domain.FefoCalculator.BatchSlice;
+import com.example.cafe.inventory.domain.FefoCalculator.FefoResult;
+import com.example.cafe.inventory.domain.FefoCalculator.OptionAdjustmentSpec;
+import com.example.cafe.inventory.domain.FefoCalculator.RecipeLineSpec;
+import com.example.cafe.inventory.dto.InventoryDtos.IngredientStatus;
+import com.example.cafe.inventory.dto.InventoryDtos.MovementType;
+import com.example.cafe.inventory.entity.ConsumedOrderEntity;
+import com.example.cafe.inventory.entity.IngredientBatchEntity;
+import com.example.cafe.inventory.entity.IngredientEntity;
+import com.example.cafe.inventory.entity.ProcessedEventEntity;
+import com.example.cafe.inventory.entity.ProcessedEventId;
+import com.example.cafe.inventory.entity.RecipeEntity;
+import com.example.cafe.inventory.entity.StockMovementEntity;
+import com.example.cafe.inventory.repository.ConsumedOrderRepository;
+import com.example.cafe.inventory.repository.IngredientBatchRepository;
+import com.example.cafe.inventory.repository.IngredientRepository;
+import com.example.cafe.inventory.repository.OptionAdjustmentRepository;
+import com.example.cafe.inventory.repository.ProcessedEventRepository;
+import com.example.cafe.inventory.repository.RecipeLineRepository;
+import com.example.cafe.inventory.repository.RecipeRepository;
+import com.example.cafe.inventory.repository.StockMovementRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class InventoryConsumptionService {
+
+<span class="fc" id="L53">    private static final Logger log = LoggerFactory.getLogger(InventoryConsumptionService.class);</span>
+    private static final String CONSUMER_NAME = &quot;inventory-service&quot;;
+
+    private final ObjectMapper objectMapper;
+    private final OrderClient orderClient;
+    private final IngredientRepository ingredientRepo;
+    private final IngredientBatchRepository batchRepo;
+    private final RecipeRepository recipeRepo;
+    private final RecipeLineRepository recipeLineRepo;
+    private final OptionAdjustmentRepository optionAdjRepo;
+    private final StockMovementRepository movementRepo;
+    private final ConsumedOrderRepository consumedOrderRepo;
+    private final ProcessedEventRepository processedEventRepo;
+    private final InventoryAlertAndAvailabilityService alertAndAvailabilityService;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
+
+    public InventoryConsumptionService(ObjectMapper objectMapper,
+                                       OrderClient orderClient,
+                                       IngredientRepository ingredientRepo,
+                                       IngredientBatchRepository batchRepo,
+                                       RecipeRepository recipeRepo,
+                                       RecipeLineRepository recipeLineRepo,
+                                       OptionAdjustmentRepository optionAdjRepo,
+                                       StockMovementRepository movementRepo,
+                                       ConsumedOrderRepository consumedOrderRepo,
+                                       ProcessedEventRepository processedEventRepo,
+                                       InventoryAlertAndAvailabilityService alertAndAvailabilityService,
+                                       OutboxPublisher outboxPublisher,
+<span class="fc" id="L82">                                       Clock clock) {</span>
+<span class="fc" id="L83">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L84">        this.orderClient = orderClient;</span>
+<span class="fc" id="L85">        this.ingredientRepo = ingredientRepo;</span>
+<span class="fc" id="L86">        this.batchRepo = batchRepo;</span>
+<span class="fc" id="L87">        this.recipeRepo = recipeRepo;</span>
+<span class="fc" id="L88">        this.recipeLineRepo = recipeLineRepo;</span>
+<span class="fc" id="L89">        this.optionAdjRepo = optionAdjRepo;</span>
+<span class="fc" id="L90">        this.movementRepo = movementRepo;</span>
+<span class="fc" id="L91">        this.consumedOrderRepo = consumedOrderRepo;</span>
+<span class="fc" id="L92">        this.processedEventRepo = processedEventRepo;</span>
+<span class="fc" id="L93">        this.alertAndAvailabilityService = alertAndAvailabilityService;</span>
+<span class="fc" id="L94">        this.outboxPublisher = outboxPublisher;</span>
+<span class="fc" id="L95">        this.clock = clock;</span>
+<span class="fc" id="L96">    }</span>
+
+    @Transactional
+    public void handleOrderEventMessage(String message) throws Exception {
+<span class="nc" id="L100">        EventEnvelope&lt;JsonNode&gt; envelope = objectMapper.readValue(</span>
+<span class="nc" id="L101">                message, new TypeReference&lt;EventEnvelope&lt;JsonNode&gt;&gt;() {}</span>
+        );
+<span class="nc bnc" id="L103" title="All 2 branches missed.">        if (envelope.eventId() != null</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">                &amp;&amp; processedEventRepo.existsById(new ProcessedEventId(envelope.eventId(), CONSUMER_NAME))) {</span>
+<span class="nc" id="L105">            return;</span>
+        }
+
+<span class="nc bnc" id="L108" title="All 4 branches missed.">        if (EventPayloads.ORDER_STATUS_CHANGED.equals(envelope.eventType()) &amp;&amp; envelope.payload() != null) {</span>
+<span class="nc" id="L109">            EventPayloads.OrderStatusChangedPayload payload =</span>
+<span class="nc" id="L110">                    objectMapper.treeToValue(envelope.payload(), EventPayloads.OrderStatusChangedPayload.class);</span>
+<span class="nc bnc" id="L111" title="All 2 branches missed.">            if (&quot;PREPARING&quot;.equals(payload.to())) {</span>
+<span class="nc" id="L112">                consumeForOrder(payload.orderId(), envelope.traceId());</span>
+            }
+        }
+
+<span class="nc bnc" id="L116" title="All 2 branches missed.">        if (envelope.eventId() != null) {</span>
+<span class="nc" id="L117">            processedEventRepo.save(new ProcessedEventEntity(envelope.eventId(), CONSUMER_NAME, clock.instant()));</span>
+        }
+<span class="nc" id="L119">    }</span>
+
+    /**
+     * Trừ kho FEFO cho đơn hàng chuyển sang PREPARING (idempotent theo consumed_order.order_id).
+     */
+    @Transactional
+    public boolean consumeForOrder(long orderId, String traceId) {
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        if (consumedOrderRepo.existsById(orderId)) {</span>
+<span class="fc" id="L127">            log.info(&quot;Order {} already consumed, skipping duplicate deduction&quot;, orderId);</span>
+<span class="fc" id="L128">            return false;</span>
+        }
+
+<span class="fc" id="L131">        OrderClient.OrderDto order = orderClient.getOrder(orderId);</span>
+<span class="pc bpc" id="L132" title="3 of 6 branches missed.">        if (order == null || order.items() == null || order.items().isEmpty()) {</span>
+<span class="nc" id="L133">            consumedOrderRepo.save(new ConsumedOrderEntity(orderId, 0L, clock.instant()));</span>
+<span class="nc" id="L134">            outboxPublisher.enqueue(</span>
+                    Topics.INVENTORY_EVENTS,
+<span class="nc" id="L136">                    String.valueOf(orderId),</span>
+                    EventPayloads.CONSUMED,
+<span class="nc" id="L138">                    new EventPayloads.InventoryConsumedPayload(orderId, 0L, List.of()),</span>
+                    traceId
+            );
+<span class="nc" id="L141">            return true;</span>
+        }
+
+<span class="fc" id="L144">        Instant now = clock.instant();</span>
+<span class="fc" id="L145">        List&lt;EventPayloads.ItemCost&gt; itemCosts = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L146">        long totalOrderCost = 0L;</span>
+
+        // Track previous status per ingredient so we emit AVAILABILITY_CHANGE once per ingredient
+<span class="fc" id="L149">        Map&lt;Long, IngredientStatus&gt; initialStatusByIngredient = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L150">        Map&lt;Long, IngredientEntity&gt; touchedIngredients = new HashMap&lt;&gt;();</span>
+
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (OrderClient.OrderItemDto item : order.items()) {</span>
+<span class="pc bpc" id="L153" title="2 of 4 branches missed.">            if (item.productId() == null || item.quantity() &lt;= 0) {</span>
+<span class="nc" id="L154">                continue;</span>
+            }
+<span class="fc" id="L156">            Optional&lt;RecipeEntity&gt; recipeOpt = recipeRepo.findByProductId(item.productId());</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">            if (recipeOpt.isEmpty()) {</span>
+<span class="nc" id="L158">                itemCosts.add(new EventPayloads.ItemCost(item.productId(), 0L));</span>
+<span class="nc" id="L159">                continue;</span>
+            }
+<span class="fc" id="L161">            RecipeEntity recipe = recipeOpt.get();</span>
+<span class="fc" id="L162">            List&lt;RecipeLineSpec&gt; lineSpecs = recipeLineRepo.findByRecipeIdOrderByIdAsc(recipe.getId()).stream()</span>
+<span class="fc" id="L163">                    .map(l -&gt; new RecipeLineSpec(l.getIngredientId(), l.getQuantity()))</span>
+<span class="fc" id="L164">                    .toList();</span>
+<span class="fc" id="L165">            List&lt;OptionAdjustmentSpec&gt; adjSpecs = optionAdjRepo.findByRecipeIdOrderByIdAsc(recipe.getId()).stream()</span>
+<span class="fc" id="L166">                    .map(a -&gt; new OptionAdjustmentSpec(a.getOptionId(), a.getIngredientId(), a.getDeltaQuantity()))</span>
+<span class="fc" id="L167">                    .toList();</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">            List&lt;Long&gt; chosenOptionIds = item.chosen() == null</span>
+<span class="nc" id="L169">                    ? List.of()</span>
+<span class="fc" id="L170">                    : item.chosen().stream()</span>
+<span class="fc" id="L171">                            .map(OrderClient.ChosenOptionDto::optionId)</span>
+<span class="pc bpc" id="L172" title="1 of 2 branches missed.">                            .filter(id -&gt; id != null)</span>
+<span class="fc" id="L173">                            .toList();</span>
+
+<span class="fc" id="L175">            Map&lt;Long, BigDecimal&gt; needs = FefoCalculator.calculateIngredientNeeds(</span>
+<span class="fc" id="L176">                    lineSpecs, adjSpecs, chosenOptionIds, item.quantity()</span>
+            );
+
+<span class="fc" id="L179">            BigDecimal itemCostDecimal = BigDecimal.ZERO;</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            for (Map.Entry&lt;Long, BigDecimal&gt; need : needs.entrySet()) {</span>
+<span class="fc" id="L181">                Long ingredientId = need.getKey();</span>
+<span class="fc" id="L182">                BigDecimal requiredQty = need.getValue();</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">                if (requiredQty.compareTo(BigDecimal.ZERO) &lt;= 0) {</span>
+<span class="nc" id="L184">                    continue;</span>
+                }
+
+<span class="fc" id="L187">                IngredientEntity ingredient = touchedIngredients.computeIfAbsent(</span>
+                        ingredientId,
+<span class="fc" id="L189">                        id -&gt; ingredientRepo.findById(id).orElse(null)</span>
+                );
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">                if (ingredient == null) {</span>
+<span class="nc" id="L192">                    continue;</span>
+                }
+<span class="fc" id="L194">                initialStatusByIngredient.putIfAbsent(ingredientId, ingredient.getStatus());</span>
+
+<span class="fc" id="L196">                List&lt;IngredientBatchEntity&gt; batches = batchRepo.findAvailableByIngredientIdForUpdate(ingredientId);</span>
+<span class="fc" id="L197">                Map&lt;Long, IngredientBatchEntity&gt; batchById = batches.stream()</span>
+<span class="fc" id="L198">                        .collect(Collectors.toMap(IngredientBatchEntity::getId, Function.identity()));</span>
+<span class="fc" id="L199">                List&lt;BatchSlice&gt; slices = batches.stream()</span>
+<span class="fc" id="L200">                        .map(b -&gt; new BatchSlice(b.getId(), b.getQuantityRemaining(), b.getUnitCost(), b.getExpiryDate()))</span>
+<span class="fc" id="L201">                        .toList();</span>
+
+<span class="fc" id="L203">                FefoResult fefo = FefoCalculator.deduct(slices, requiredQty, ingredient.getAvgCost());</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">                for (BatchDeduction d : fefo.deductions()) {</span>
+<span class="fc" id="L205">                    IngredientBatchEntity batch = batchById.get(d.batchId());</span>
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">                    if (batch != null) {</span>
+<span class="fc" id="L207">                        batch.setQuantityRemaining(d.remaining());</span>
+<span class="fc" id="L208">                        batchRepo.save(batch);</span>
+                    }
+<span class="fc" id="L210">                }</span>
+
+<span class="fc" id="L212">                ingredient.setOnHand(ingredient.getOnHand().subtract(requiredQty));</span>
+<span class="fc" id="L213">                long movementCost = fefo.roundedTotalCost();</span>
+<span class="fc" id="L214">                itemCostDecimal = itemCostDecimal.add(fefo.totalCost());</span>
+
+<span class="fc" id="L216">                StockMovementEntity movement = new StockMovementEntity();</span>
+<span class="fc" id="L217">                movement.setIngredientId(ingredientId);</span>
+<span class="fc" id="L218">                movement.setType(MovementType.CONSUME);</span>
+<span class="fc" id="L219">                movement.setQuantity(requiredQty);</span>
+<span class="fc" id="L220">                movement.setCost(movementCost);</span>
+<span class="fc" id="L221">                movement.setOrderId(orderId);</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">                movement.setNote(&quot;Đơn #&quot; + (order.code() != null ? order.code() : orderId));</span>
+<span class="fc" id="L223">                movement.setCreatedAt(now);</span>
+<span class="fc" id="L224">                movementRepo.save(movement);</span>
+<span class="fc" id="L225">            }</span>
+
+<span class="fc" id="L227">            long roundedItemCost = itemCostDecimal.setScale(0, RoundingMode.HALF_UP).longValue();</span>
+<span class="fc" id="L228">            itemCosts.add(new EventPayloads.ItemCost(item.productId(), roundedItemCost));</span>
+<span class="fc" id="L229">            totalOrderCost += roundedItemCost;</span>
+<span class="fc" id="L230">        }</span>
+
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (Map.Entry&lt;Long, IngredientEntity&gt; entry : touchedIngredients.entrySet()) {</span>
+<span class="fc" id="L233">            IngredientStatus previousStatus = initialStatusByIngredient.get(entry.getKey());</span>
+<span class="fc" id="L234">            alertAndAvailabilityService.syncStatusAlertsAndAvailability(entry.getValue(), previousStatus, traceId);</span>
+<span class="fc" id="L235">        }</span>
+
+<span class="fc" id="L237">        consumedOrderRepo.save(new ConsumedOrderEntity(orderId, totalOrderCost, now));</span>
+
+<span class="fc" id="L239">        outboxPublisher.enqueue(</span>
+                Topics.INVENTORY_EVENTS,
+<span class="fc" id="L241">                String.valueOf(orderId),</span>
+                EventPayloads.CONSUMED,
+                new EventPayloads.InventoryConsumedPayload(orderId, totalOrderCost, itemCosts),
+                traceId
+        );
+<span class="fc" id="L246">        return true;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

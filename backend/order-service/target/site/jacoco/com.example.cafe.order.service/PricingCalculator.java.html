@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PricingCalculator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.order.service</a> &gt; <span class="el_source">PricingCalculator.java</span></div><h1>PricingCalculator.java</h1><pre class="source lang-java linenums">package com.example.cafe.order.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.example.cafe.order.dto.OrderDtos.OrderChannel;
+
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Công thức tính tiền H5.2 (server luôn tự tính).
+ */
+public final class PricingCalculator {
+    public static final long DEFAULT_POINT_VALUE = 100L;
+    public static final long DEFAULT_POINTS_PER_AMOUNT = 10_000L;
+
+    private PricingCalculator() {}
+
+<span class="fc" id="L24">    public enum VoucherType { PERCENT, FIXED }</span>
+
+<span class="fc" id="L26">    public enum MemberTier { MEMBER, SILVER, GOLD, PLATINUM }</span>
+
+    /**
+     * Đủ 11 lý do từ chối voucher theo H5.2 / H3.
+     */
+<span class="fc" id="L31">    public enum VoucherRejectReason {</span>
+<span class="fc" id="L32">        NOT_FOUND,</span>
+<span class="fc" id="L33">        INACTIVE,</span>
+<span class="fc" id="L34">        NOT_STARTED,</span>
+<span class="fc" id="L35">        EXPIRED,</span>
+<span class="fc" id="L36">        MIN_ORDER,</span>
+<span class="fc" id="L37">        TIME_WINDOW,</span>
+<span class="fc" id="L38">        WEEKDAY,</span>
+<span class="fc" id="L39">        CHANNEL,</span>
+<span class="fc" id="L40">        TIER,</span>
+<span class="fc" id="L41">        USED_UP,</span>
+<span class="fc" id="L42">        USER_LIMIT</span>
+    }
+
+<span class="fc" id="L45">    public record VoucherRule(VoucherType type, long value, Long maxDiscount) {}</span>
+
+<span class="fc" id="L47">    public record VoucherDefinition(</span>
+            String code,
+            VoucherType type,
+            long value,
+            Long maxDiscount,
+            boolean active,
+            Instant startAt,
+            Instant endAt,
+            Long minOrder,
+            LocalTime timeWindowStart,
+            LocalTime timeWindowEnd,
+            Set&lt;Integer&gt; weekdays,
+            Set&lt;OrderChannel&gt; channels,
+            MemberTier minTier,
+            Integer usageLimit,
+            int usedCount,
+            Integer perUserLimit,
+            Long ownerUserId
+    ) {
+        public VoucherRule toRule() {
+<span class="fc" id="L67">            return new VoucherRule(type, value, maxDiscount);</span>
+        }
+    }
+
+<span class="fc" id="L71">    public record VoucherEvalContext(</span>
+            long subtotal,
+            Instant now,
+            OrderChannel channel,
+            MemberTier customerTier,
+            Long userId,
+            int userUsedCount
+    ) {}
+
+<span class="fc" id="L80">    public record VoucherValidationResult(</span>
+            boolean valid,
+            long discount,
+            VoucherRejectReason reason
+    ) {
+        public static VoucherValidationResult ok(long discount) {
+<span class="fc" id="L86">            return new VoucherValidationResult(true, discount, null);</span>
+        }
+
+        public static VoucherValidationResult reject(VoucherRejectReason reason) {
+<span class="fc" id="L90">            return new VoucherValidationResult(false, 0L, reason);</span>
+        }
+    }
+
+<span class="fc" id="L94">    public record DeliveryTier(double uptoKm, long fee) {}</span>
+
+<span class="fc" id="L96">    public record LinePriceInput(long basePrice, List&lt;Long&gt; extraPrices, int quantity) {}</span>
+
+<span class="fc" id="L98">    public record PriceBreakdown(</span>
+            long subtotal,
+            long voucherDiscount,
+            long pointsDiscount,
+            long deliveryFee,
+            long total,
+            long pointsToEarn
+    ) {}
+
+    /**
+     * Kiểm tra voucher theo đúng thứ tự H5.2:
+     * tồn tại (và ownerUserId), active, startAt, endAt, minOrder, timeWindow, weekdays,
+     * channels, minTier, usedCount &lt; usageLimit, perUserLimit.
+     */
+    public static VoucherValidationResult validateVoucher(VoucherDefinition voucher, VoucherEvalContext ctx) {
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (voucher == null) {</span>
+<span class="fc" id="L114">            return VoucherValidationResult.reject(VoucherRejectReason.NOT_FOUND);</span>
+        }
+<span class="pc bpc" id="L116" title="1 of 4 branches missed.">        if (voucher.ownerUserId() != null &amp;&amp; !voucher.ownerUserId().equals(ctx.userId())) {</span>
+<span class="fc" id="L117">            return VoucherValidationResult.reject(VoucherRejectReason.NOT_FOUND);</span>
+        }
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (!voucher.active()) {</span>
+<span class="fc" id="L120">            return VoucherValidationResult.reject(VoucherRejectReason.INACTIVE);</span>
+        }
+<span class="fc" id="L122">        Instant now = ctx.now();</span>
+<span class="pc bpc" id="L123" title="1 of 4 branches missed.">        if (voucher.startAt() != null &amp;&amp; now.isBefore(voucher.startAt())) {</span>
+<span class="fc" id="L124">            return VoucherValidationResult.reject(VoucherRejectReason.NOT_STARTED);</span>
+        }
+<span class="pc bpc" id="L126" title="1 of 4 branches missed.">        if (voucher.endAt() != null &amp;&amp; now.isAfter(voucher.endAt())) {</span>
+<span class="fc" id="L127">            return VoucherValidationResult.reject(VoucherRejectReason.EXPIRED);</span>
+        }
+<span class="pc bpc" id="L129" title="1 of 4 branches missed.">        if (voucher.minOrder() != null &amp;&amp; ctx.subtotal() &lt; voucher.minOrder()) {</span>
+<span class="fc" id="L130">            return VoucherValidationResult.reject(VoucherRejectReason.MIN_ORDER);</span>
+        }
+<span class="fc" id="L132">        ZonedDateTime nowVn = now.atZone(TimeUtil.VN_ZONE);</span>
+<span class="pc bpc" id="L133" title="2 of 4 branches missed.">        if (voucher.timeWindowStart() != null &amp;&amp; voucher.timeWindowEnd() != null) {</span>
+<span class="fc" id="L134">            LocalTime current = nowVn.toLocalTime();</span>
+<span class="pc bpc" id="L135" title="1 of 4 branches missed.">            if (current.isBefore(voucher.timeWindowStart()) || current.isAfter(voucher.timeWindowEnd())) {</span>
+<span class="fc" id="L136">                return VoucherValidationResult.reject(VoucherRejectReason.TIME_WINDOW);</span>
+            }
+        }
+<span class="pc bpc" id="L139" title="2 of 4 branches missed.">        if (voucher.weekdays() != null &amp;&amp; !voucher.weekdays().isEmpty()) {</span>
+<span class="fc" id="L140">            int weekday = nowVn.getDayOfWeek().getValue(); // 1=Mon..7=Sun</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            if (!voucher.weekdays().contains(weekday)) {</span>
+<span class="fc" id="L142">                return VoucherValidationResult.reject(VoucherRejectReason.WEEKDAY);</span>
+            }
+        }
+<span class="pc bpc" id="L145" title="2 of 4 branches missed.">        if (voucher.channels() != null &amp;&amp; !voucher.channels().isEmpty()) {</span>
+<span class="pc bpc" id="L146" title="1 of 4 branches missed.">            if (ctx.channel() == null || !voucher.channels().contains(ctx.channel())) {</span>
+<span class="fc" id="L147">                return VoucherValidationResult.reject(VoucherRejectReason.CHANNEL);</span>
+            }
+        }
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        if (voucher.minTier() != null) {</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">            MemberTier tier = ctx.customerTier() != null ? ctx.customerTier() : MemberTier.MEMBER;</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">            if (tier.ordinal() &lt; voucher.minTier().ordinal()) {</span>
+<span class="fc" id="L153">                return VoucherValidationResult.reject(VoucherRejectReason.TIER);</span>
+            }
+        }
+<span class="pc bpc" id="L156" title="1 of 4 branches missed.">        if (voucher.usageLimit() != null &amp;&amp; voucher.usedCount() &gt;= voucher.usageLimit()) {</span>
+<span class="fc" id="L157">            return VoucherValidationResult.reject(VoucherRejectReason.USED_UP);</span>
+        }
+<span class="pc bpc" id="L159" title="1 of 4 branches missed.">        if (voucher.perUserLimit() != null &amp;&amp; ctx.userUsedCount() &gt;= voucher.perUserLimit()) {</span>
+<span class="fc" id="L160">            return VoucherValidationResult.reject(VoucherRejectReason.USER_LIMIT);</span>
+        }
+<span class="fc" id="L162">        long discount = voucherDiscount(ctx.subtotal(), voucher.toRule());</span>
+<span class="fc" id="L163">        return VoucherValidationResult.ok(discount);</span>
+    }
+
+    public static long unitPrice(long basePrice, List&lt;Long&gt; extraPrices) {
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">        long extras = extraPrices == null ? 0L : extraPrices.stream().mapToLong(Long::longValue).sum();</span>
+<span class="fc" id="L168">        return basePrice + extras;</span>
+    }
+
+    public static long lineTotal(long unitPrice, int quantity) {
+<span class="fc" id="L172">        return unitPrice * quantity;</span>
+    }
+
+    public static long voucherDiscount(long subtotal, VoucherRule voucher) {
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">        if (voucher == null || subtotal &lt;= 0) return 0L;</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        if (voucher.type() == VoucherType.PERCENT) {</span>
+<span class="fc" id="L178">            long raw = Math.floorDiv(subtotal * voucher.value(), 100L);</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">            if (voucher.maxDiscount() != null) {</span>
+<span class="fc" id="L180">                return Math.min(Math.min(voucher.maxDiscount(), raw), subtotal);</span>
+            }
+<span class="fc" id="L182">            return Math.min(subtotal, raw);</span>
+        }
+<span class="fc" id="L184">        return Math.min(voucher.value(), subtotal);</span>
+    }
+
+    public static long pointsDiscount(int usePoints, int availablePoints, long afterVoucher, long pointValue) {
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        if (usePoints &lt;= 0) return 0L;</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        if (usePoints &gt; availablePoints) {</span>
+<span class="fc" id="L190">            throw new ApiException(ErrorCode.POINTS_INSUFFICIENT, &quot;Số điểm không đủ&quot;);</span>
+        }
+<span class="fc" id="L192">        long discount = usePoints * pointValue;</span>
+<span class="fc" id="L193">        long maxAllowed = Math.floorDiv(Math.max(0L, afterVoucher), 2L);</span>
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        if (discount &gt; maxAllowed) {</span>
+<span class="fc" id="L195">            throw new ApiException(ErrorCode.POINTS_INSUFFICIENT, &quot;Điểm sử dụng vượt quá 50% giá trị đơn&quot;);</span>
+        }
+<span class="fc" id="L197">        return discount;</span>
+    }
+
+    public static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+<span class="fc" id="L201">        final double R = 6371.0;</span>
+<span class="fc" id="L202">        double dLat = Math.toRadians(lat2 - lat1);</span>
+<span class="fc" id="L203">        double dLng = Math.toRadians(lng2 - lng1);</span>
+<span class="fc" id="L204">        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)</span>
+<span class="fc" id="L205">                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))</span>
+<span class="fc" id="L206">                * Math.sin(dLng / 2) * Math.sin(dLng / 2);</span>
+<span class="fc" id="L207">        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));</span>
+<span class="fc" id="L208">        double km = R * c;</span>
+<span class="fc" id="L209">        return Math.ceil(km * 10.0) / 10.0;</span>
+    }
+
+    public static long deliveryFee(double distanceKm, double maxRadiusKm, List&lt;DeliveryTier&gt; tiers,
+                                   Long freeShipThreshold, long afterVoucher) {
+<span class="fc" id="L214">        double roundedKm = Math.ceil(distanceKm * 10.0) / 10.0;</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        if (roundedKm &gt; maxRadiusKm) {</span>
+<span class="fc" id="L216">            throw new ApiException(ErrorCode.OUT_OF_DELIVERY_RANGE, &quot;Vượt quá phạm vi giao hàng&quot;);</span>
+        }
+<span class="pc bpc" id="L218" title="1 of 4 branches missed.">        if (freeShipThreshold != null &amp;&amp; afterVoucher &gt;= freeShipThreshold) {</span>
+<span class="fc" id="L219">            return 0L;</span>
+        }
+<span class="fc" id="L221">        return tiers.stream()</span>
+<span class="fc" id="L222">                .sorted(Comparator.comparingDouble(DeliveryTier::uptoKm))</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">                .filter(t -&gt; t.uptoKm() &gt;= roundedKm)</span>
+<span class="fc" id="L224">                .findFirst()</span>
+<span class="fc" id="L225">                .map(DeliveryTier::fee)</span>
+<span class="pc" id="L226">                .orElseThrow(() -&gt; new ApiException(ErrorCode.OUT_OF_DELIVERY_RANGE, &quot;Vượt quá phạm vi giao hàng&quot;));</span>
+    }
+
+    public static long pointsToEarn(long subtotal, long voucherDiscount, long pointsDiscount,
+                                    long pointsPerAmount, double multiplier) {
+<span class="fc" id="L231">        long eligible = Math.max(0L, subtotal - voucherDiscount - pointsDiscount);</span>
+<span class="fc" id="L232">        long basePoints = Math.floorDiv(eligible, pointsPerAmount);</span>
+<span class="fc" id="L233">        return (long) Math.floor(basePoints * multiplier);</span>
+    }
+
+    public static PriceBreakdown calculate(
+            List&lt;LinePriceInput&gt; lines,
+            VoucherRule voucher,
+            int usePoints,
+            int availablePoints,
+            Double distanceKm,
+            double maxRadiusKm,
+            List&lt;DeliveryTier&gt; tiers,
+            Long freeShipThreshold,
+            double tierMultiplier
+    ) {
+<span class="fc" id="L247">        long subtotal = 0L;</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">        for (LinePriceInput line : lines) {</span>
+<span class="fc" id="L249">            long up = unitPrice(line.basePrice(), line.extraPrices());</span>
+<span class="fc" id="L250">            subtotal += lineTotal(up, line.quantity());</span>
+<span class="fc" id="L251">        }</span>
+<span class="fc" id="L252">        long vDiscount = voucherDiscount(subtotal, voucher);</span>
+<span class="fc" id="L253">        long afterVoucher = Math.max(0L, subtotal - vDiscount);</span>
+<span class="fc" id="L254">        long pDiscount = pointsDiscount(usePoints, availablePoints, afterVoucher, DEFAULT_POINT_VALUE);</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">        long dFee = distanceKm == null ? 0L : deliveryFee(distanceKm, maxRadiusKm, tiers, freeShipThreshold, afterVoucher);</span>
+<span class="fc" id="L256">        long total = Math.max(0L, subtotal - vDiscount - pDiscount + dFee);</span>
+<span class="fc" id="L257">        long earn = pointsToEarn(subtotal, vDiscount, pDiscount, DEFAULT_POINTS_PER_AMOUNT, tierMultiplier);</span>
+<span class="fc" id="L258">        return new PriceBreakdown(subtotal, vDiscount, pDiscount, dFee, total, earn);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

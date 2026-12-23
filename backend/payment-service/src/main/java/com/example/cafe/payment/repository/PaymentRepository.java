@@ -12,6 +12,7 @@ import java.util.Optional;
 public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
     List<PaymentEntity> findByOrderIdOrderByCreatedAtAsc(Long orderId);
     Optional<PaymentEntity> findFirstByOrderIdAndStatusOrderByPaidAtDesc(Long orderId, PaymentState status);
+    List<PaymentEntity> findByShiftIdAndStatus(Long shiftId, PaymentState status);
 
     @Query("SELECT COALESCE(MAX(p.paymentVersion), 0) FROM PaymentEntity p WHERE p.orderId = :orderId")
     long findMaxPaymentVersionByOrderId(@Param("orderId") Long orderId);

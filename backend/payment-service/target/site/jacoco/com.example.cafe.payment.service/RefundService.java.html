@@ -1,0 +1,509 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RefundService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">payment-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.payment.service</a> &gt; <span class="el_source">RefundService.java</span></div><h1>RefundService.java</h1><pre class="source lang-java linenums">package com.example.cafe.payment.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.util.TimeUtil;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.PageResponse;
+import com.cafe.events.EventPayloads;
+import com.cafe.events.Topics;
+import com.example.cafe.payment.client.OrderClient;
+import com.example.cafe.payment.client.UserClient;
+import com.example.cafe.payment.dto.PaymentDtos.*;
+import com.example.cafe.payment.entity.PaymentEntity;
+import com.example.cafe.payment.entity.RefundEntity;
+import com.example.cafe.payment.repository.PaymentRepository;
+import com.example.cafe.payment.repository.RefundRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+public class RefundService {
+<span class="fc" id="L38">    private static final Logger log = LoggerFactory.getLogger(RefundService.class);</span>
+<span class="fc" id="L39">    private static final Duration CUSTOMER_REFUND_WINDOW = Duration.ofDays(7);</span>
+
+    private final RefundRepository refundRepo;
+    private final PaymentRepository paymentRepo;
+    private final CashShiftService cashShiftService;
+    private final OrderClient orderClient;
+    private final UserClient userClient;
+    private final OutboxRelay outboxRelay;
+    private final Clock clock;
+    private final int appTier;
+
+    public RefundService(RefundRepository refundRepo,
+                         PaymentRepository paymentRepo,
+                         CashShiftService cashShiftService,
+                         OrderClient orderClient,
+                         UserClient userClient,
+                         OutboxRelay outboxRelay,
+                         Clock clock,
+<span class="fc" id="L57">                         @Value(&quot;${app.tier:1}&quot;) int appTier) {</span>
+<span class="fc" id="L58">        this.refundRepo = refundRepo;</span>
+<span class="fc" id="L59">        this.paymentRepo = paymentRepo;</span>
+<span class="fc" id="L60">        this.cashShiftService = cashShiftService;</span>
+<span class="fc" id="L61">        this.orderClient = orderClient;</span>
+<span class="fc" id="L62">        this.userClient = userClient;</span>
+<span class="fc" id="L63">        this.outboxRelay = outboxRelay;</span>
+<span class="fc" id="L64">        this.clock = clock;</span>
+<span class="fc" id="L65">        this.appTier = appTier;</span>
+<span class="fc" id="L66">    }</span>
+
+    @Transactional
+    public RefundDto requestRefund(AuthContext user, RefundCustomerRequest req) {
+<span class="nc" id="L70">        requireTier2();</span>
+<span class="nc" id="L71">        user.requireAnyRole(&quot;CUSTOMER&quot;);</span>
+<span class="nc bnc" id="L72" title="All 4 branches missed.">        if (req.amount() == null || req.amount() &lt;= 0) {</span>
+<span class="nc" id="L73">            throw ApiException.validation(&quot;Số tiền hoàn phải lớn hơn 0&quot;);</span>
+        }
+<span class="nc bnc" id="L75" title="All 4 branches missed.">        if (req.reason() == null || req.reason().isBlank()) {</span>
+<span class="nc" id="L76">            throw ApiException.validation(&quot;Bắt buộc nhập lý do hoàn tiền&quot;);</span>
+        }
+
+<span class="nc" id="L79">        OrderClient.OrderInfo order = orderClient.getOrder(req.orderId());</span>
+<span class="nc bnc" id="L80" title="All 4 branches missed.">        if (order.customerId() == null || !order.customerId().equals(user.userId())) {</span>
+<span class="nc" id="L81">            throw ApiException.notFound(&quot;Không tìm thấy đơn hàng&quot;);</span>
+        }
+<span class="nc" id="L83">        requireOrderPaid(order);</span>
+
+<span class="nc" id="L85">        Instant now = clock.instant();</span>
+<span class="nc" id="L86">        Instant paidAt = resolvePaidAt(order);</span>
+<span class="nc bnc" id="L87" title="All 4 branches missed.">        if (paidAt != null &amp;&amp; paidAt.plus(CUSTOMER_REFUND_WINDOW).isBefore(now)) {</span>
+<span class="nc" id="L88">            throw ApiException.validation(&quot;Chỉ được yêu cầu hoàn tiền trong vòng 7 ngày kể từ khi thanh toán&quot;);</span>
+        }
+
+<span class="nc" id="L91">        long refundedTotal = currentRefundedTotal(order);</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (req.amount() &gt; order.total() - refundedTotal) {</span>
+<span class="nc" id="L93">            throw new ApiException(ErrorCode.REFUND_EXCEEDS_PAID, &quot;Số tiền hoàn vượt quá số tiền đã thanh toán còn lại&quot;);</span>
+        }
+
+<span class="nc" id="L96">        PaymentMethod method = resolvePaymentMethod(order);</span>
+<span class="nc bnc" id="L97" title="All 4 branches missed.">        String requesterName = order.customerName() != null &amp;&amp; !order.customerName().isBlank()</span>
+<span class="nc" id="L98">                ? order.customerName()</span>
+<span class="nc" id="L99">                : resolveUserName(user.userId());</span>
+
+<span class="nc" id="L101">        RefundEntity refund = new RefundEntity();</span>
+<span class="nc" id="L102">        refund.setOrderId(order.id());</span>
+<span class="nc" id="L103">        refund.setOrderCode(order.code());</span>
+<span class="nc" id="L104">        refund.setAmount(req.amount());</span>
+<span class="nc" id="L105">        refund.setReason(req.reason().trim());</span>
+<span class="nc" id="L106">        refund.setStatus(RefundStatus.REQUESTED);</span>
+<span class="nc" id="L107">        refund.setMethod(method);</span>
+<span class="nc" id="L108">        refund.setRequestedById(user.userId());</span>
+<span class="nc" id="L109">        refund.setRequestedByName(requesterName);</span>
+<span class="nc" id="L110">        refund.setCreatedAt(now);</span>
+<span class="nc" id="L111">        refund = refundRepo.save(refund);</span>
+
+<span class="nc" id="L113">        EventPayloads.RefundEventPayload event = new EventPayloads.RefundEventPayload(</span>
+<span class="nc" id="L114">                refund.getId(),</span>
+<span class="nc" id="L115">                order.id(),</span>
+<span class="nc" id="L116">                order.code(),</span>
+<span class="nc" id="L117">                refund.getAmount(),</span>
+<span class="nc" id="L118">                refund.getMethod().name(),</span>
+<span class="nc" id="L119">                RefundStatus.REQUESTED.name(),</span>
+                false,
+<span class="nc" id="L121">                order.customerId(),</span>
+<span class="nc" id="L122">                TimeUtil.toVn(now)</span>
+        );
+<span class="nc" id="L124">        outboxRelay.enqueue(Topics.PAYMENT_EVENTS, String.valueOf(order.id()), EventPayloads.REFUND_REQUESTED, event);</span>
+
+<span class="nc" id="L126">        return toDto(refund);</span>
+    }
+
+    public List&lt;RefundDto&gt; listMyRefunds(AuthContext user) {
+<span class="nc" id="L130">        requireTier2();</span>
+<span class="nc" id="L131">        user.requireAnyRole(&quot;CUSTOMER&quot;);</span>
+<span class="nc" id="L132">        return refundRepo.findByRequestedByIdOrderByCreatedAtDesc(user.userId()).stream()</span>
+<span class="nc" id="L133">                .map(this::toDto)</span>
+<span class="nc" id="L134">                .toList();</span>
+    }
+
+    public PageResponse&lt;RefundDto&gt; listRefunds(AuthContext user, RefundStatus status, int page, int size) {
+<span class="nc" id="L138">        requireTier2();</span>
+<span class="nc" id="L139">        user.requirePerm(&quot;REFUND_EXECUTE&quot;);</span>
+<span class="nc" id="L140">        int safePage = Math.max(0, page);</span>
+<span class="nc" id="L141">        int safeSize = Math.min(100, Math.max(1, size));</span>
+<span class="nc bnc" id="L142" title="All 2 branches missed.">        Page&lt;RefundEntity&gt; result = status != null</span>
+<span class="nc" id="L143">                ? refundRepo.findByStatusOrderByCreatedAtDesc(status, PageRequest.of(safePage, safeSize))</span>
+<span class="nc" id="L144">                : refundRepo.findAllByOrderByCreatedAtDesc(PageRequest.of(safePage, safeSize));</span>
+<span class="nc" id="L145">        List&lt;RefundDto&gt; content = result.getContent().stream().map(this::toDto).toList();</span>
+<span class="nc" id="L146">        return PageResponse.of(content, safePage, safeSize, result.getTotalElements());</span>
+    }
+
+    @Transactional
+    public RefundDto executeDirectRefund(AuthContext user, RefundDirectRequest req) {
+<span class="fc" id="L151">        requireTier2();</span>
+<span class="fc" id="L152">        user.requirePerm(&quot;PAYMENT_TAKE&quot;);</span>
+<span class="pc bpc" id="L153" title="2 of 4 branches missed.">        if (req.amount() == null || req.amount() &lt;= 0) {</span>
+<span class="nc" id="L154">            throw ApiException.validation(&quot;Số tiền hoàn phải lớn hơn 0&quot;);</span>
+        }
+<span class="pc bpc" id="L156" title="2 of 4 branches missed.">        if (req.reason() == null || req.reason().isBlank()) {</span>
+<span class="nc" id="L157">            throw ApiException.validation(&quot;Bắt buộc nhập lý do hoàn tiền&quot;);</span>
+        }
+
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        if (!user.hasPerm(&quot;REFUND_EXECUTE&quot;)) {</span>
+<span class="pc bpc" id="L161" title="1 of 4 branches missed.">            if (req.approvalCode() == null || req.approvalCode().isBlank()) {</span>
+<span class="fc" id="L162">                throw new ApiException(ErrorCode.APPROVAL_REQUIRED, &quot;Thiếu quyền hoàn tiền, cần mã phê duyệt từ quản lý&quot;);</span>
+            }
+            try {
+<span class="fc" id="L165">                userClient.consumeApproval(new UserClient.ApprovalVerifyRequest(</span>
+<span class="fc" id="L166">                        req.approvalCode().trim(), &quot;REFUND&quot;, req.orderId()</span>
+                ));
+<span class="nc" id="L168">            } catch (ApiException e) {</span>
+<span class="nc" id="L169">                throw new ApiException(ErrorCode.APPROVAL_INVALID, &quot;Mã phê duyệt không hợp lệ hoặc đã hết hạn&quot;);</span>
+<span class="fc" id="L170">            } catch (Exception e) {</span>
+<span class="fc" id="L171">                throw new ApiException(ErrorCode.APPROVAL_INVALID, &quot;Mã phê duyệt không hợp lệ hoặc đã hết hạn&quot;);</span>
+<span class="fc" id="L172">            }</span>
+        }
+
+<span class="fc" id="L175">        OrderClient.OrderInfo order = orderClient.getOrder(req.orderId());</span>
+<span class="fc" id="L176">        requireOrderPaid(order);</span>
+
+<span class="fc" id="L178">        long refundedBefore = currentRefundedTotal(order);</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        if (req.amount() &gt; order.total() - refundedBefore) {</span>
+<span class="fc" id="L180">            throw new ApiException(ErrorCode.REFUND_EXCEEDS_PAID, &quot;Số tiền hoàn vượt quá số tiền đã thanh toán còn lại&quot;);</span>
+        }
+
+<span class="fc" id="L183">        Instant now = clock.instant();</span>
+<span class="fc" id="L184">        PaymentMethod method = resolvePaymentMethod(order);</span>
+<span class="fc" id="L185">        String actorName = resolveUserName(user.userId());</span>
+
+<span class="fc" id="L187">        RefundEntity refund = new RefundEntity();</span>
+<span class="fc" id="L188">        refund.setOrderId(order.id());</span>
+<span class="fc" id="L189">        refund.setOrderCode(order.code());</span>
+<span class="fc" id="L190">        refund.setAmount(req.amount());</span>
+<span class="fc" id="L191">        refund.setReason(req.reason().trim());</span>
+<span class="fc" id="L192">        refund.setStatus(RefundStatus.PROCESSED);</span>
+<span class="fc" id="L193">        refund.setMethod(method);</span>
+<span class="fc" id="L194">        refund.setRequestedById(user.userId());</span>
+<span class="fc" id="L195">        refund.setRequestedByName(actorName);</span>
+<span class="fc" id="L196">        refund.setDecidedById(user.userId());</span>
+<span class="fc" id="L197">        refund.setDecidedByName(actorName);</span>
+<span class="fc" id="L198">        refund.setDecisionNote(req.reason().trim());</span>
+<span class="fc" id="L199">        refund.setCreatedAt(now);</span>
+<span class="fc" id="L200">        refund.setDecidedAt(now);</span>
+<span class="fc" id="L201">        refund = refundRepo.save(refund);</span>
+
+<span class="fc" id="L203">        long newRefundedTotal = refundedBefore + req.amount();</span>
+<span class="fc" id="L204">        completeRefundProcessing(refund, order, user.userId(), actorName, user.role(), newRefundedTotal, now);</span>
+
+<span class="fc" id="L206">        return toDto(refund);</span>
+    }
+
+    @Transactional
+    public RefundDto approveRefund(AuthContext user, Long refundId, RefundDecisionRequest req) {
+<span class="nc" id="L211">        requireTier2();</span>
+<span class="nc" id="L212">        user.requirePerm(&quot;REFUND_EXECUTE&quot;);</span>
+
+<span class="nc" id="L214">        RefundEntity refund = refundRepo.findById(refundId)</span>
+<span class="nc" id="L215">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy yêu cầu hoàn tiền&quot;));</span>
+<span class="nc bnc" id="L216" title="All 2 branches missed.">        if (refund.getStatus() != RefundStatus.REQUESTED) {</span>
+<span class="nc" id="L217">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION, &quot;Yêu cầu hoàn tiền không ở trạng thái chờ duyệt&quot;);</span>
+        }
+
+<span class="nc" id="L220">        OrderClient.OrderInfo order = orderClient.getOrder(refund.getOrderId());</span>
+<span class="nc" id="L221">        requireOrderPaid(order);</span>
+
+<span class="nc" id="L223">        long refundedBefore = currentRefundedTotal(order);</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">        if (refund.getAmount() &gt; order.total() - refundedBefore) {</span>
+<span class="nc" id="L225">            throw new ApiException(ErrorCode.REFUND_EXCEEDS_PAID, &quot;Số tiền hoàn vượt quá số tiền đã thanh toán còn lại&quot;);</span>
+        }
+
+<span class="nc" id="L228">        Instant now = clock.instant();</span>
+<span class="nc" id="L229">        String actorName = resolveUserName(user.userId());</span>
+<span class="nc bnc" id="L230" title="All 6 branches missed.">        String note = req != null &amp;&amp; req.note() != null &amp;&amp; !req.note().isBlank() ? req.note().trim() : null;</span>
+
+<span class="nc" id="L232">        refund.setStatus(RefundStatus.PROCESSED);</span>
+<span class="nc" id="L233">        refund.setDecidedById(user.userId());</span>
+<span class="nc" id="L234">        refund.setDecidedByName(actorName);</span>
+<span class="nc" id="L235">        refund.setDecisionNote(note);</span>
+<span class="nc" id="L236">        refund.setDecidedAt(now);</span>
+<span class="nc" id="L237">        refund = refundRepo.save(refund);</span>
+
+<span class="nc" id="L239">        long newRefundedTotal = refundedBefore + refund.getAmount();</span>
+<span class="nc" id="L240">        completeRefundProcessing(refund, order, user.userId(), actorName, user.role(), newRefundedTotal, now);</span>
+
+<span class="nc" id="L242">        return toDto(refund);</span>
+    }
+
+    @Transactional
+    public RefundDto rejectRefund(AuthContext user, Long refundId, RefundDecisionRequest req) {
+<span class="nc" id="L247">        requireTier2();</span>
+<span class="nc" id="L248">        user.requirePerm(&quot;REFUND_EXECUTE&quot;);</span>
+
+<span class="nc" id="L250">        RefundEntity refund = refundRepo.findById(refundId)</span>
+<span class="nc" id="L251">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy yêu cầu hoàn tiền&quot;));</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">        if (refund.getStatus() != RefundStatus.REQUESTED) {</span>
+<span class="nc" id="L253">            throw new ApiException(ErrorCode.INVALID_STATUS_TRANSITION, &quot;Yêu cầu hoàn tiền không ở trạng thái chờ duyệt&quot;);</span>
+        }
+
+<span class="nc" id="L256">        Instant now = clock.instant();</span>
+<span class="nc" id="L257">        String actorName = resolveUserName(user.userId());</span>
+<span class="nc bnc" id="L258" title="All 6 branches missed.">        String note = req != null &amp;&amp; req.note() != null &amp;&amp; !req.note().isBlank() ? req.note().trim() : null;</span>
+
+<span class="nc" id="L260">        refund.setStatus(RefundStatus.REJECTED);</span>
+<span class="nc" id="L261">        refund.setDecidedById(user.userId());</span>
+<span class="nc" id="L262">        refund.setDecidedByName(actorName);</span>
+<span class="nc" id="L263">        refund.setDecisionNote(note);</span>
+<span class="nc" id="L264">        refund.setDecidedAt(now);</span>
+<span class="nc" id="L265">        refund = refundRepo.save(refund);</span>
+
+<span class="nc" id="L267">        Long customerId = null;</span>
+        try {
+<span class="nc" id="L269">            OrderClient.OrderInfo order = orderClient.getOrder(refund.getOrderId());</span>
+<span class="nc bnc" id="L270" title="All 2 branches missed.">            if (order != null) customerId = order.customerId();</span>
+<span class="nc" id="L271">        } catch (Exception ignored) {</span>
+<span class="nc" id="L272">        }</span>
+
+<span class="nc" id="L274">        EventPayloads.RefundEventPayload event = new EventPayloads.RefundEventPayload(</span>
+<span class="nc" id="L275">                refund.getId(),</span>
+<span class="nc" id="L276">                refund.getOrderId(),</span>
+<span class="nc" id="L277">                refund.getOrderCode(),</span>
+<span class="nc" id="L278">                refund.getAmount(),</span>
+<span class="nc" id="L279">                refund.getMethod().name(),</span>
+<span class="nc" id="L280">                RefundStatus.REJECTED.name(),</span>
+                false,
+                customerId,
+<span class="nc" id="L283">                TimeUtil.toVn(now)</span>
+        );
+<span class="nc" id="L285">        outboxRelay.enqueue(Topics.PAYMENT_EVENTS, String.valueOf(refund.getOrderId()), EventPayloads.REFUND_REJECTED, event);</span>
+
+<span class="nc" id="L287">        return toDto(refund);</span>
+    }
+
+    @Transactional
+    public void autoRefundCancelledOrder(long orderId, String reason) {
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">        if (appTier &lt; 2) {</span>
+<span class="nc" id="L293">            return;</span>
+        }
+<span class="fc" id="L295">        OrderClient.OrderInfo order = orderClient.getOrder(orderId);</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">        if (order == null) {</span>
+<span class="nc" id="L297">            log.warn(&quot;Cannot auto-refund unknown orderId={}&quot;, orderId);</span>
+<span class="nc" id="L298">            return;</span>
+        }
+<span class="pc bpc" id="L300" title="3 of 4 branches missed.">        if (!&quot;PAID&quot;.equals(order.paymentStatus()) &amp;&amp; !&quot;PARTIALLY_REFUNDED&quot;.equals(order.paymentStatus())) {</span>
+<span class="nc" id="L301">            return;</span>
+        }
+
+<span class="fc" id="L304">        long refundedBefore = currentRefundedTotal(order);</span>
+<span class="fc" id="L305">        long remaining = order.total() - refundedBefore;</span>
+<span class="pc bpc" id="L306" title="1 of 2 branches missed.">        if (remaining &lt;= 0) {</span>
+<span class="nc" id="L307">            log.debug(&quot;Order {} already fully refunded, skipping auto-refund&quot;, orderId);</span>
+<span class="nc" id="L308">            return;</span>
+        }
+
+<span class="fc" id="L311">        Instant now = clock.instant();</span>
+<span class="fc" id="L312">        PaymentMethod method = resolvePaymentMethod(order);</span>
+<span class="pc bpc" id="L313" title="2 of 4 branches missed.">        String effectiveReason = (reason != null &amp;&amp; !reason.isBlank())</span>
+<span class="fc" id="L314">                ? reason.trim()</span>
+<span class="pc" id="L315">                : &quot;Tự động hoàn tiền do hủy đơn đã thanh toán&quot;;</span>
+
+<span class="fc" id="L317">        RefundEntity refund = new RefundEntity();</span>
+<span class="fc" id="L318">        refund.setOrderId(order.id());</span>
+<span class="fc" id="L319">        refund.setOrderCode(order.code());</span>
+<span class="fc" id="L320">        refund.setAmount(remaining);</span>
+<span class="fc" id="L321">        refund.setReason(effectiveReason);</span>
+<span class="fc" id="L322">        refund.setStatus(RefundStatus.PROCESSED);</span>
+<span class="fc" id="L323">        refund.setMethod(method);</span>
+<span class="fc" id="L324">        refund.setRequestedById(0L);</span>
+<span class="fc" id="L325">        refund.setRequestedByName(&quot;SYSTEM&quot;);</span>
+<span class="fc" id="L326">        refund.setDecidedById(0L);</span>
+<span class="fc" id="L327">        refund.setDecidedByName(&quot;SYSTEM&quot;);</span>
+<span class="fc" id="L328">        refund.setDecisionNote(&quot;AUTO_REFUND_ON_CANCEL&quot;);</span>
+<span class="fc" id="L329">        refund.setCreatedAt(now);</span>
+<span class="fc" id="L330">        refund.setDecidedAt(now);</span>
+<span class="fc" id="L331">        refund = refundRepo.save(refund);</span>
+
+<span class="fc" id="L333">        long newRefundedTotal = refundedBefore + remaining;</span>
+<span class="fc" id="L334">        completeRefundProcessing(refund, order, 0L, &quot;SYSTEM&quot;, &quot;SYSTEM&quot;, newRefundedTotal, now);</span>
+<span class="fc" id="L335">    }</span>
+
+    private void completeRefundProcessing(RefundEntity refund, OrderClient.OrderInfo order,
+                                          Long actorId, String actorName, String actorRole,
+                                          long newRefundedTotal, Instant now) {
+<span class="pc bpc" id="L340" title="2 of 6 branches missed.">        if (refund.getMethod() == PaymentMethod.CASH &amp;&amp; actorId != null &amp;&amp; actorId &gt; 0) {</span>
+<span class="fc" id="L341">            cashShiftService.recordCashRefundIfShiftOpen(actorId, refund.getAmount());</span>
+        }
+
+<span class="fc bfc" id="L344" title="All 2 branches covered.">        boolean full = newRefundedTotal &gt;= order.total();</span>
+<span class="fc bfc" id="L345" title="All 2 branches covered.">        String newPaymentStatus = full ? &quot;REFUNDED&quot; : &quot;PARTIALLY_REFUNDED&quot;;</span>
+
+<span class="fc" id="L347">        long nextVersion = nextPaymentVersion(order.id());</span>
+<span class="fc" id="L348">        scheduleOrderPaymentStatusSync(order.id(), newPaymentStatus, order.total(), newRefundedTotal,</span>
+<span class="fc" id="L349">                refund.getMethod().name(), nextVersion);</span>
+
+<span class="fc" id="L351">        String key = String.valueOf(order.id());</span>
+<span class="fc" id="L352">        EventPayloads.RefundEventPayload refundEvent = new EventPayloads.RefundEventPayload(</span>
+<span class="fc" id="L353">                refund.getId(),</span>
+<span class="fc" id="L354">                order.id(),</span>
+<span class="fc" id="L355">                order.code(),</span>
+<span class="fc" id="L356">                refund.getAmount(),</span>
+<span class="fc" id="L357">                refund.getMethod().name(),</span>
+<span class="fc" id="L358">                RefundStatus.PROCESSED.name(),</span>
+                full,
+<span class="fc" id="L360">                order.customerId(),</span>
+<span class="fc" id="L361">                TimeUtil.toVn(now)</span>
+        );
+<span class="fc" id="L363">        outboxRelay.enqueue(Topics.PAYMENT_EVENTS, key, EventPayloads.REFUND_PROCESSED, refundEvent);</span>
+
+<span class="fc" id="L365">        Map&lt;String, Object&gt; after = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L366">        after.put(&quot;refundId&quot;, refund.getId());</span>
+<span class="fc" id="L367">        after.put(&quot;orderId&quot;, order.id());</span>
+<span class="fc" id="L368">        after.put(&quot;orderCode&quot;, order.code());</span>
+<span class="fc" id="L369">        after.put(&quot;amount&quot;, refund.getAmount());</span>
+<span class="fc" id="L370">        after.put(&quot;method&quot;, refund.getMethod().name());</span>
+<span class="fc" id="L371">        after.put(&quot;refundedTotal&quot;, newRefundedTotal);</span>
+<span class="fc" id="L372">        after.put(&quot;full&quot;, full);</span>
+
+<span class="fc" id="L374">        String traceId = MDC.get(&quot;traceId&quot;);</span>
+<span class="fc" id="L375">        EventPayloads.AuditEventPayload audit = new EventPayloads.AuditEventPayload(</span>
+<span class="pc bpc" id="L376" title="1 of 2 branches missed.">                actorId != null ? actorId : 0L,</span>
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">                actorName != null ? actorName : &quot;SYSTEM&quot;,</span>
+<span class="pc bpc" id="L378" title="1 of 2 branches missed.">                actorRole != null ? actorRole : &quot;SYSTEM&quot;,</span>
+                &quot;REFUND&quot;,
+                &quot;REFUND&quot;,
+<span class="fc" id="L381">                String.valueOf(refund.getId()),</span>
+                null,
+                after,
+<span class="fc" id="L384">                refund.getReason(),</span>
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">                traceId == null ? &quot;&quot; : traceId,</span>
+<span class="fc" id="L386">                TimeUtil.toVn(now)</span>
+        );
+<span class="fc" id="L388">        outboxRelay.enqueue(Topics.AUDIT_EVENTS, key, EventPayloads.AUDIT_RECORDED, audit);</span>
+<span class="fc" id="L389">    }</span>
+
+    private long nextPaymentVersion(Long orderId) {
+<span class="fc" id="L392">        long currentMax = paymentRepo.findMaxPaymentVersionByOrderId(orderId);</span>
+<span class="fc" id="L393">        long processedCount = refundRepo.countProcessedByOrderId(orderId);</span>
+<span class="fc" id="L394">        long nextVersion = Math.max(currentMax, processedCount) + 1;</span>
+<span class="fc" id="L395">        Optional&lt;PaymentEntity&gt; succeeded = paymentRepo.findFirstByOrderIdAndStatusOrderByPaidAtDesc(orderId, PaymentState.SUCCEEDED);</span>
+<span class="fc bfc" id="L396" title="All 2 branches covered.">        if (succeeded.isPresent()) {</span>
+<span class="fc" id="L397">            PaymentEntity p = succeeded.get();</span>
+<span class="fc" id="L398">            p.setPaymentVersion(nextVersion);</span>
+<span class="fc" id="L399">            paymentRepo.save(p);</span>
+        }
+<span class="fc" id="L401">        return nextVersion;</span>
+    }
+
+    private void scheduleOrderPaymentStatusSync(Long orderId, String paymentStatus, long paidTotal,
+                                                long refundedTotal, String paymentMethod, long version) {
+<span class="fc" id="L406">        OrderClient.UpdatePaymentStatusRequest req = new OrderClient.UpdatePaymentStatusRequest(</span>
+<span class="fc" id="L407">                paymentStatus, paidTotal, refundedTotal, paymentMethod, version</span>
+        );
+<span class="fc" id="L409">        Runnable syncTask = () -&gt; {</span>
+            try {
+<span class="fc" id="L411">                orderClient.updatePaymentStatus(orderId, req);</span>
+<span class="nc" id="L412">            } catch (Exception e) {</span>
+<span class="nc" id="L413">                log.warn(&quot;Failed to sync refund payment-status to order-service for order {} (version={}): {}&quot;,</span>
+<span class="nc" id="L414">                        orderId, version, e.getMessage());</span>
+<span class="fc" id="L415">            }</span>
+<span class="fc" id="L416">        };</span>
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">        if (TransactionSynchronizationManager.isActualTransactionActive()) {</span>
+<span class="nc" id="L418">            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {</span>
+                @Override
+                public void afterCommit() {
+<span class="nc" id="L421">                    syncTask.run();</span>
+<span class="nc" id="L422">                }</span>
+            });
+        } else {
+<span class="fc" id="L425">            syncTask.run();</span>
+        }
+<span class="fc" id="L427">    }</span>
+
+    private void requireTier2() {
+<span class="fc bfc" id="L430" title="All 2 branches covered.">        if (appTier &lt; 2) {</span>
+<span class="fc" id="L431">            throw ApiException.featureUnavailable(&quot;Tính năng hoàn tiền chỉ khả dụng từ Tầng 2&quot;);</span>
+        }
+<span class="fc" id="L433">    }</span>
+
+    private void requireOrderPaid(OrderClient.OrderInfo order) {
+<span class="pc bpc" id="L436" title="1 of 2 branches missed.">        if (&quot;REFUNDED&quot;.equals(order.paymentStatus())) {</span>
+<span class="nc" id="L437">            throw new ApiException(ErrorCode.REFUND_EXCEEDS_PAID, &quot;Đơn hàng đã được hoàn tiền toàn phần&quot;);</span>
+        }
+<span class="pc bpc" id="L439" title="1 of 4 branches missed.">        if (!&quot;PAID&quot;.equals(order.paymentStatus()) &amp;&amp; !&quot;PARTIALLY_REFUNDED&quot;.equals(order.paymentStatus())) {</span>
+<span class="nc" id="L440">            throw new ApiException(ErrorCode.ORDER_NOT_PAID, &quot;Đơn hàng chưa được thanh toán&quot;);</span>
+        }
+<span class="fc" id="L442">    }</span>
+
+    private long currentRefundedTotal(OrderClient.OrderInfo order) {
+<span class="fc" id="L445">        long dbSum = refundRepo.sumProcessedAmountByOrderId(order.id());</span>
+<span class="fc" id="L446">        return Math.max(order.refundedTotal(), dbSum);</span>
+    }
+
+    private Instant resolvePaidAt(OrderClient.OrderInfo order) {
+<span class="nc" id="L450">        Optional&lt;PaymentEntity&gt; payment = paymentRepo.findFirstByOrderIdAndStatusOrderByPaidAtDesc(</span>
+<span class="nc" id="L451">                order.id(), PaymentState.SUCCEEDED</span>
+        );
+<span class="nc bnc" id="L453" title="All 4 branches missed.">        if (payment.isPresent() &amp;&amp; payment.get().getPaidAt() != null) {</span>
+<span class="nc" id="L454">            return payment.get().getPaidAt();</span>
+        }
+<span class="nc bnc" id="L456" title="All 2 branches missed.">        if (order.createdAt() != null) {</span>
+<span class="nc" id="L457">            return order.createdAt().toInstant();</span>
+        }
+<span class="nc" id="L459">        return null;</span>
+    }
+
+    private PaymentMethod resolvePaymentMethod(OrderClient.OrderInfo order) {
+<span class="fc" id="L463">        Optional&lt;PaymentEntity&gt; payment = paymentRepo.findFirstByOrderIdAndStatusOrderByPaidAtDesc(</span>
+<span class="fc" id="L464">                order.id(), PaymentState.SUCCEEDED</span>
+        );
+<span class="pc bpc" id="L466" title="1 of 4 branches missed.">        if (payment.isPresent() &amp;&amp; payment.get().getMethod() != null) {</span>
+<span class="fc" id="L467">            return payment.get().getMethod();</span>
+        }
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">        if (order.paymentMethod() != null) {</span>
+            try {
+<span class="fc" id="L471">                return PaymentMethod.valueOf(order.paymentMethod());</span>
+<span class="nc" id="L472">            } catch (IllegalArgumentException ignored) {</span>
+            }
+        }
+<span class="nc" id="L475">        return PaymentMethod.CASH;</span>
+    }
+
+    private String resolveUserName(Long userId) {
+<span class="pc bpc" id="L479" title="1 of 2 branches missed.">        if (userId == null) return &quot;SYSTEM&quot;;</span>
+        try {
+<span class="fc" id="L481">            UserClient.UserInfo u = userClient.getUser(userId);</span>
+<span class="pc bpc" id="L482" title="3 of 4 branches missed.">            if (u != null &amp;&amp; u.fullName() != null) {</span>
+<span class="nc" id="L483">                return u.fullName();</span>
+            }
+<span class="nc" id="L485">        } catch (Exception ignored) {</span>
+<span class="fc" id="L486">        }</span>
+<span class="fc" id="L487">        return &quot;User #&quot; + userId;</span>
+    }
+
+    private RefundDto toDto(RefundEntity r) {
+<span class="fc" id="L491">        ActorRef requestedBy = new ActorRef(r.getRequestedById(), r.getRequestedByName());</span>
+<span class="pc bpc" id="L492" title="1 of 2 branches missed.">        ActorRef decidedBy = r.getDecidedById() != null ? new ActorRef(r.getDecidedById(), r.getDecidedByName()) : null;</span>
+<span class="fc" id="L493">        return new RefundDto(</span>
+<span class="fc" id="L494">                r.getId(),</span>
+<span class="fc" id="L495">                r.getOrderId(),</span>
+<span class="fc" id="L496">                r.getOrderCode(),</span>
+<span class="fc" id="L497">                r.getAmount(),</span>
+<span class="fc" id="L498">                r.getReason(),</span>
+<span class="fc" id="L499">                r.getStatus(),</span>
+<span class="fc" id="L500">                r.getMethod(),</span>
+                requestedBy,
+                decidedBy,
+<span class="fc" id="L503">                r.getDecisionNote(),</span>
+<span class="fc" id="L504">                TimeUtil.toVn(r.getCreatedAt()),</span>
+<span class="fc" id="L505">                TimeUtil.toVn(r.getDecidedAt())</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

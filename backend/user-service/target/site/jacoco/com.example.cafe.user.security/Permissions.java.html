@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Permissions.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.user.security</a> &gt; <span class="el_source">Permissions.java</span></div><h1>Permissions.java</h1><pre class="source lang-java linenums">package com.example.cafe.user.security;
+
+import java.util.*;
+
+/** Bảng quyền mặc định H2 (seed vào DB). */
+public final class Permissions {
+    private Permissions() {}
+
+<span class="fc" id="L9">    public static final List&lt;String&gt; STAFF_ROLES = List.of(&quot;WAITER&quot;, &quot;BARISTA&quot;, &quot;CASHIER&quot;, &quot;SHIFT_MANAGER&quot;);</span>
+<span class="fc" id="L10">    public static final List&lt;String&gt; ALL_ROLES = List.of(&quot;GUEST&quot;, &quot;CUSTOMER&quot;, &quot;WAITER&quot;, &quot;BARISTA&quot;, &quot;CASHIER&quot;, &quot;SHIFT_MANAGER&quot;, &quot;OWNER&quot;);</span>
+
+<span class="fc" id="L12">    public static final Map&lt;String, String&gt; DESCRIPTIONS = new LinkedHashMap&lt;&gt;();</span>
+    static {
+<span class="fc" id="L14">        String[][] d = {</span>
+<span class="fc" id="L15">            {&quot;MENU_TOGGLE&quot;, &quot;Bật/tắt món và lựa chọn&quot;}, {&quot;MENU_MANAGE&quot;, &quot;Quản lý thực đơn&quot;},</span>
+<span class="fc" id="L16">            {&quot;ORDER_VIEW_ALL&quot;, &quot;Xem mọi đơn hàng&quot;}, {&quot;ORDER_POS_CREATE&quot;, &quot;Tạo đơn tại quầy (POS)&quot;},</span>
+<span class="fc" id="L17">            {&quot;ORDER_CONFIRM&quot;, &quot;Xác nhận/từ chối/huỷ đơn&quot;}, {&quot;ORDER_KDS&quot;, &quot;Dùng màn hình bếp (KDS)&quot;},</span>
+<span class="fc" id="L18">            {&quot;ORDER_HANDOVER&quot;, &quot;Giao đơn / hoàn tất đơn&quot;}, {&quot;TABLE_VIEW&quot;, &quot;Xem sơ đồ bàn&quot;},</span>
+<span class="fc" id="L19">            {&quot;TABLE_MANAGE&quot;, &quot;Vận hành bàn&quot;}, {&quot;PAYMENT_TAKE&quot;, &quot;Thu tiền&quot;},</span>
+<span class="fc" id="L20">            {&quot;REFUND_EXECUTE&quot;, &quot;Thực hiện hoàn tiền&quot;}, {&quot;APPROVAL_ISSUE&quot;, &quot;Cấp mã xác nhận&quot;},</span>
+<span class="fc" id="L21">            {&quot;SHIFT_OPERATE&quot;, &quot;Mở/đóng ca tiền mặt&quot;}, {&quot;SHIFT_VIEW_ALL&quot;, &quot;Xem mọi ca&quot;},</span>
+<span class="fc" id="L22">            {&quot;CASH_DRAWER_OPEN&quot;, &quot;Mở ngăn kéo tiền&quot;}, {&quot;INVENTORY_MANAGE&quot;, &quot;Quản lý kho&quot;},</span>
+<span class="fc" id="L23">            {&quot;REPORT_VIEW&quot;, &quot;Xem báo cáo&quot;}, {&quot;REPORT_FINANCE&quot;, &quot;Xem báo cáo tài chính&quot;},</span>
+<span class="fc" id="L24">            {&quot;HR_MANAGE&quot;, &quot;Quản lý nhân sự&quot;}, {&quot;HR_SELF&quot;, &quot;Xem thông tin nhân sự cá nhân&quot;},</span>
+<span class="fc" id="L25">            {&quot;SCHEDULE_MANAGE&quot;, &quot;Quản lý lịch làm&quot;}, {&quot;STAFF_MANAGE&quot;, &quot;Quản lý tài khoản nhân viên&quot;},</span>
+<span class="fc" id="L26">            {&quot;AUDIT_VIEW&quot;, &quot;Xem nhật ký&quot;}, {&quot;CRM_MANAGE&quot;, &quot;Quản lý khách hàng&quot;},</span>
+<span class="fc" id="L27">            {&quot;VOUCHER_MANAGE&quot;, &quot;Quản lý voucher&quot;}, {&quot;REVIEW_MODERATE&quot;, &quot;Kiểm duyệt đánh giá&quot;},</span>
+<span class="fc" id="L28">            {&quot;CONFIG_MANAGE&quot;, &quot;Cấu hình hệ thống&quot;}, {&quot;RESERVATION_MANAGE&quot;, &quot;Quản lý đặt bàn&quot;}};</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        for (String[] x : d) DESCRIPTIONS.put(x[0], x[1]);</span>
+<span class="fc" id="L30">    }</span>
+
+    public static Map&lt;String, Set&lt;String&gt;&gt; defaults() {
+<span class="fc" id="L33">        Map&lt;String, Set&lt;String&gt;&gt; m = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L34" title="All 2 branches covered.">        for (String r : STAFF_ROLES) m.put(r, new LinkedHashSet&lt;&gt;());</span>
+<span class="fc" id="L35">        m.put(&quot;OWNER&quot;, new LinkedHashSet&lt;&gt;());</span>
+<span class="fc" id="L36">        add(m, List.of(&quot;MENU_TOGGLE&quot;, &quot;ORDER_VIEW_ALL&quot;, &quot;ORDER_HANDOVER&quot;, &quot;TABLE_VIEW&quot;, &quot;HR_SELF&quot;), &quot;WAITER&quot;, &quot;BARISTA&quot;, &quot;CASHIER&quot;, &quot;SHIFT_MANAGER&quot;, &quot;OWNER&quot;);</span>
+<span class="fc" id="L37">        add(m, List.of(&quot;MENU_MANAGE&quot;, &quot;INVENTORY_MANAGE&quot;, &quot;REPORT_VIEW&quot;, &quot;REPORT_FINANCE&quot;, &quot;HR_MANAGE&quot;, &quot;STAFF_MANAGE&quot;,</span>
+<span class="fc" id="L38">                &quot;AUDIT_VIEW&quot;, &quot;CRM_MANAGE&quot;, &quot;VOUCHER_MANAGE&quot;, &quot;CONFIG_MANAGE&quot;), &quot;OWNER&quot;);</span>
+<span class="fc" id="L39">        add(m, List.of(&quot;ORDER_POS_CREATE&quot;, &quot;ORDER_CONFIRM&quot;, &quot;TABLE_MANAGE&quot;, &quot;RESERVATION_MANAGE&quot;), &quot;WAITER&quot;, &quot;CASHIER&quot;, &quot;SHIFT_MANAGER&quot;, &quot;OWNER&quot;);</span>
+<span class="fc" id="L40">        add(m, List.of(&quot;ORDER_KDS&quot;), &quot;BARISTA&quot;, &quot;SHIFT_MANAGER&quot;, &quot;OWNER&quot;);</span>
+<span class="fc" id="L41">        add(m, List.of(&quot;PAYMENT_TAKE&quot;, &quot;SHIFT_OPERATE&quot;, &quot;CASH_DRAWER_OPEN&quot;), &quot;CASHIER&quot;, &quot;SHIFT_MANAGER&quot;, &quot;OWNER&quot;);</span>
+<span class="fc" id="L42">        add(m, List.of(&quot;REFUND_EXECUTE&quot;, &quot;APPROVAL_ISSUE&quot;, &quot;SHIFT_VIEW_ALL&quot;, &quot;SCHEDULE_MANAGE&quot;, &quot;REVIEW_MODERATE&quot;), &quot;SHIFT_MANAGER&quot;, &quot;OWNER&quot;);</span>
+<span class="fc" id="L43">        return m;</span>
+    }
+
+    private static void add(Map&lt;String, Set&lt;String&gt;&gt; m, List&lt;String&gt; perms, String... roles) {
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        for (String r : roles) m.get(r).addAll(perms);</span>
+<span class="fc" id="L48">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

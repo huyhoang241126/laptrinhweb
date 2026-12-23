@@ -1,0 +1,523 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">product-service</a> &gt; <a href="index.source.html" class="el_package">com.example.cafe.product.service</a> &gt; <span class="el_source">ProductService.java</span></div><h1>ProductService.java</h1><pre class="source lang-java linenums">package com.example.cafe.product.service;
+
+import com.cafe.common.error.ApiException;
+import com.cafe.common.error.ErrorCode;
+import com.cafe.common.web.AuthContext;
+import com.cafe.common.web.PageResponse;
+import com.example.cafe.product.config.CacheConfig;
+import com.example.cafe.product.dto.ProductDtos.*;
+import com.example.cafe.product.entity.OptionGroup;
+import com.example.cafe.product.entity.OptionItem;
+import com.example.cafe.product.entity.Product;
+import com.example.cafe.product.entity.ProductOptionGroup;
+import com.example.cafe.product.repository.CategoryRepository;
+import com.example.cafe.product.repository.OptionGroupRepository;
+import com.example.cafe.product.repository.ProductOptionGroupRepository;
+import com.example.cafe.product.repository.ProductRepository;
+import com.example.cafe.product.util.TextNormalizer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class ProductService {
+<span class="fc" id="L33">    private static final Logger log = LoggerFactory.getLogger(ProductService.class);</span>
+
+    private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
+    private final OptionGroupRepository optionGroupRepository;
+    private final ProductOptionGroupRepository pogRepository;
+    private final MenuEventPublisher eventPublisher;
+    private final ImageStorageService imageStorageService;
+
+    public ProductService(ProductRepository productRepository,
+                          CategoryRepository categoryRepository,
+                          OptionGroupRepository optionGroupRepository,
+                          ProductOptionGroupRepository pogRepository,
+                          MenuEventPublisher eventPublisher,
+<span class="nc" id="L47">                          ImageStorageService imageStorageService) {</span>
+<span class="nc" id="L48">        this.productRepository = productRepository;</span>
+<span class="nc" id="L49">        this.categoryRepository = categoryRepository;</span>
+<span class="nc" id="L50">        this.optionGroupRepository = optionGroupRepository;</span>
+<span class="nc" id="L51">        this.pogRepository = pogRepository;</span>
+<span class="nc" id="L52">        this.eventPublisher = eventPublisher;</span>
+<span class="nc" id="L53">        this.imageStorageService = imageStorageService;</span>
+<span class="nc" id="L54">    }</span>
+
+<span class="fc" id="L56">    public record Availability(boolean available, String unavailableReason) {}</span>
+
+    public static Availability computeAvailability(Product p, List&lt;OptionGroup&gt; groups) {
+<span class="pc bpc" id="L59" title="1 of 4 branches missed.">        if (!p.isActive() || !p.isManualAvailable()) {</span>
+<span class="fc" id="L60">            return new Availability(false, &quot;MANUAL&quot;);</span>
+        }
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (p.isOutOfStock()) {</span>
+<span class="fc" id="L63">            return new Availability(false, &quot;OUT_OF_STOCK&quot;);</span>
+        }
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        if (groups != null) {</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">            for (OptionGroup g : groups) {</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">                if (g.isRequired()) {</span>
+<span class="fc" id="L68">                    boolean anyAvailable = g.getOptions().stream().anyMatch(OptionItem::isAvailable);</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">                    if (!anyAvailable) {</span>
+<span class="fc" id="L70">                        return new Availability(false, &quot;OUT_OF_STOCK&quot;);</span>
+                    }
+                }
+<span class="fc" id="L73">            }</span>
+        }
+<span class="fc" id="L75">        return new Availability(true, null);</span>
+    }
+
+    @Transactional(readOnly = true)
+    @Cacheable(
+            cacheNames = CacheConfig.MENU_CACHE,
+            key = &quot;'search:' + #categoryId + ':' + #q + ':' + #minPrice + ':' + #maxPrice + ':' + #tagsCsv + ':' + #flavorsCsv + ':' + #availableOnly + ':' + #sort + ':' + #page + ':' + #size&quot;,
+            sync = true
+    )
+    public PageResponse&lt;ProductSummaryDto&gt; search(
+            Long categoryId,
+            String q,
+            Long minPrice,
+            Long maxPrice,
+            String tagsCsv,
+            String flavorsCsv,
+            Boolean availableOnly,
+            String sort,
+            int page,
+            int size
+    ) {
+<span class="nc" id="L96">        log.debug(&quot;Cache miss: loading menu search from DB (categoryId={}, q={}, page={}, size={})&quot;,</span>
+<span class="nc" id="L97">                categoryId, q, page, size);</span>
+<span class="nc" id="L98">        int safePage = Math.max(0, page);</span>
+<span class="nc" id="L99">        int safeSize = Math.min(100, Math.max(1, size));</span>
+
+<span class="nc" id="L101">        List&lt;Product&gt; activeProducts = productRepository.findByActiveTrue();</span>
+<span class="nc" id="L102">        Map&lt;Long, List&lt;OptionGroup&gt;&gt; groupsByProduct = loadGroupsMap(activeProducts);</span>
+
+<span class="nc" id="L104">        List&lt;ProductSummaryDto&gt; filtered = filterAndSort(</span>
+                activeProducts, groupsByProduct, categoryId, q, minPrice, maxPrice,
+<span class="nc" id="L106">                TextNormalizer.parseCsv(tagsCsv), TextNormalizer.parseCsv(flavorsCsv),</span>
+<span class="nc" id="L107">                Boolean.TRUE.equals(availableOnly), sort</span>
+        );
+<span class="nc" id="L109">        int from = Math.min(safePage * safeSize, filtered.size());</span>
+<span class="nc" id="L110">        int to = Math.min(from + safeSize, filtered.size());</span>
+<span class="nc" id="L111">        return PageResponse.of(new ArrayList&lt;&gt;(filtered.subList(from, to)), safePage, safeSize, filtered.size());</span>
+    }
+
+    /** Hàm thuần giúp tái sử dụng và unit test dễ dàng. */
+    public static List&lt;ProductSummaryDto&gt; filterAndSort(
+            List&lt;Product&gt; products,
+            Map&lt;Long, List&lt;OptionGroup&gt;&gt; groupsByProduct,
+            Long categoryId,
+            String q,
+            Long minPrice,
+            Long maxPrice,
+            List&lt;String&gt; requiredTags,
+            List&lt;String&gt; requiredFlavors,
+            boolean availableOnly,
+            String sort
+    ) {
+<span class="fc" id="L127">        String qNorm = TextNormalizer.normalize(q);</span>
+<span class="fc" id="L128">        Set&lt;String&gt; reqTags = requiredTags.stream().map(s -&gt; s.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());</span>
+<span class="fc" id="L129">        Set&lt;String&gt; reqFlavors = requiredFlavors.stream().map(s -&gt; s.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());</span>
+
+<span class="fc" id="L131">        List&lt;ProductSummaryDto&gt; list = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        for (Product p : products) {</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">            if (!p.isActive()) continue;</span>
+<span class="pc bpc" id="L134" title="3 of 4 branches missed.">            if (categoryId != null &amp;&amp; !categoryId.equals(p.getCategoryId())) continue;</span>
+<span class="pc bpc" id="L135" title="3 of 4 branches missed.">            if (minPrice != null &amp;&amp; p.getBasePrice() &lt; minPrice) continue;</span>
+<span class="pc bpc" id="L136" title="3 of 4 branches missed.">            if (maxPrice != null &amp;&amp; p.getBasePrice() &gt; maxPrice) continue;</span>
+
+<span class="fc bfc" id="L138" title="All 2 branches covered.">            if (!qNorm.isEmpty()) {</span>
+<span class="pc bpc" id="L139" title="2 of 4 branches missed.">                String nameNorm = p.getNameSearch() != null &amp;&amp; !p.getNameSearch().isBlank()</span>
+<span class="fc" id="L140">                        ? p.getNameSearch()</span>
+<span class="pc" id="L141">                        : TextNormalizer.normalize(p.getName());</span>
+<span class="fc" id="L142">                String descNorm = TextNormalizer.normalize(p.getShortDescription());</span>
+<span class="pc bpc" id="L143" title="1 of 4 branches missed.">                if (!nameNorm.contains(qNorm) &amp;&amp; !descNorm.contains(qNorm)) continue;</span>
+            }
+
+<span class="fc" id="L146">            List&lt;String&gt; pTags = TextNormalizer.parseCsv(p.getDietaryTags());</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            if (!reqTags.isEmpty()) {</span>
+<span class="fc" id="L148">                Set&lt;String&gt; upperTags = pTags.stream().map(s -&gt; s.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">                if (!upperTags.containsAll(reqTags)) continue;</span>
+            }
+
+<span class="fc" id="L152">            List&lt;String&gt; pFlavors = TextNormalizer.parseCsv(p.getFlavorTags());</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">            if (!reqFlavors.isEmpty()) {</span>
+<span class="fc" id="L154">                Set&lt;String&gt; upperFlavors = pFlavors.stream().map(s -&gt; s.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">                if (!upperFlavors.containsAll(reqFlavors)) continue;</span>
+            }
+
+<span class="fc" id="L158">            List&lt;OptionGroup&gt; groups = groupsByProduct.getOrDefault(p.getId(), List.of());</span>
+<span class="fc" id="L159">            Availability avail = computeAvailability(p, groups);</span>
+<span class="pc bpc" id="L160" title="3 of 4 branches missed.">            if (availableOnly &amp;&amp; !avail.available()) continue;</span>
+
+<span class="fc" id="L162">            list.add(toSummaryDto(p, avail));</span>
+<span class="fc" id="L163">        }</span>
+
+<span class="pc bpc" id="L165" title="4 of 9 branches missed.">        Comparator&lt;ProductSummaryDto&gt; secondary = switch (sort == null ? &quot;&quot; : sort.trim().toLowerCase(Locale.ROOT)) {</span>
+<span class="nc" id="L166">            case &quot;name,asc&quot; -&gt; Comparator.comparing(d -&gt; TextNormalizer.normalize(d.name()));</span>
+<span class="nc" id="L167">            case &quot;name,desc&quot; -&gt; Comparator.comparing((ProductSummaryDto d) -&gt; TextNormalizer.normalize(d.name())).reversed();</span>
+<span class="fc" id="L168">            case &quot;price,asc&quot; -&gt; Comparator.comparingLong(ProductSummaryDto::basePrice);</span>
+<span class="fc" id="L169">            case &quot;price,desc&quot; -&gt; Comparator.comparingLong(ProductSummaryDto::basePrice).reversed();</span>
+<span class="nc" id="L170">            case &quot;rating,desc&quot; -&gt; Comparator.comparingDouble(ProductSummaryDto::ratingAvg).reversed()</span>
+<span class="nc" id="L171">                    .thenComparing(Comparator.comparingInt(ProductSummaryDto::ratingCount).reversed());</span>
+<span class="nc" id="L172">            case &quot;rating,asc&quot; -&gt; Comparator.comparingDouble(ProductSummaryDto::ratingAvg);</span>
+<span class="fc" id="L173">            default -&gt; Comparator.comparingLong(ProductSummaryDto::id);</span>
+        };
+
+        // Mặc định món còn hàng lên trước
+<span class="fc" id="L177">        list.sort(Comparator.comparing(ProductSummaryDto::available).reversed().thenComparing(secondary));</span>
+<span class="fc" id="L178">        return list;</span>
+    }
+
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.PRODUCT_CACHE, key = &quot;#id&quot;, sync = true)
+    public ProductDto getById(Long id) {
+<span class="nc" id="L184">        log.debug(&quot;Cache miss: loading product id={} from DB&quot;, id);</span>
+<span class="nc" id="L185">        Product p = productRepository.findById(id)</span>
+<span class="nc" id="L186">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy món&quot;));</span>
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        if (!p.isActive()) {</span>
+<span class="nc" id="L188">            throw ApiException.notFound(&quot;Không tìm thấy món&quot;);</span>
+        }
+<span class="nc" id="L190">        List&lt;OptionGroup&gt; groups = loadGroupsForProduct(p.getId());</span>
+<span class="nc" id="L191">        return toDetailDto(p, groups);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public ProductDto getByIdForAdmin(Long id) {
+<span class="nc" id="L196">        Product p = productRepository.findById(id)</span>
+<span class="nc" id="L197">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy món&quot;));</span>
+<span class="nc" id="L198">        List&lt;OptionGroup&gt; groups = loadGroupsForProduct(p.getId());</span>
+<span class="nc" id="L199">        return toDetailDto(p, groups);</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;ProductSummaryDto&gt; getSummaries(List&lt;Long&gt; ids) {
+<span class="nc bnc" id="L204" title="All 4 branches missed.">        if (ids == null || ids.isEmpty()) {</span>
+<span class="nc" id="L205">            return List.of();</span>
+        }
+<span class="nc" id="L207">        List&lt;Long&gt; distinctIds = ids.stream().filter(Objects::nonNull).distinct().toList();</span>
+<span class="nc" id="L208">        List&lt;Product&gt; found = productRepository.findAllById(distinctIds);</span>
+<span class="nc" id="L209">        Map&lt;Long, Product&gt; byId = found.stream()</span>
+<span class="nc" id="L210">                .filter(Product::isActive)</span>
+<span class="nc" id="L211">                .collect(Collectors.toMap(Product::getId, Function.identity()));</span>
+<span class="nc" id="L212">        Map&lt;Long, List&lt;OptionGroup&gt;&gt; groupsMap = loadGroupsMap(new ArrayList&lt;&gt;(byId.values()));</span>
+
+<span class="nc" id="L214">        List&lt;ProductSummaryDto&gt; result = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L215" title="All 2 branches missed.">        for (Long id : distinctIds) {</span>
+<span class="nc" id="L216">            Product p = byId.get(id);</span>
+<span class="nc bnc" id="L217" title="All 2 branches missed.">            if (p != null) {</span>
+<span class="nc" id="L218">                Availability avail = computeAvailability(p, groupsMap.getOrDefault(p.getId(), List.of()));</span>
+<span class="nc" id="L219">                result.add(toSummaryDto(p, avail));</span>
+            }
+<span class="nc" id="L221">        }</span>
+<span class="nc" id="L222">        return result;</span>
+    }
+
+    @Transactional(readOnly = true)
+    public List&lt;ProductSummaryDto&gt; queryForQuiz(ProductQueryRequest req) {
+<span class="nc" id="L227">        List&lt;Product&gt; active = productRepository.findByActiveTrue();</span>
+<span class="nc" id="L228">        Map&lt;Long, List&lt;OptionGroup&gt;&gt; groupsMap = loadGroupsMap(active);</span>
+<span class="nc" id="L229">        return queryForQuizPure(active, groupsMap, req);</span>
+    }
+
+    public static List&lt;ProductSummaryDto&gt; queryForQuizPure(
+            List&lt;Product&gt; products,
+            Map&lt;Long, List&lt;OptionGroup&gt;&gt; groupsMap,
+            ProductQueryRequest req
+    ) {
+<span class="pc bpc" id="L237" title="3 of 6 branches missed.">        int limit = (req != null &amp;&amp; req.limit() != null &amp;&amp; req.limit() &gt; 0) ? Math.min(req.limit(), 50) : 10;</span>
+<span class="pc bpc" id="L238" title="2 of 4 branches missed.">        Set&lt;String&gt; reqFlavors = (req == null || req.flavorTags() == null) ? Set.of()</span>
+<span class="fc" id="L239">                : req.flavorTags().stream().filter(Objects::nonNull)</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">                        .map(s -&gt; s.trim().toUpperCase(Locale.ROOT)).filter(s -&gt; !s.isEmpty())</span>
+<span class="fc" id="L241">                        .collect(Collectors.toSet());</span>
+<span class="pc bpc" id="L242" title="2 of 4 branches missed.">        Set&lt;String&gt; reqDietary = (req == null || req.dietaryTags() == null) ? Set.of()</span>
+<span class="fc" id="L243">                : req.dietaryTags().stream().filter(Objects::nonNull)</span>
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">                        .map(s -&gt; s.trim().toUpperCase(Locale.ROOT)).filter(s -&gt; !s.isEmpty())</span>
+<span class="fc" id="L245">                        .collect(Collectors.toSet());</span>
+<span class="pc bpc" id="L246" title="2 of 4 branches missed.">        String caffeine = req == null || req.caffeine() == null ? &quot;&quot; : req.caffeine().trim().toUpperCase(Locale.ROOT);</span>
+<span class="pc bpc" id="L247" title="2 of 4 branches missed.">        String sweetness = req == null || req.sweetness() == null ? &quot;&quot; : req.sweetness().trim().toUpperCase(Locale.ROOT);</span>
+<span class="pc bpc" id="L248" title="2 of 4 branches missed.">        String milk = req == null || req.milk() == null ? &quot;&quot; : req.milk().trim().toUpperCase(Locale.ROOT);</span>
+
+<span class="fc" id="L250">        record Scored(ProductSummaryDto dto, int score, int popularity) {}</span>
+<span class="fc" id="L251">        List&lt;Scored&gt; scored = new ArrayList&lt;&gt;();</span>
+
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        for (Product p : products) {</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">            if (!p.isActive()) continue;</span>
+<span class="fc" id="L255">            Availability avail = computeAvailability(p, groupsMap.getOrDefault(p.getId(), List.of()));</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">            if (!avail.available()) continue;</span>
+
+<span class="fc" id="L258">            Set&lt;String&gt; pDietary = TextNormalizer.parseCsv(p.getDietaryTags()).stream()</span>
+<span class="fc" id="L259">                    .map(s -&gt; s.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());</span>
+<span class="fc" id="L260">            Set&lt;String&gt; pFlavors = TextNormalizer.parseCsv(p.getFlavorTags()).stream()</span>
+<span class="fc" id="L261">                    .map(s -&gt; s.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());</span>
+
+<span class="pc bpc" id="L263" title="2 of 4 branches missed.">            if (!reqDietary.isEmpty() &amp;&amp; !pDietary.containsAll(reqDietary)) {</span>
+<span class="nc" id="L264">                continue;</span>
+            }
+
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">            int caf = p.getCaffeineMg() == null ? 0 : p.getCaffeineMg();</span>
+<span class="pc bpc" id="L268" title="5 of 6 branches missed.">            if (&quot;NONE&quot;.equals(caffeine) || &quot;ZERO&quot;.equals(caffeine) || &quot;CAFFEINE_FREE&quot;.equals(caffeine)) {</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">                if (caf &gt; 0) continue;</span>
+<span class="nc bnc" id="L270" title="All 2 branches missed.">            } else if (&quot;LOW&quot;.equals(caffeine)) {</span>
+<span class="nc bnc" id="L271" title="All 2 branches missed.">                if (caf &gt; 50) continue;</span>
+<span class="nc bnc" id="L272" title="All 2 branches missed.">            } else if (&quot;MEDIUM&quot;.equals(caffeine)) {</span>
+<span class="nc bnc" id="L273" title="All 4 branches missed.">                if (caf &lt; 25 || caf &gt; 95) continue;</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">            } else if (&quot;HIGH&quot;.equals(caffeine)) {</span>
+<span class="nc bnc" id="L275" title="All 2 branches missed.">                if (caf &lt; 75) continue;</span>
+            }
+
+<span class="pc bpc" id="L278" title="5 of 6 branches missed.">            if ((&quot;NONE&quot;.equals(milk) || &quot;NO&quot;.equals(milk) || &quot;DAIRY_FREE&quot;.equals(milk))</span>
+<span class="pc bpc" id="L279" title="4 of 6 branches missed.">                    &amp;&amp; (pFlavors.contains(&quot;MILKY&quot;) || pFlavors.contains(&quot;CREAMY&quot;)) &amp;&amp; !pDietary.contains(&quot;DAIRY_FREE&quot;)) {</span>
+<span class="nc" id="L280">                continue;</span>
+            }
+
+<span class="fc" id="L283">            int score = 0;</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">            for (String f : reqFlavors) {</span>
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">                if (pFlavors.contains(f)) score += 3;</span>
+<span class="fc" id="L286">            }</span>
+<span class="pc bpc" id="L287" title="3 of 6 branches missed.">            if (&quot;LOW&quot;.equals(sweetness) &amp;&amp; (pDietary.contains(&quot;LOW_SUGAR&quot;) || !pFlavors.contains(&quot;SWEET&quot;))) {</span>
+<span class="fc" id="L288">                score += 2;</span>
+<span class="nc bnc" id="L289" title="All 6 branches missed.">            } else if ((&quot;HIGH&quot;.equals(sweetness) || &quot;SWEET&quot;.equals(sweetness)) &amp;&amp; pFlavors.contains(&quot;SWEET&quot;)) {</span>
+<span class="nc" id="L290">                score += 2;</span>
+            }
+<span class="pc bpc" id="L292" title="3 of 6 branches missed.">            if ((&quot;YES&quot;.equals(milk) || &quot;MILKY&quot;.equals(milk) || &quot;HIGH&quot;.equals(milk))</span>
+<span class="nc bnc" id="L293" title="All 4 branches missed.">                    &amp;&amp; (pFlavors.contains(&quot;MILKY&quot;) || pFlavors.contains(&quot;CREAMY&quot;))) {</span>
+<span class="nc" id="L294">                score += 2;</span>
+            }
+
+<span class="fc" id="L297">            scored.add(new Scored(toSummaryDto(p, avail), score, p.getPopularityScore()));</span>
+<span class="fc" id="L298">        }</span>
+
+<span class="fc" id="L300">        scored.sort(Comparator.comparingInt(Scored::score).reversed()</span>
+<span class="fc" id="L301">                .thenComparing(Comparator.comparingInt(Scored::popularity).reversed())</span>
+<span class="pc" id="L302">                .thenComparing(s -&gt; s.dto().ratingAvg(), Comparator.reverseOrder()));</span>
+
+<span class="fc" id="L304">        return scored.stream().limit(limit).map(Scored::dto).toList();</span>
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheConfig.MENU_CACHE, allEntries = true)
+    public ProductDto create(ProductInput input) {
+<span class="nc bnc" id="L310" title="All 2 branches missed.">        if (!categoryRepository.existsById(input.categoryId())) {</span>
+<span class="nc" id="L311">            throw ApiException.validation(&quot;Danh mục không tồn tại&quot;);</span>
+        }
+<span class="nc" id="L313">        String name = input.name().trim();</span>
+<span class="nc bnc" id="L314" title="All 4 branches missed.">        String slug = (input.slug() == null || input.slug().isBlank())</span>
+<span class="nc" id="L315">                ? TextNormalizer.slugify(name)</span>
+<span class="nc" id="L316">                : TextNormalizer.slugify(input.slug());</span>
+<span class="nc bnc" id="L317" title="All 2 branches missed.">        if (productRepository.existsBySlugIgnoreCase(slug)) {</span>
+<span class="nc" id="L318">            throw new ApiException(ErrorCode.CONFLICT, &quot;Slug món đã tồn tại&quot;);</span>
+        }
+
+<span class="nc" id="L321">        Product p = new Product();</span>
+<span class="nc" id="L322">        applyInput(p, input, name, slug);</span>
+<span class="nc" id="L323">        Product saved = productRepository.save(p);</span>
+<span class="nc" id="L324">        List&lt;OptionGroup&gt; groups = syncOptionGroups(saved.getId(), input.optionGroupIds());</span>
+<span class="nc" id="L325">        eventPublisher.publishProductChanged(saved, &quot;CREATED&quot;);</span>
+<span class="nc" id="L326">        return toDetailDto(saved, groups);</span>
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheConfig.MENU_CACHE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.PRODUCT_CACHE, key = &quot;#id&quot;)
+    })
+    public ProductDto update(Long id, ProductInput input, AuthContext actor) {
+<span class="nc" id="L335">        Product p = productRepository.findById(id)</span>
+<span class="nc" id="L336">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy món&quot;));</span>
+<span class="nc bnc" id="L337" title="All 2 branches missed.">        if (!categoryRepository.existsById(input.categoryId())) {</span>
+<span class="nc" id="L338">            throw ApiException.validation(&quot;Danh mục không tồn tại&quot;);</span>
+        }
+<span class="nc" id="L340">        String name = input.name().trim();</span>
+<span class="nc bnc" id="L341" title="All 4 branches missed.">        String slug = (input.slug() == null || input.slug().isBlank())</span>
+<span class="nc" id="L342">                ? TextNormalizer.slugify(name)</span>
+<span class="nc" id="L343">                : TextNormalizer.slugify(input.slug());</span>
+<span class="nc bnc" id="L344" title="All 2 branches missed.">        if (productRepository.existsBySlugIgnoreCaseAndIdNot(slug, id)) {</span>
+<span class="nc" id="L345">            throw new ApiException(ErrorCode.CONFLICT, &quot;Slug món đã tồn tại&quot;);</span>
+        }
+
+<span class="nc" id="L348">        long oldPrice = p.getBasePrice();</span>
+<span class="nc" id="L349">        applyInput(p, input, name, slug);</span>
+<span class="nc" id="L350">        Product saved = productRepository.save(p);</span>
+<span class="nc" id="L351">        eventPublisher.publishProductChanged(saved, &quot;UPDATED&quot;);</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">        if (oldPrice != saved.getBasePrice()) {</span>
+<span class="nc" id="L353">            log.info(&quot;AUDIT PRICE_CHANGE productId={} actorId={} oldPrice={} newPrice={}&quot;,</span>
+<span class="nc bnc" id="L354" title="All 2 branches missed.">                    saved.getId(), actor != null ? actor.userId() : null, oldPrice, saved.getBasePrice());</span>
+<span class="nc" id="L355">            eventPublisher.publishAudit(</span>
+                    actor,
+                    &quot;PRICE_CHANGE&quot;,
+                    &quot;PRODUCT&quot;,
+<span class="nc" id="L359">                    String.valueOf(saved.getId()),</span>
+<span class="nc" id="L360">                    Map.of(&quot;name&quot;, saved.getName(), &quot;basePrice&quot;, oldPrice),</span>
+<span class="nc" id="L361">                    Map.of(&quot;name&quot;, saved.getName(), &quot;basePrice&quot;, saved.getBasePrice()),</span>
+                    null
+            );
+        }
+<span class="nc" id="L365">        List&lt;OptionGroup&gt; groups = syncOptionGroups(saved.getId(), input.optionGroupIds());</span>
+<span class="nc" id="L366">        return toDetailDto(saved, groups);</span>
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheConfig.MENU_CACHE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.PRODUCT_CACHE, key = &quot;#id&quot;)
+    })
+    public void softDelete(Long id, AuthContext actor) {
+<span class="nc" id="L375">        Product p = productRepository.findById(id)</span>
+<span class="nc" id="L376">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy món&quot;));</span>
+<span class="nc" id="L377">        Map&lt;String, Object&gt; before = Map.of(</span>
+<span class="nc" id="L378">                &quot;name&quot;, p.getName(),</span>
+<span class="nc" id="L379">                &quot;basePrice&quot;, p.getBasePrice(),</span>
+<span class="nc" id="L380">                &quot;active&quot;, p.isActive()</span>
+        );
+<span class="nc" id="L382">        p.setActive(false);</span>
+<span class="nc" id="L383">        Product saved = productRepository.save(p);</span>
+<span class="nc" id="L384">        eventPublisher.publishProductChanged(saved, &quot;DELETED&quot;);</span>
+<span class="nc" id="L385">        eventPublisher.publishAudit(</span>
+                actor,
+                &quot;MENU_DELETE&quot;,
+                &quot;PRODUCT&quot;,
+<span class="nc" id="L389">                String.valueOf(saved.getId()),</span>
+                before,
+<span class="nc" id="L391">                Map.of(&quot;name&quot;, saved.getName(), &quot;basePrice&quot;, saved.getBasePrice(), &quot;active&quot;, false),</span>
+                null
+        );
+<span class="nc" id="L394">    }</span>
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheConfig.MENU_CACHE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.PRODUCT_CACHE, key = &quot;#id&quot;)
+    })
+    public ImageUploadResponse uploadImage(Long id, MultipartFile file) {
+<span class="nc" id="L402">        Product p = productRepository.findById(id)</span>
+<span class="nc" id="L403">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy món&quot;));</span>
+<span class="nc" id="L404">        String imageUrl = imageStorageService.storeProductImage(id, file);</span>
+<span class="nc" id="L405">        p.setImageUrl(imageUrl);</span>
+<span class="nc" id="L406">        Product saved = productRepository.save(p);</span>
+<span class="nc" id="L407">        eventPublisher.publishProductChanged(saved, &quot;IMAGE_UPDATED&quot;);</span>
+<span class="nc" id="L408">        return new ImageUploadResponse(imageUrl);</span>
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheConfig.MENU_CACHE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.PRODUCT_CACHE, key = &quot;#id&quot;)
+    })
+    public ProductSummaryDto toggleAvailability(Long id, boolean available) {
+<span class="nc" id="L417">        Product p = productRepository.findById(id)</span>
+<span class="nc" id="L418">                .orElseThrow(() -&gt; ApiException.notFound(&quot;Không tìm thấy món&quot;));</span>
+<span class="nc" id="L419">        p.setManualAvailable(available);</span>
+<span class="nc" id="L420">        Product saved = productRepository.save(p);</span>
+<span class="nc" id="L421">        List&lt;OptionGroup&gt; groups = loadGroupsForProduct(saved.getId());</span>
+<span class="nc" id="L422">        Availability computed = computeAvailability(saved, groups);</span>
+<span class="nc" id="L423">        eventPublisher.publishAvailability(saved.getId(), computed.available(), computed.unavailableReason());</span>
+<span class="nc" id="L424">        return toSummaryDto(saved, computed);</span>
+    }
+
+    public List&lt;OptionGroup&gt; loadGroupsForProduct(Long productId) {
+<span class="nc" id="L428">        List&lt;ProductOptionGroup&gt; links = pogRepository.findByProductIdOrderBySortOrderAsc(productId);</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">        if (links.isEmpty()) return List.of();</span>
+<span class="nc" id="L430">        List&lt;Long&gt; groupIds = links.stream().map(ProductOptionGroup::getGroupId).toList();</span>
+<span class="nc" id="L431">        Map&lt;Long, OptionGroup&gt; map = optionGroupRepository.findAllById(groupIds).stream()</span>
+<span class="nc" id="L432">                .collect(Collectors.toMap(OptionGroup::getId, Function.identity()));</span>
+<span class="nc" id="L433">        List&lt;OptionGroup&gt; result = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L434" title="All 2 branches missed.">        for (ProductOptionGroup l : links) {</span>
+<span class="nc" id="L435">            OptionGroup g = map.get(l.getGroupId());</span>
+<span class="nc bnc" id="L436" title="All 2 branches missed.">            if (g != null) result.add(g);</span>
+<span class="nc" id="L437">        }</span>
+<span class="nc" id="L438">        return result;</span>
+    }
+
+    public Map&lt;Long, List&lt;OptionGroup&gt;&gt; loadGroupsMap(List&lt;Product&gt; products) {
+<span class="nc bnc" id="L442" title="All 2 branches missed.">        if (products.isEmpty()) return Map.of();</span>
+<span class="nc" id="L443">        List&lt;Long&gt; ids = products.stream().map(Product::getId).toList();</span>
+<span class="nc" id="L444">        List&lt;ProductOptionGroup&gt; links = pogRepository.findByProductIdInOrderBySortOrderAsc(ids);</span>
+<span class="nc bnc" id="L445" title="All 2 branches missed.">        if (links.isEmpty()) return Map.of();</span>
+<span class="nc" id="L446">        Set&lt;Long&gt; groupIds = links.stream().map(ProductOptionGroup::getGroupId).collect(Collectors.toSet());</span>
+<span class="nc" id="L447">        Map&lt;Long, OptionGroup&gt; groupMap = optionGroupRepository.findAllById(groupIds).stream()</span>
+<span class="nc" id="L448">                .collect(Collectors.toMap(OptionGroup::getId, Function.identity()));</span>
+<span class="nc" id="L449">        Map&lt;Long, List&lt;OptionGroup&gt;&gt; result = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L450" title="All 2 branches missed.">        for (ProductOptionGroup l : links) {</span>
+<span class="nc" id="L451">            OptionGroup g = groupMap.get(l.getGroupId());</span>
+<span class="nc bnc" id="L452" title="All 2 branches missed.">            if (g != null) {</span>
+<span class="nc" id="L453">                result.computeIfAbsent(l.getProductId(), k -&gt; new ArrayList&lt;&gt;()).add(g);</span>
+            }
+<span class="nc" id="L455">        }</span>
+<span class="nc" id="L456">        return result;</span>
+    }
+
+    private void applyInput(Product p, ProductInput input, String name, String slug) {
+<span class="nc" id="L460">        p.setName(name);</span>
+<span class="nc" id="L461">        p.setNameSearch(TextNormalizer.normalize(name));</span>
+<span class="nc" id="L462">        p.setSlug(slug);</span>
+<span class="nc bnc" id="L463" title="All 2 branches missed.">        p.setShortDescription(input.shortDescription() == null ? &quot;&quot; : input.shortDescription().trim());</span>
+<span class="nc bnc" id="L464" title="All 2 branches missed.">        p.setDescription(input.description() == null ? &quot;&quot; : input.description().trim());</span>
+<span class="nc" id="L465">        p.setImageUrl(input.imageUrl());</span>
+<span class="nc" id="L466">        p.setCategoryId(input.categoryId());</span>
+<span class="nc" id="L467">        p.setBasePrice(input.basePrice());</span>
+<span class="nc" id="L468">        p.setDietaryTags(TextNormalizer.toCsv(input.dietaryTags()));</span>
+<span class="nc" id="L469">        p.setFlavorTags(TextNormalizer.toCsv(input.flavorTags()));</span>
+<span class="nc" id="L470">        p.setCaffeineMg(input.caffeineMg());</span>
+<span class="nc" id="L471">        p.setPrepSeconds(input.prepSeconds());</span>
+<span class="nc" id="L472">        p.setActive(input.active());</span>
+<span class="nc" id="L473">    }</span>
+
+    private List&lt;OptionGroup&gt; syncOptionGroups(Long productId, List&lt;Long&gt; groupIds) {
+<span class="nc" id="L476">        pogRepository.deleteByProductId(productId);</span>
+<span class="nc" id="L477">        pogRepository.flush();</span>
+<span class="nc bnc" id="L478" title="All 4 branches missed.">        if (groupIds == null || groupIds.isEmpty()) return List.of();</span>
+<span class="nc" id="L479">        List&lt;Long&gt; uniqueIds = groupIds.stream().filter(Objects::nonNull).distinct().toList();</span>
+<span class="nc" id="L480">        Map&lt;Long, OptionGroup&gt; found = optionGroupRepository.findAllById(uniqueIds).stream()</span>
+<span class="nc" id="L481">                .collect(Collectors.toMap(OptionGroup::getId, Function.identity()));</span>
+<span class="nc" id="L482">        List&lt;OptionGroup&gt; ordered = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L483">        int idx = 1;</span>
+<span class="nc bnc" id="L484" title="All 2 branches missed.">        for (Long gid : uniqueIds) {</span>
+<span class="nc" id="L485">            OptionGroup g = found.get(gid);</span>
+<span class="nc bnc" id="L486" title="All 2 branches missed.">            if (g == null) {</span>
+<span class="nc" id="L487">                throw ApiException.validation(&quot;Nhóm tuỳ chọn không tồn tại: &quot; + gid);</span>
+            }
+<span class="nc" id="L489">            pogRepository.save(new ProductOptionGroup(productId, gid, idx++));</span>
+<span class="nc" id="L490">            ordered.add(g);</span>
+<span class="nc" id="L491">        }</span>
+<span class="nc" id="L492">        return ordered;</span>
+    }
+
+    public static ProductSummaryDto toSummaryDto(Product p, Availability avail) {
+<span class="fc" id="L496">        return new ProductSummaryDto(</span>
+<span class="fc" id="L497">                p.getId(), p.getName(), p.getSlug(), p.getShortDescription(), p.getImageUrl(),</span>
+<span class="fc" id="L498">                p.getCategoryId(), p.getBasePrice(),</span>
+<span class="fc" id="L499">                TextNormalizer.parseCsv(p.getDietaryTags()),</span>
+<span class="fc" id="L500">                TextNormalizer.parseCsv(p.getFlavorTags()),</span>
+<span class="fc" id="L501">                p.getCaffeineMg(),</span>
+<span class="fc" id="L502">                avail.available(), avail.unavailableReason(),</span>
+<span class="fc" id="L503">                p.getRatingAvg(), p.getRatingCount()</span>
+        );
+    }
+
+    public static ProductDto toDetailDto(Product p, List&lt;OptionGroup&gt; groups) {
+<span class="nc" id="L508">        Availability avail = computeAvailability(p, groups);</span>
+<span class="nc" id="L509">        List&lt;OptionGroupDto&gt; groupDtos = groups.stream().map(OptionGroupService::toDto).toList();</span>
+<span class="nc" id="L510">        return new ProductDto(</span>
+<span class="nc" id="L511">                p.getId(), p.getName(), p.getSlug(), p.getShortDescription(), p.getImageUrl(),</span>
+<span class="nc" id="L512">                p.getCategoryId(), p.getBasePrice(),</span>
+<span class="nc" id="L513">                TextNormalizer.parseCsv(p.getDietaryTags()),</span>
+<span class="nc" id="L514">                TextNormalizer.parseCsv(p.getFlavorTags()),</span>
+<span class="nc" id="L515">                p.getCaffeineMg(),</span>
+<span class="nc" id="L516">                avail.available(), avail.unavailableReason(),</span>
+<span class="nc" id="L517">                p.getRatingAvg(), p.getRatingCount(),</span>
+<span class="nc" id="L518">                p.getDescription(), p.getPrepSeconds(),</span>
+<span class="nc" id="L519">                groupDtos, p.isActive()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
